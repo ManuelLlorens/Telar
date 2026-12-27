@@ -20,7 +20,7 @@ Además de los terminales:
 - **Móvil**: Control remoto (con él se aprueban los permisos desde la app de Claude)
   y aviso cuando Claude espera respuesta.
 - **Windows**: seguir en la bandeja al cerrar, abrir al iniciar sesión (solo instalada)
-  e impedir la suspensión mientras hay trabajo.
+  e impedir la suspensión mientras hay trabajo (con un límite de batería).
 
 Código: `src/main.ts` (interfaz), `src-tauri/src/main.rs` (terminales),
 `src-tauri/src/sessions.rs` (lectura de `~/.claude/projects` y `~/.claude/sessions`;

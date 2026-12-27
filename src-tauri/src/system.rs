@@ -39,37 +39,55 @@ fn menu(app: &AppHandle, waiting: &[Waiting]) -> tauri::Result<Menu<tauri::Wry>>
     Ok(menu)
 }
 
-/// El icono de la app con un punto de aviso en la esquina.
-fn badge(icon: &Image) -> Image<'static> {
+/// Los mismos colores que en la lista: esperando y trabajando.
+const WAIT: [u8; 4] = [0xe8, 0xb6, 0x5a, 0xff];
+const WORK: [u8; 4] = [0x8f, 0xb4, 0xe8, 0xff];
+
+/// La imagen con un punto en la esquina; `size` es su radio respecto al ancho.
+fn badge(icon: &Image, color: [u8; 4], size: f32) -> Image<'static> {
     let (w, h) = (icon.width(), icon.height());
     let mut rgba = icon.rgba().to_vec();
-    let r = w.min(h) as f32 * 0.28;
+    let r = w.min(h) as f32 * size;
     let (cx, cy) = (w as f32 - r, h as f32 - r);
     for y in 0..h {
         for x in 0..w {
             if (x as f32 + 0.5 - cx).hypot(y as f32 + 0.5 - cy) <= r {
                 let i = ((y * w + x) * 4) as usize;
-                rgba[i..i + 4].copy_from_slice(&[0xe8, 0xb6, 0x5a, 0xff]);
+                rgba[i..i + 4].copy_from_slice(&color);
             }
         }
     }
     Image::new_owned(rgba, w, h)
 }
 
-/// Refleja en el icono junto al reloj las sesiones que esperan.
+/// Refleja en los iconos (junto al reloj y en la barra de tareas) cómo van las sesiones.
 #[tauri::command]
-pub fn tray_state(app: AppHandle, waiting: Vec<Waiting>) -> Res<()> {
-    let Some(tray) = app.tray_by_id("main") else { return Ok(()) };
+pub fn tray_state(app: AppHandle, waiting: Vec<Waiting>, running: usize) -> Res<()> {
     let n = waiting.len();
-    let tip = match n {
-        0 => "Telar".to_string(),
-        1 => "Telar: 1 sesión te espera".to_string(),
-        _ => format!("Telar: {n} sesiones te esperan"),
-    };
+    let color = if n > 0 { Some(WAIT) } else { (running > 0).then_some(WORK) };
+    #[cfg(windows)]
+    if let Some(w) = app.get_webview_window("main") {
+        // Solo el punto: Windows lo superpone al icono de la barra de tareas.
+        let empty = Image::new_owned(vec![0; 32 * 32 * 4], 32, 32);
+        w.set_overlay_icon(color.map(|c| badge(&empty, c, 0.5))).map_err(err)?;
+    }
+    let Some(tray) = app.tray_by_id("main") else { return Ok(()) };
+    let mut tip = vec![];
+    if n > 0 {
+        tip.push(if n == 1 { "1 sesión te espera".to_string() } else { format!("{n} sesiones te esperan") });
+    }
+    if running > 0 {
+        tip.push(format!("{running} trabajando"));
+    }
+    let tip = if tip.is_empty() { "Telar".to_string() } else { format!("Telar: {}", tip.join(", ")) };
     tray.set_tooltip(Some(tip)).map_err(err)?;
     tray.set_menu(Some(menu(&app, &waiting).map_err(err)?)).map_err(err)?;
     if let Some(icon) = app.default_window_icon() {
-        tray.set_icon(Some(if n == 0 { icon.clone() } else { badge(icon) })).map_err(err)?;
+        tray.set_icon(Some(match color {
+            Some(c) => badge(icon, c, 0.28),
+            None => icon.clone(),
+        }))
+        .map_err(err)?;
     }
     Ok(())
 }
@@ -82,7 +100,28 @@ const BUSY: u8 = 1;
 const OPEN: u8 = 2;
 
 #[derive(Default)]
-pub struct KeepAwake(AtomicU8);
+pub struct KeepAwake {
+    mode: AtomicU8,
+    /// Porcentaje mínimo para impedir la suspensión sin enchufar; más de 100, nunca.
+    min_battery: AtomicU8,
+}
+
+/// `line` es 0 solo cuando se sabe que no hay corriente; 255 en `percent` es «desconocido».
+fn power_allows(line: u8, percent: u8, min: u8) -> bool {
+    line != 0 || min == 0 || (percent <= 100 && percent >= min)
+}
+
+#[cfg(windows)]
+fn powered(min: u8) -> bool {
+    use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    let mut s: SYSTEM_POWER_STATUS = unsafe { std::mem::zeroed() };
+    unsafe { GetSystemPowerStatus(&mut s) == 0 || power_allows(s.ACLineStatus, s.BatteryLifePercent, min) }
+}
+
+#[cfg(not(windows))]
+fn powered(_: u8) -> bool {
+    true
+}
 
 pub fn show(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
@@ -128,7 +167,8 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
 fn watch_power(app: AppHandle) {
     let mut awake = false;
     loop {
-        let want = match app.state::<KeepAwake>().0.load(Ordering::Relaxed) {
+        let settings = app.state::<KeepAwake>();
+        let want = powered(settings.min_battery.load(Ordering::Relaxed)) && match settings.mode.load(Ordering::Relaxed) {
             OPEN => !app.state::<Terms>().pids().is_empty(),
             BUSY => {
                 let pids = app.state::<Terms>().pids();
@@ -158,13 +198,14 @@ fn set_awake(_: bool) {}
 
 /// Aplica los ajustes de la interfaz que dependen del sistema.
 #[tauri::command]
-pub fn system_apply(app: AppHandle, awake: State<KeepAwake>, close_to_tray: bool, keep_awake: String) -> Res<()> {
+pub fn system_apply(app: AppHandle, awake: State<KeepAwake>, close_to_tray: bool, keep_awake: String, min_battery: u8) -> Res<()> {
     let mode = match keep_awake.as_str() {
         "busy" => BUSY,
         "open" => OPEN,
         _ => NEVER,
     };
-    awake.0.store(mode, Ordering::Relaxed);
+    awake.mode.store(mode, Ordering::Relaxed);
+    awake.min_battery.store(min_battery, Ordering::Relaxed);
     match app.tray_by_id("main") {
         Some(t) => t.set_visible(close_to_tray).map_err(err),
         None => Ok(()),
@@ -191,4 +232,16 @@ pub fn autostart_set(app: AppHandle, on: bool) -> Res<()> {
     }
     let launcher = app.autolaunch();
     if on { launcher.enable() } else { launcher.disable() }.map_err(err)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::power_allows;
+
+    #[test]
+    fn battery_limits_keeping_awake() {
+        assert!(power_allows(1, 5, 101), "enchufado siempre");
+        assert!(power_allows(0, 31, 30) && !power_allows(0, 29, 30));
+        assert!(!power_allows(0, 100, 101) && !power_allows(0, 255, 30) && power_allows(0, 255, 0));
+    }
 }

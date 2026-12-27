@@ -721,13 +721,14 @@ function notify(t: Tab) {
 
 // ---------- bandeja y sesiones abiertas ----------
 
-let traySig = "[]";
+let traySig = "[[],0]";
 function trayState() {
   const waiting = tabs.filter((t) => t.state === "wait" || t.unread).map((t) => ({ key: t.key, title: t.title }));
-  const sig = JSON.stringify(waiting);
+  const running = tabs.filter((t) => t.ready && t.state === "busy").length;
+  const sig = JSON.stringify([waiting, running]);
   if (sig === traySig) return;
   traySig = sig;
-  void invoke("tray_state", { waiting }).catch(console.error);
+  void invoke("tray_state", { waiting, running }).catch(console.error);
 }
 
 interface Saved { tabs: { id: string; cwd: string }[]; shown: string[]; current?: string }
@@ -761,10 +762,17 @@ async function restore() {
 }
 
 /** Repite sin solaparse, aunque una lectura tarde más que el intervalo. */
-function every(ms: number, fn: () => Promise<void>) {
-  const run = () => fn().catch(console.error).finally(() => setTimeout(run, ms));
+function every(ms: number | (() => number), fn: () => Promise<void>) {
+  const run = () => fn().catch(console.error).finally(() => setTimeout(run, typeof ms === "number" ? ms : ms()));
   void run();
 }
+
+/** Si la ventana está oculta o minimizada no hay nada que pintar: se ahorra batería. */
+let onScreen = true;
+async function checkScreen() {
+  onScreen = (await win.isVisible()) && !(await win.isMinimized());
+}
+const whileOnScreen = (fn: () => Promise<void>) => async () => { if (onScreen) await fn(); };
 
 // ---------- eventos ----------
 
@@ -799,7 +807,10 @@ window.addEventListener("contextmenu", (e) => {
 });
 window.addEventListener("focus", () => {
   for (const t of shown) t.unread = false;
+  // Al volver a la vista no se espera al siguiente turno.
+  onScreen = true;
   render();
+  if (loaded) void refresh().then(updatePanel).catch(console.error);
 });
 
 for (const b of document.querySelectorAll<HTMLElement>("[data-icon]")) b.prepend(icon(b.dataset.icon as keyof typeof ICONS));
@@ -952,7 +963,7 @@ void getCurrentWebview().onDragDropEvent(({ payload: e }) => {
 
 initPanel({ el, iconButton, toast });
 initMcp({ el, toast });
-const applySystem = () => void invoke("system_apply", { closeToTray: settings.closeToTray, keepAwake: settings.keepAwake }).catch(toast);
+const applySystem = () => void invoke("system_apply", { closeToTray: settings.closeToTray, keepAwake: settings.keepAwake, minBattery: Number(settings.minBattery) }).catch(toast);
 initSettings(() => {
   applySystem();
   for (const t of tabs) t.term.options = termOptions();
@@ -963,10 +974,12 @@ render();
 void invoke("system_ready", { closeToTray: settings.closeToTray }).catch(toast);
 // Las sesiones se reabren cuando ya se sabe cuáles existen.
 void refresh().then(restore, (e) => { restored = true; toast(e); }).finally(() => {
-  every(4000, refresh);
+  every(4000, whileOnScreen(refresh));
   every(3_600_000, purgeArchived);
 });
-every(1000, refreshLive);
-every(5000, () => refreshUsage());
-every(2000, async () => updatePanel());
-every(2000, refreshPlans);
+every(1000, checkScreen);
+// El estado se sigue siempre, para los avisos y la bandeja; a ciegas, más despacio.
+every(() => (onScreen ? 1000 : 3000), refreshLive);
+every(5000, whileOnScreen(() => refreshUsage()));
+every(2000, whileOnScreen(updatePanel));
+every(2000, whileOnScreen(refreshPlans));
