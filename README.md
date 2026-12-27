@@ -15,6 +15,7 @@ Además de los terminales:
 - **Sin conexión**: aviso al perderla y al recuperarla, y botón para continuar lo que se cortó.
 - **Dónde iba cada sesión**: resumen, último mensaje y trabajo en segundo plano (que impide el
   cierre por inactividad).
+- **Respuestas rápidas**: botones para contestar las preguntas de Claude sin ir al terminal.
 - **Memoria**: opcionalmente, se cierran los terminales parados que no usas.
 - **Contexto**: cuánto ocupa la conversación respecto a la ventana de compactación.
 - **Capturas**: Ctrl+V pega la imagen del portapapeles.

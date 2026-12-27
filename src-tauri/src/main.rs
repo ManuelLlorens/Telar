@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ask;
 mod detail;
 mod mcp;
 mod net;
@@ -94,8 +95,15 @@ fn arguments(o: &Options) -> Res<Vec<String>> {
         add(&["--append-system-prompt", PLAN_PROMPT]);
     }
     // Solo para las sesiones de Telar: no se cambia ~/.claude/settings.json.
+    let mut settings = serde_json::Map::new();
     if o.phone_push {
-        add(&["--settings", r#"{"inputNeededNotifEnabled":true}"#]);
+        settings.insert("inputNeededNotifEnabled".into(), true.into());
+    }
+    if let Some(hooks) = ask::hooks() {
+        settings.insert("hooks".into(), hooks);
+    }
+    if !settings.is_empty() {
+        add(&["--settings", &serde_json::Value::Object(settings).to_string()]);
     }
     if o.remote {
         add(&["--remote-control"]);
@@ -325,6 +333,10 @@ fn list_fonts() -> Vec<String> {
 }
 
 fn main() {
+    // Antes que nada: como *hook* no hay que abrir ventana ni despertar a la que ya está.
+    if std::env::args().any(|a| a == ask::FLAG) {
+        return ask::hook();
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| system::show(app)))
         .plugin(tauri_plugin_autostart::init(
@@ -353,7 +365,7 @@ fn main() {
             delete_session, open_folder, list_fonts,
             session_detail, session_image, open_file, usage, usage_refresh,
             session_diff, is_repo, compact_windows, search::search, notify::notify, system::tray_state,
-            net::online, system::set_offline, system::set_shortcut, system::system_apply, system::system_ready, system::autostart_get, system::autostart_set,
+            ask::question, net::online, system::set_offline, system::set_shortcut, system::system_apply, system::system_ready, system::autostart_get, system::autostart_set,
             mcp::mcp_list, mcp::mcp_add, mcp::mcp_remove, mcp::mcp_login
         ])
         .run(tauri::generate_context!())

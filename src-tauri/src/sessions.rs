@@ -31,6 +31,8 @@ pub struct Session {
     recap: Option<String>,
     /// Lo último que le escribiste.
     last: Option<String>,
+    /// Pregunta en texto con la que acabó el último turno.
+    question: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -157,6 +159,27 @@ fn recap_of(line: &str) -> Option<Option<String>> {
     asked.then_some(None)
 }
 
+/// Como `recap_of`: la pregunta con la que Claude ha dejado el turno, mientras no se conteste.
+fn question_of(line: &str) -> Option<Option<String>> {
+    if line.contains("\"isSidechain\":true") || line.contains("\"isMeta\":true") {
+        return None;
+    }
+    if line.contains("\"type\":\"user\"") {
+        return Some(None);
+    }
+    if !line.contains("\"type\":\"assistant\"") {
+        return None;
+    }
+    let v: Value = serde_json::from_str(line).ok()?;
+    let blocks = v["message"]["content"].as_array()?;
+    if blocks.iter().any(|b| b["type"] == "tool_use") {
+        return Some(None);
+    }
+    let text = blocks.iter().rev().find_map(|b| b["text"].as_str())?.trim();
+    let end = text.rsplit("\n\n").next()?.trim();
+    Some(end.trim_end_matches(['*', '_', ')', ' ']).ends_with('?').then(|| end.replace("**", "")))
+}
+
 fn last_prompt_of(line: &str) -> Option<String> {
     if !line.contains("\"type\":\"last-prompt\"") {
         return None;
@@ -174,7 +197,7 @@ fn parse(path: &Path, len: u64, modified: u64) -> Option<Session> {
 
     let mut context = None;
     let mut failed = false;
-    let (mut recap, mut last_prompt) = (None, None);
+    let (mut recap, mut last_prompt, mut question) = (None, None, None);
     let mut scan = |text: &str| {
         // Solo se interpreta la última línea que dice algo del contexto.
         let last = text.lines().rev().filter(|l| {
@@ -184,6 +207,9 @@ fn parse(path: &Path, len: u64, modified: u64) -> Option<Session> {
         failed = text.lines().rev().find_map(failure_of).unwrap_or(failed);
         if let Some(found) = text.lines().rev().find_map(recap_of) {
             recap = found;
+        }
+        if let Some(found) = text.lines().rev().find_map(question_of) {
+            question = found;
         }
         last_prompt = text.lines().rev().find_map(last_prompt_of).or(last_prompt.take());
         for line in text.lines() {
@@ -225,6 +251,7 @@ fn parse(path: &Path, len: u64, modified: u64) -> Option<Session> {
         failed,
         recap,
         last: last_prompt,
+        question,
     })
 }
 
@@ -394,6 +421,14 @@ mod tests {
         assert_eq!(recap_of(r#"{"type":"user","message":{"content":"sigue"}}"#), Some(None));
         assert_eq!(recap_of(r#"{"type":"user","message":{"content":[{"type":"tool_result"}]}}"#), None);
         assert_eq!(last_prompt_of(r#"{"type":"last-prompt","lastPrompt":"sigue"}"#), Some("sigue".into()));
+    }
+
+    #[test]
+    fn finds_a_question_left_in_the_text() {
+        let say = |t: &str| format!(r#"{{"type":"assistant","message":{{"content":[{{"type":"text","text":"{t}"}}]}}}}"#);
+        assert_eq!(question_of(&say(r"Hecho.\n\n**¿Lo guardo?**")), Some(Some("¿Lo guardo?".into())));
+        assert_eq!(question_of(&say("Hecho.")), Some(None));
+        assert_eq!(question_of(r#"{"type":"user","message":{}}"#), Some(None));
     }
 
     #[test]

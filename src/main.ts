@@ -14,6 +14,7 @@ import "@xterm/xterm/css/xterm.css";
 import { refreshUsage } from "./usage";
 import { contextParts, type Detail, initPanel, loadDetail, planSection, progress, refreshPanel } from "./panel";
 import { initMcp, openMcp } from "./mcp";
+import { type Ask, answerBox, loadMenu } from "./ask";
 import { askName, askNewSession, type NewOptions } from "./dialogs";
 import { initSettings, openSettings, settings, termOptions, update } from "./settings";
 import {
@@ -21,7 +22,7 @@ import {
   FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X,
 } from "lucide";
 
-interface Session { id: string; cwd: string; title: string; model: string | null; modified: number; context: number | null; failed: boolean; recap: string | null; last: string | null }
+interface Session { id: string; cwd: string; title: string; model: string | null; modified: number; context: number | null; failed: boolean; recap: string | null; last: string | null; question: string | null }
 interface Live { pid: number; sessionId: string; cwd: string; name: string | null; status: string }
 type State = "busy" | "idle" | "wait" | "ended";
 interface Tab {
@@ -30,6 +31,11 @@ interface Tab {
   used: number;
   /** Cuándo arrancó este terminal: lo lanzado antes en segundo plano ya no existe. */
   since: number;
+  /** Menú de opciones que tiene abierto en el terminal. */
+  menu?: Ask;
+  question?: string | null;
+  /** Pregunta que se ha contestado o descartado y no hay que volver a ofrecer. */
+  dismissed?: string;
   state: State; ready: boolean; unread: boolean; term: Terminal; fit: FitAddon; head: HTMLElement; el: HTMLElement; gl?: WebglAddon;
 }
 
@@ -235,7 +241,7 @@ async function openTab(
 
   const key = crypto.randomUUID();
   const { term, fit, head, pane } = makeTerm(key);
-  const tab: Tab = { failed: sessions.find((x) => x.id === s.id)?.failed, key, id: s.id, cwd: s.cwd, title: s.title, model: s.model ?? null, pid: 0, used: Date.now(), since: Date.now(), state: "busy", ready: false, unread: false, term, fit, head, el: pane };
+  const tab: Tab = { failed: sessions.find((x) => x.id === s.id)?.failed, question: sessions.find((x) => x.id === s.id)?.question, key, id: s.id, cwd: s.cwd, title: s.title, model: s.model ?? null, pid: 0, used: Date.now(), since: Date.now(), state: "busy", ready: false, unread: false, term, fit, head, el: pane };
   pane.addEventListener("focusin", () => { if (current !== tab) { current = tab; layout(); } });
   head.append(el("span", "t"), el("span", "model"), iconButton("X", "Quitar de la vista (sigue abierto)", () => hide(tab)));
   tabs.push(tab);
@@ -422,7 +428,7 @@ function renderBoard() {
   $("plans").setAttribute("aria-pressed", String(board));
   if (!board) return void (boardSig = "");
   const list = activeSessions();
-  const sig = JSON.stringify(list.map((a) => [a.id, a.title, a.state, situation(a).text, plans.get(a.id)?.tasks, plans.get(a.id)?.planDoc, contextOf(a.id)]));
+  const sig = JSON.stringify(list.map((a) => [a.id, a.title, a.state, situation(a).text, plans.get(a.id)?.tasks, plans.get(a.id)?.planDoc, contextOf(a.id), pending(tabs.find((t) => t.id === a.id))]));
   if (sig === boardSig) return;
   boardSig = sig;
   const cards = list.map((a) => {
@@ -435,7 +441,11 @@ function renderBoard() {
     const d = plans.get(a.id) ?? { tasks: [], appPlan: false, planDoc: null, files: [], images: [], background: [] };
     const about = el("div", "about");
     about.append(...contextParts(contextOf(a.id)));
-    card.append(head, about, planSection(d, isBusy(a.state)));
+    card.append(head, about);
+    const tab = tabs.find((t) => t.id === a.id);
+    const ask = pending(tab);
+    if (ask) card.append(answers(tab!, ask, false));
+    card.append(planSection(d, isBusy(a.state)));
     return card;
   });
   $("cards").replaceChildren(...(cards.length ? cards : [el("p", "hint", "No hay ninguna sesión activa.")]));
@@ -687,6 +697,7 @@ function render() {
     !q || hits.has(s.id) || q.split(/\s+/).every((w) => norm(`${s.title} ${s.cwd}`).includes(w));
   $("panel").hidden = !current || !panelOpen || board;
   renderBoard();
+  renderAsk();
   $("details").setAttribute("aria-pressed", String(panelOpen));
   $("archived").hidden = !archived.size;
   $("archived").setAttribute("aria-pressed", String(showArchived));
@@ -758,7 +769,7 @@ async function refresh() {
   }
   for (const t of tabs) {
     const s = sessions.find((s) => s.id === t.id);
-    if (s) { t.title = s.title; t.model = s.model; t.context = s.context; t.failed = s.failed; t.cwd = s.cwd; }
+    if (s) { t.title = s.title; t.model = s.model; t.context = s.context; t.failed = s.failed; t.question = s.question; t.cwd = s.cwd; }
     else t.title = names[t.id] ?? t.title;
   }
   render();
@@ -779,7 +790,41 @@ async function refreshLive() {
     t.state = next;
     if (waits || ends) notify(t);
   }
+  await Promise.all(tabs.map(async (t) => {
+    const found = t.state === "wait" ? (await loadMenu(t.id))?.questions : undefined;
+    t.menu = found?.length ? { kind: "menu", questions: found } : undefined;
+  }));
   render();
+}
+
+/** Lo que se puede contestar ahora mismo en un terminal. */
+function pending(t: Tab | undefined): Ask | undefined {
+  if (!t?.ready) return;
+  if (t.state === "wait") return t.menu;
+  if (t.state === "idle" && t.question && t.question !== t.dismissed) return { kind: "text", question: t.question };
+}
+
+function answers(t: Tab, ask: Ask, typing: boolean) {
+  const done = () => {
+    if (ask.kind === "text") t.dismissed = ask.question;
+    else t.menu = undefined;
+    render();
+  };
+  return answerBox({ key: t.key, paste: (text) => t.term.paste(text), done, fail: (e) => { toast(e); render(); } }, ask, typing);
+}
+
+let askSig = "";
+function renderAsk() {
+  const t = board ? undefined : current;
+  const ask = pending(t);
+  const sig = ask ? JSON.stringify([t!.key, ask]) : "";
+  if (sig === askSig) return;
+  askSig = sig;
+  const bar = $("ask");
+  bar.hidden = !ask;
+  if (!ask) bar.replaceChildren();
+  else bar.replaceChildren(answers(t!, ask, true), iconButton("X", "Ocultar", () => { bar.hidden = true; requestAnimationFrame(fitShown); }));
+  requestAnimationFrame(fitShown);
 }
 
 function notify(t: Tab) {
