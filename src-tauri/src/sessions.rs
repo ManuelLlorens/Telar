@@ -33,6 +33,12 @@ pub struct Session {
     last: Option<String>,
     /// Pregunta en texto con la que acabó el último turno.
     question: Option<String>,
+    /// Modo de permisos, esfuerzo y modo rápido del último mensaje.
+    mode: Option<String>,
+    effort: Option<String>,
+    fast: bool,
+    /// Ha usado Claude in Chrome desde tu último mensaje.
+    chrome: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -180,6 +186,33 @@ fn question_of(line: &str) -> Option<Option<String>> {
     Some(end.trim_end_matches(['*', '_', ')', ' ']).ends_with('?').then(|| end.replace("**", "")))
 }
 
+/// El valor de un campo de texto, sin interpretar la línea entera.
+fn field<'a>(line: &'a str, key: &str) -> Option<&'a str> {
+    line.split_once(&format!("\"{key}\":\""))?.1.split('"').next()
+}
+
+fn mode_of(line: &str) -> Option<&str> {
+    let says = line.contains("\"type\":\"permission-mode\"") || line.contains("\"type\":\"user\"");
+    field(line, "permissionMode").filter(|_| says && !line.contains("\"isSidechain\":true"))
+}
+
+/// Esfuerzo y si fue rápida, de una respuesta de la conversación principal.
+fn speed_of(line: &str) -> Option<(Option<&str>, bool)> {
+    let main = line.contains("\"type\":\"assistant\"") && !line.contains("\"isSidechain\":true") && line.contains("\"usage\"");
+    main.then(|| (field(line, "effort"), line.contains("\"speed\":\"fast\"")))
+}
+
+/// Como `recap_of`: `true` si la línea usa el navegador, `false` si empieza otro turno.
+fn chrome_of(line: &str) -> Option<bool> {
+    if line.contains("\"isSidechain\":true") {
+        return None;
+    }
+    if line.contains("\"type\":\"assistant\"") {
+        return line.contains("\"name\":\"mcp__claude-in-chrome__").then_some(true);
+    }
+    recap_of(line).filter(Option::is_none).map(|_| false)
+}
+
 fn last_prompt_of(line: &str) -> Option<String> {
     if !line.contains("\"type\":\"last-prompt\"") {
         return None;
@@ -198,6 +231,8 @@ fn parse(path: &Path, len: u64, modified: u64) -> Option<Session> {
     let mut context = None;
     let mut failed = false;
     let (mut recap, mut last_prompt, mut question) = (None, None, None);
+    let (mut mode, mut effort, mut fast) = (None, None, false);
+    let mut chrome = false;
     let mut scan = |text: &str| {
         // Solo se interpreta la última línea que dice algo del contexto.
         let last = text.lines().rev().filter(|l| {
@@ -211,6 +246,11 @@ fn parse(path: &Path, len: u64, modified: u64) -> Option<Session> {
         if let Some(found) = text.lines().rev().find_map(question_of) {
             question = found;
         }
+        mode = text.lines().rev().find_map(mode_of).map(str::to_string).or(mode.take());
+        if let Some((e, f)) = text.lines().rev().find_map(speed_of) {
+            (effort, fast) = (e.map(str::to_string), f);
+        }
+        chrome = text.lines().rev().find_map(chrome_of).unwrap_or(chrome);
         last_prompt = text.lines().rev().find_map(last_prompt_of).or(last_prompt.take());
         for line in text.lines() {
             if let Some(m) = model_of(line).map(str::to_string).or_else(|| switched_model(line)) {
@@ -252,6 +292,10 @@ fn parse(path: &Path, len: u64, modified: u64) -> Option<Session> {
         recap,
         last: last_prompt,
         question,
+        mode,
+        effort,
+        fast,
+        chrome,
     })
 }
 
@@ -429,6 +473,21 @@ mod tests {
         assert_eq!(question_of(&say(r"Hecho.\n\n**¿Lo guardo?**")), Some(Some("¿Lo guardo?".into())));
         assert_eq!(question_of(&say("Hecho.")), Some(None));
         assert_eq!(question_of(r#"{"type":"user","message":{}}"#), Some(None));
+    }
+
+    #[test]
+    fn reads_the_modes_of_the_session() {
+        assert_eq!(mode_of(r#"{"type":"permission-mode","permissionMode":"plan"}"#), Some("plan"));
+        let answer = r#"{"type":"assistant","effort":"xhigh","message":{"usage":{"speed":"fast"}}}"#;
+        assert_eq!(speed_of(answer), Some((Some("xhigh"), true)));
+    }
+
+    #[test]
+    fn notices_the_browser_in_the_current_turn() {
+        let used = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__claude-in-chrome__navigate"}]}}"#;
+        assert_eq!(chrome_of(used), Some(true));
+        assert_eq!(chrome_of(r#"{"type":"user","message":{"content":"otra cosa"}}"#), Some(false));
+        assert_eq!(chrome_of(r#"{"type":"user","message":{"content":[{"type":"tool_result"}]}}"#), None);
     }
 
     #[test]

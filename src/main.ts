@@ -4,7 +4,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow, ProgressBarStatus, UserAttentionType } from "@tauri-apps/api/window";
 import { readImage, readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask, message } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
@@ -16,13 +16,14 @@ import { contextParts, type Detail, initPanel, loadDetail, planSection, progress
 import { initMcp, openMcp } from "./mcp";
 import { type Ask, answerBox, loadMenu } from "./ask";
 import { askName, askNewSession, type NewOptions } from "./dialogs";
+import { initSpend } from "./spend";
 import { initSettings, openSettings, settings, termOptions, update } from "./settings";
 import {
   Play, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, createElement, FolderOpen,
-  FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X,
+  FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ChartColumn, Globe, History,
 } from "lucide";
 
-interface Session { id: string; cwd: string; title: string; model: string | null; modified: number; context: number | null; failed: boolean; recap: string | null; last: string | null; question: string | null }
+interface Session { id: string; cwd: string; title: string; model: string | null; modified: number; context: number | null; failed: boolean; recap: string | null; last: string | null; question: string | null; mode: string | null; effort: string | null; fast: boolean; chrome: boolean }
 interface Live { pid: number; sessionId: string; cwd: string; name: string | null; status: string }
 type State = "busy" | "idle" | "wait" | "ended";
 interface Tab {
@@ -36,6 +37,8 @@ interface Tab {
   question?: string | null;
   /** Pregunta que se ha contestado o descartado y no hay que volver a ofrecer. */
   dismissed?: string;
+  /** Puertos web que escuchan sus procesos. */
+  ports?: number[];
   state: State; ready: boolean; unread: boolean; term: Terminal; fit: FitAddon; head: HTMLElement; el: HTMLElement; gl?: WebglAddon;
 }
 
@@ -129,7 +132,7 @@ function modelName(id: string | null | undefined) {
   return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ""}` : id;
 }
 
-const toState = (s: string): State => (s === "busy" ? "busy" : s === "idle" ? "idle" : "wait");
+const toState = (s: string): State => (s === "busy" ? "busy" : s === "idle" || s === "shell" ? "idle" : "wait");
 const LABEL: Record<State, string> = { busy: "trabajando", idle: "lista", wait: "te espera", ended: "cerrada" };
 
 let toastTimer = 0;
@@ -160,6 +163,8 @@ function makeTerm(key: string) {
     ...termOptions(),
     allowProposedApi: true,
     windowsPty: { backend: "conpty", buildNumber: 26000 },
+    // Enlaces tras un texto (OSC 8): sin esto xterm pide confirmación con un diálogo que aquí no existe.
+    linkHandler: { activate: (_, uri) => void openUrl(uri).catch(toast) },
   });
   const fit = new FitAddon();
   term.loadAddon(fit);
@@ -274,6 +279,7 @@ function select(tab?: Tab, beside = false) {
   current = tab;
   layout();
   tab?.term.focus();
+  void refreshGit().catch(console.error);
 }
 
 function hide(tab: Tab) {
@@ -297,6 +303,7 @@ function fitShown() {
 function layout() {
   $("empty").hidden = !!current;
   $("bar").hidden = !current || board;
+  $("info").hidden = !current || board;
   const n = shown.length;
   const cols = n <= 3 ? n : Math.ceil(n / 2);
   $("terms").classList.toggle("split", n > 1);
@@ -347,11 +354,34 @@ function dispose(tab: Tab) {
   render();
 }
 
+/** Qué hacer con los servidores que levantaron estos terminales; nada si se cancela. */
+async function askServers(open: Tab[], title: string, note: string) {
+  const live = open.filter((t) => t.pid && t.state !== "ended");
+  const found = live.length
+    ? await invoke<Record<number, number[]>>("servers", { pids: live.map((t) => t.pid) }).catch(() => ({} as Record<number, number[]>))
+    : {};
+  const owners = live.filter((t) => found[t.pid]);
+  if (!owners.length) return { owners, stop: false };
+  const ports = owners.flatMap((t) => found[t.pid]).map((p) => `localhost:${p}`);
+  const answer = await message(
+    `${note}${ports.length === 1 ? "Sigue en marcha un servidor" : "Siguen en marcha varios servidores"}: ${ports.join(", ")}.\n¿Quieres detener${ports.length === 1 ? "lo" : "los"}?`,
+    { title, kind: "warning", buttons: { yes: "Detener", no: "Dejar en marcha", cancel: "Cancelar" } },
+  );
+  return answer === "Detener" || answer === "Dejar en marcha" ? { owners, stop: answer === "Detener" } : undefined;
+}
+
+const stopServers = (owners: Tab[]) => Promise.all(owners.map((t) => invoke("stop_servers", { pid: t.pid }).catch(toast)));
+
 async function closeTab(tab: Tab) {
-  if (tab.ready && tab.state === "busy" && !(await ask(
+  const busy = tab.ready && tab.state === "busy";
+  const servers = await askServers([tab], "Cerrar terminal", busy ? `«${tab.title}» está trabajando y se detendrá. ` : "");
+  if (!servers) return;
+  // La pregunta de los servidores ya avisa y deja cancelar.
+  if (busy && !servers.owners.length && !(await ask(
     `«${tab.title}» está trabajando. Si cierras el terminal, se detendrá; podrás reanudarla después.`,
     { title: "Cerrar terminal", kind: "warning", okLabel: "Cerrar terminal", cancelLabel: "Cancelar" },
   ))) return;
+  if (servers.stop) await stopServers(servers.owners);
   if (tab.state !== "ended") await invoke("term_kill", { key: tab.key });
   dispose(tab);
   void refresh();
@@ -386,6 +416,59 @@ function running(id: string, d = plans.get(id)) {
 function contextOf(id: string, d?: Detail) {
   const s = sessions.find((s) => s.id === id);
   return { recap: s?.recap, last: s?.last, running: running(id, d) };
+}
+
+const MODES: Record<string, string> = {
+  default: "Pide permiso", acceptEdits: "Acepta ediciones", plan: "Planificando", auto: "Automático",
+  bypassPermissions: "Sin permisos", dontAsk: "No pregunta",
+};
+const EFFORTS: Record<string, string> = { low: "bajo", medium: "medio", high: "alto", xhigh: "muy alto", max: "máximo" };
+
+/** Los modos con los que respondió por última vez, como etiquetas. */
+function modes(id: string) {
+  const s = sessions.find((s) => s.id === id);
+  // El uso del navegador solo cuenta mientras el turno sigue en marcha.
+  const state = tabs.find((t) => t.id === id)?.state ?? toState(live.find((l) => l.sessionId === id)?.status ?? "idle");
+  return [
+    s?.chrome && isBusy(state) && { kind: "chrome", text: "Usando Chrome" },
+    s?.mode && { kind: s.mode, text: MODES[s.mode] ?? s.mode },
+    s?.effort && { kind: "effort", text: `Esfuerzo ${EFFORTS[s.effort] ?? s.effort}` },
+    s?.fast && { kind: "fast", text: "Rápido" },
+  ].filter((m) => !!m);
+}
+const chips = (id: string) => modes(id).map((m) => el("span", `chip is-${m.kind}`, m.text));
+
+interface Git { branch: string; changed: number; conflicts: number; ahead: number | null; behind: number | null }
+/** Por carpeta: varias sesiones pueden compartirla. */
+const gits = new Map<string, Git>();
+
+function gitChip(cwd: string) {
+  const g = gits.get(cwd);
+  if (!g) return undefined;
+  const parts = [
+    g.conflicts && `${g.conflicts} en conflicto`,
+    g.changed && `${g.changed} sin guardar`,
+    g.ahead && `↑${g.ahead}`,
+    g.behind && `↓${g.behind}`,
+  ].filter(Boolean);
+  const chip = el("span", `chip git${g.conflicts ? " conflict" : ""}`);
+  chip.append(icon("GitBranch"), [g.branch, ...parts].join(" · "));
+  chip.title = [
+    `Rama ${g.branch}`,
+    g.changed ? `${g.changed} archivos con cambios sin commit` : "Sin cambios pendientes",
+    g.ahead === null ? "No sigue a ninguna rama remota" : `${g.ahead} commits por subir y ${g.behind} por bajar (según la última consulta al remoto)`,
+  ].join("\n");
+  return chip;
+}
+
+async function refreshGit() {
+  const folders = new Set(board ? activeSessions().map((a) => a.cwd) : current ? [current.cwd] : []);
+  await Promise.all([...folders].map(async (path) => {
+    const g = await invoke<Git | null>("git_status", { path });
+    if (g) gits.set(path, g);
+    else gits.delete(path);
+  }));
+  render();
 }
 
 /** Qué hace o por qué está parada cada sesión de la vista de planes. */
@@ -428,7 +511,7 @@ function renderBoard() {
   $("plans").setAttribute("aria-pressed", String(board));
   if (!board) return void (boardSig = "");
   const list = activeSessions();
-  const sig = JSON.stringify(list.map((a) => [a.id, a.title, a.state, situation(a).text, plans.get(a.id)?.tasks, plans.get(a.id)?.planDoc, contextOf(a.id), pending(tabs.find((t) => t.id === a.id))]));
+  const sig = JSON.stringify(list.map((a) => [a.id, a.title, a.state, situation(a).text, plans.get(a.id)?.tasks, plans.get(a.id)?.planDoc, contextOf(a.id), pending(tabs.find((t) => t.id === a.id)), modes(a.id), gits.get(a.cwd), tabs.find((t) => t.id === a.id)?.ports]));
   if (sig === boardSig) return;
   boardSig = sig;
   const cards = list.map((a) => {
@@ -438,13 +521,22 @@ function renderBoard() {
     head.title = `${a.cwd}\nIr al terminal`;
     head.append(el("span", `dot ${a.state}`), el("strong", "", a.title), el("span", "when", folder(root(a.cwd))), el("span", `badge ${now.kind}`, now.text));
     head.onclick = () => { board = false; a.open(); layout(); };
-    const d = plans.get(a.id) ?? { tasks: [], appPlan: false, planDoc: null, files: [], images: [], background: [] };
+    const d = plans.get(a.id) ?? { tasks: [], appPlan: false, planDoc: null, files: [], images: [], background: [], links: [] };
     const about = el("div", "about");
+    const how = el("div", "modes");
+    const git = gitChip(a.cwd);
+    how.append(...chips(a.id), ...(git ? [git] : []));
+    if (how.childElementCount) about.append(how);
     about.append(...contextParts(contextOf(a.id)));
     card.append(head, about);
     const tab = tabs.find((t) => t.id === a.id);
     const ask = pending(tab);
     if (ask) card.append(answers(tab!, ask, false));
+    if (tab?.ports) {
+      const row = el("div", "devservers");
+      row.append(...serverButtons(tab.ports));
+      card.append(row);
+    }
     card.append(planSection(d, isBusy(a.state)));
     return card;
   });
@@ -456,13 +548,13 @@ function toggleBoard() {
   // Si el terminal conservara el foco, se escribiría en él sin verlo.
   if (board) (document.activeElement as HTMLElement | null)?.blur();
   layout();
-  if (board) void refreshPlans().catch(console.error);
+  if (board) void refreshPlans().then(refreshGit).catch(console.error);
   else current?.term.focus();
 }
 
 // ---------- lateral ----------
 
-const ICONS = { Play, FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X };
+const ICONS = { ChartColumn, Globe, History, Play, FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X };
 const icon = (name: keyof typeof ICONS) => {
   const svg = createElement(ICONS[name]);
   svg.setAttribute("aria-hidden", "true");
@@ -594,7 +686,8 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
     if (!tab && model && settings.showModel) b.append(el("span", "model", model));
     b.append(el("span", `when ${label === "cortada" ? "wait" : tab ? tab.state : ""}`, label));
     const about = contextOf(s.id);
-    b.title = [s.title, s.cwd, found && `«…${found}…»`, about.recap, about.last && `Tú: ${about.last.slice(0, 200)}`, model && `Modelo: ${model}`, tasks && `Tareas: ${tasks}`, out && "Abierta en otra ventana"].filter(Boolean).join("\n");
+    const how = modes(s.id).map((m) => m.text).join(" · ");
+    b.title = [s.title, s.cwd, found && `«…${found}…»`, about.recap, about.last && `Tú: ${about.last.slice(0, 200)}`, model && `Modelo: ${model}`, tasks && `Tareas: ${tasks}`, ...(plans.get(s.id)?.tasks.filter((t) => t.status === "in_progress").map((t) => `En marcha: ${t.text}`) ?? []), how, out && "Abierta en otra ventana"].filter(Boolean).join("\n");
     b.dataset.k = k;
     b.onclick = (e) => (tab ? select(tab, e.ctrlKey) : void openTab(s, true, e.ctrlKey));
     row.classList.toggle("shown", isShown);
@@ -681,6 +774,10 @@ function render() {
     drawMemory();
     $("continue").hidden = !(current.failed && current.ready && current.state === "idle");
     $("restart").hidden = current.state !== "ended";
+    drawServers(current);
+    const git = gitChip(current.cwd);
+    $("modes").replaceChildren(...chips(current.id), ...(git ? [git] : []));
+    $<HTMLButtonElement>("rewind").disabled = !(current.ready && current.state === "idle");
     // Escribir la orden durante un permiso o un trabajo podría contestarlo sin querer.
     $<HTMLButtonElement>("remote").disabled = !(current.ready && current.state === "idle");
     $("split").hidden = tabs.length < 2;
@@ -804,6 +901,34 @@ function pending(t: Tab | undefined): Ask | undefined {
   if (t.state === "idle" && t.question && t.question !== t.dismissed) return { kind: "text", question: t.question };
 }
 
+function serverButtons(ports: number[]) {
+  return ports.map((port) => {
+    const url = `http://localhost:${port}`;
+    const b = el("button", "devserver");
+    b.append(icon("Globe"), `:${port}`);
+    b.title = `Abrir ${url}`;
+    b.onclick = () => void openUrl(url).catch(toast);
+    return b;
+  });
+}
+
+let serverSig = "";
+function drawServers(t: Tab) {
+  const ports = t.state === "ended" ? [] : t.ports ?? [];
+  const sig = `${t.key} ${ports}`;
+  if (sig === serverSig) return;
+  serverSig = sig;
+  $("servers").replaceChildren(...serverButtons(ports));
+}
+
+async function refreshServers() {
+  const open = tabs.filter((t) => t.pid && t.state !== "ended");
+  if (!open.length) return;
+  const found = await invoke<Record<number, number[]>>("servers", { pids: open.map((t) => t.pid) });
+  for (const t of open) t.ports = found[t.pid];
+  render();
+}
+
 function answers(t: Tab, ask: Ask, typing: boolean) {
   const done = () => {
     if (ask.kind === "text") t.dismissed = ask.question;
@@ -914,7 +1039,7 @@ async function closeIdle() {
     } else if (settings.closeIdle && t.ready && t.used < limit) {
       // Cerrar el terminal detendría lo que tenga en marcha por detrás.
       const d = await loadDetail(t.id).catch(() => null);
-      if (d && running(t.id, d).length) {
+      if (t.ports || (d && running(t.id, d).length)) {
         t.used = now;
         continue;
       }
@@ -1033,6 +1158,11 @@ $("continue").onclick = () => {
   t.term.focus();
   render();
 };
+$("rewind").onclick = () => {
+  if (current?.state !== "idle") return;
+  void invoke("term_write", { key: current.key, data: "/rewind\r" }).catch(toast);
+  current.term.focus();
+};
 $("mcp").onclick = () => void openMcp(current?.cwd).catch(toast);
 $("remote").onclick = () => {
   if (!current?.ready || current.state !== "idle") return;
@@ -1104,7 +1234,11 @@ void listen<[string, number]>("term-exit", ({ payload: [key, code] }) => {
 /** Antes de cerrar del todo: se pierde el trabajo en marcha. */
 async function confirmQuit() {
   const n = tabs.filter((t) => t.ready && t.state === "busy").length;
-  return !n || ask(
+  const busy = n ? `${n === 1 ? "Hay 1 sesión trabajando" : `Hay ${n} sesiones trabajando`} y se detendrá. ` : "";
+  const servers = await askServers(tabs, "Cerrar Telar", busy);
+  if (!servers) return false;
+  if (servers.stop) await stopServers(servers.owners);
+  return !n || servers.owners.length > 0 || ask(
     `${n === 1 ? "Hay 1 sesión trabajando" : `Hay ${n} sesiones trabajando`}. Si cierras Telar, se detendrá el trabajo; podrás reanudarlo después.`,
     { title: "Cerrar Telar", kind: "warning", okLabel: "Cerrar", cancelLabel: "Cancelar" },
   );
@@ -1169,7 +1303,21 @@ void getCurrentWebview().onDragDropEvent(({ payload: e }) => {
   drop.hidden = false;
 });
 
-initPanel({ el, iconButton, toast });
+initPanel({
+  el, iconButton, toast,
+  send(id, text) {
+    const t = tabs.find((t) => t.id === id);
+    // Con un permiso o un menú delante, el texto lo contestaría sin querer.
+    if (!t?.ready || (t.state !== "idle" && t.state !== "busy")) {
+      toast("Abre la sesión y contesta lo que tenga pendiente antes de enviar los comentarios.");
+      return false;
+    }
+    t.term.paste(text);
+    setTimeout(() => void invoke("term_write", { key: t.key, data: "\r" }).catch(toast), 200);
+    return true;
+  },
+});
+initSpend({ el, toast, root, folder });
 initMcp({ el, toast });
 let shortcut: string | undefined;
 function applySystem() {
@@ -1194,6 +1342,8 @@ void refresh().then(restore, (e) => { restored = true; toast(e); }).finally(() =
 });
 every(1000, checkScreen);
 every(15_000, closeIdle);
+every(() => (onScreen ? 8000 : 60_000), async () => { if (onScreen) await refreshGit(); });
+every(() => (onScreen ? 5000 : 30_000), refreshServers);
 every(() => (connected && !failures ? 15_000 : 5000), checkNetwork);
 void getVersion().then((v) => ($("version").textContent = `v${v}`));
 // El estado se sigue siempre, para los avisos y la bandeja; a ciegas, más despacio.

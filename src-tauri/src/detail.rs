@@ -46,6 +46,7 @@ pub struct Detail {
     files: Vec<Touched>,
     images: Vec<Image>,
     background: Vec<Background>,
+    links: Vec<String>,
 }
 
 /// Subagente u orden lanzados en segundo plano de los que aún no se sabe que hayan acabado.
@@ -58,6 +59,7 @@ pub struct Background {
 
 #[derive(Default)]
 struct Scan {
+    links: Vec<String>,
     background: Vec<Background>,
     offset: u64,
     pending: HashMap<String, (String, Value)>,
@@ -78,6 +80,17 @@ fn text(v: &Value) -> String {
         Value::Array(a) => a.iter().filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("\n"),
         _ => String::new(),
     }
+}
+
+/// Las direcciones web de un texto, sin la puntuación ni las marcas que las rodean.
+fn links(text: &str) -> Vec<String> {
+    text.split(|c: char| c.is_whitespace() || "<>\"'`()[]{}|*«»".contains(c))
+        .filter_map(|w| w.find("http://").or_else(|| w.find("https://")).map(|i| &w[i..]))
+        .map(|u| u.trim_end_matches(['.', ',', ';', ':', '!', '?', '_']))
+        // Los ejemplos con huecos o puntos suspensivos no llevan a ningún sitio.
+        .filter(|u| !u.ends_with("//") && !u.contains('…') && !u.contains('$'))
+        .map(str::to_string)
+        .collect()
 }
 
 fn is_image(b: &Value) -> bool {
@@ -123,7 +136,8 @@ impl Scan {
             if has("<task-notification>") && has("<status>") {
                 self.ended(&String::from_utf8_lossy(&line));
             }
-            if !(has("\"tool_use\"") || has("\"tool_result\"") || has("\"image\"")) {
+            let linked = has("\"type\":\"text\"") && has("http");
+            if !(linked || has("\"tool_use\"") || has("\"tool_result\"") || has("\"image\"")) {
                 continue;
             }
             if let Ok(v) = serde_json::from_slice::<Value>(&line) {
@@ -158,6 +172,9 @@ impl Scan {
         }
         let at = v["timestamp"].as_str().unwrap_or_default();
         for b in v["message"]["content"].as_array().into_iter().flatten() {
+            if b["type"] == "text" && v["type"] == "assistant" {
+                self.link(b["text"].as_str().unwrap_or_default());
+            }
             if b["type"] == "tool_use" {
                 let (Some(id), Some(name)) = (b["id"].as_str(), b["name"].as_str()) else { continue };
                 if self.seen.insert(id.into()) {
@@ -173,6 +190,16 @@ impl Scan {
                 }
             }
         }
+    }
+
+    /// Guarda las direcciones que Claude escribe; las últimas 30, sin repetir.
+    fn link(&mut self, text: &str) {
+        for url in links(text) {
+            self.links.retain(|l| *l != url);
+            self.links.push(url);
+        }
+        let extra = self.links.len().saturating_sub(30);
+        self.links.drain(..extra);
     }
 
     fn started(&mut self, name: &str, input: &Value) {
@@ -314,6 +341,7 @@ pub fn detail(scans: &Scans, path: &Path) -> Result<Detail, String> {
         plan_doc: main.plan_doc.clone(),
         images: main.images.clone(),
         background: main.background.clone(),
+        links: main.links.clone(),
         ..Default::default()
     };
     let mut files = main.files.clone();
@@ -397,6 +425,12 @@ pub fn diff(path: &Path, file: &str) -> Vec<String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn finds_the_links_of_a_text() {
+        let text = "Mira [la guía](https://a.es/x), **http://localhost:5173/** y https://… o `https://$HOST`.";
+        assert_eq!(links(text), ["https://a.es/x", "http://localhost:5173/"]);
+    }
 
     #[test]
     fn builds_a_diff_from_tool_results() {

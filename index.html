@@ -23,22 +23,26 @@
       <p id="offline" role="status" hidden>Sin conexión a Internet</p>
       <button id="usage" hidden></button>
       <button id="mcp" data-icon="Plug">MCP y conectores</button>
+      <button id="spend" data-icon="ChartColumn">Consumo por proyecto</button>
       <button id="prefs" data-icon="Settings" title="Ctrl+,">Ajustes <span id="version"></span></button>
     </aside>
     <div id="clean-menu" popover></div>
     <div id="grip" aria-hidden="true"></div>
     <main>
       <header id="bar" hidden>
-        <div class="names"><strong id="title"></strong><span id="cwd"></span><span id="model" title="Modelo de la última respuesta"></span></div>
+        <div class="names"><strong id="title"></strong></div>
         <div id="memory" role="meter" aria-label="Contexto de la sesión" aria-valuemin="0" aria-valuemax="100" hidden>Contexto <b><i></i></b> <span></span></div>
         <button id="details" data-icon="PanelRight" title="Plan, imágenes y archivos (Ctrl+Mayús+E)">Detalles</button>
         <button id="continue" data-icon="Play" title="El último turno se cortó por un error: pedir a Claude que continúe" hidden>Continuar</button>
+        <span id="servers"></span>
+        <button id="rewind" data-icon="History" title="Volver a un punto anterior de la conversación o del código (/rewind)">Restaurar</button>
         <button id="remote" data-icon="Smartphone" title="Control remoto: seguir esta sesión y aprobar permisos desde el móvil">Control remoto</button>
         <button id="split" data-icon="LayoutGrid" title="Ver todos o solo uno (Ctrl+Mayús+D)">Ver todos</button>
         <button id="folder" data-icon="FolderOpen" title="Abrir la carpeta del proyecto">Abrir carpeta</button>
         <button id="restart" data-icon="RotateCw" hidden>Reanudar</button>
         <button id="close" data-icon="X" title="Cerrar terminal (Ctrl+Mayús+W)">Cerrar terminal</button>
       </header>
+      <div id="info" hidden><span id="cwd"></span><span id="model" title="Modelo de la última respuesta"></span><span id="modes" class="modes" title="Modos del último mensaje y estado de Git"></span></div>
       <div id="terms"></div>
       <div id="ask" role="region" aria-label="Pregunta de Claude" hidden></div>
       <section id="empty">
@@ -149,7 +153,12 @@
         <footer><button value="ok" class="primary">Guardar</button><button value="cancel">Cancelar</button></footer>
       </form>
     </dialog>
-    <dialog id="diff-dialog" aria-labelledby="d-title"><h2 id="d-title"></h2><pre id="d-text"></pre><form method="dialog"><button>Cerrar</button></form></dialog>
+    <dialog id="diff-dialog" aria-labelledby="d-title"><h2 id="d-title"></h2><pre id="d-text"></pre><p id="d-hint" class="hint">Pulsa una línea para comentarla.</p><form method="dialog"><button>Cerrar</button><button id="d-send" type="button" class="primary" disabled>Enviar a Claude</button></form></dialog>
+    <dialog id="spend-dialog" class="sheet" aria-labelledby="g-title">
+      <header><h2 id="g-title">Consumo por proyecto</h2><select id="g-days" aria-label="Periodo"><option value="7">7 días</option><option value="30">30 días</option></select><form method="dialog"><button class="ib" data-icon="X" title="Cerrar (Esc)" aria-label="Cerrar"></button></form></header>
+      <div id="g-table" aria-live="polite"></div>
+      <p class="hint">Tokens de este equipo. El peso es una estimación: cuenta la salida por cinco y lo releído de caché por una décima, sin distinguir modelos.</p>
+    </dialog>
     <dialog id="mcp-dialog" aria-labelledby="m-title">
       <header><h2 id="m-title">MCP y conectores</h2><button id="m-reload" class="plain">Actualizar</button></header>
       <p id="m-folder" class="hint"></p>

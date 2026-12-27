@@ -2,11 +2,14 @@
 
 mod ask;
 mod detail;
+mod git;
 mod mcp;
 mod net;
 mod notify;
 mod search;
+mod servers;
 mod sessions;
+mod spend;
 mod system;
 mod usage;
 
@@ -365,7 +368,7 @@ fn main() {
             delete_session, open_folder, list_fonts,
             session_detail, session_image, open_file, usage, usage_refresh,
             session_diff, is_repo, compact_windows, search::search, notify::notify, system::tray_state,
-            ask::question, net::online, system::set_offline, system::set_shortcut, system::system_apply, system::system_ready, system::autostart_get, system::autostart_set,
+            ask::question, git::git_status, servers::servers, servers::stop_servers, spend::spend, net::online, system::set_offline, system::set_shortcut, system::system_apply, system::system_ready, system::autostart_get, system::autostart_set,
             mcp::mcp_list, mcp::mcp_add, mcp::mcp_remove, mcp::mcp_login
         ])
         .run(tauri::generate_context!())

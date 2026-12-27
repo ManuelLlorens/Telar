@@ -1,9 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
 
 interface Task { id: string; text: string; status: string }
 interface Touched { path: string; created: boolean; edits: number; exists: boolean }
 interface Image { offset: number; index: number; label: string }
-export interface Detail { tasks: Task[]; appPlan: boolean; planDoc: string | null; files: Touched[]; images: Image[]; background: Background[] }
+export interface Detail { tasks: Task[]; appPlan: boolean; planDoc: string | null; files: Touched[]; images: Image[]; background: Background[]; links: string[] }
 export interface Background { id: string; label: string; at: string }
 /** Dónde iba la sesión y qué tiene en marcha por detrás. */
 export interface Context { recap?: string | null; last?: string | null; running: Background[] }
@@ -12,6 +13,8 @@ interface Deps {
   el: (tag: string, cls?: string, text?: string) => HTMLElement;
   iconButton: (name: "FolderOpen" | "FileDiff", label: string, onclick: () => void) => HTMLElement;
   toast: (msg: unknown) => void;
+  /** Escribe en el terminal de la sesión; falso si ahora no se puede. */
+  send: (id: string, text: string) => boolean;
 }
 
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -149,15 +152,58 @@ function imageSection(d: Detail) {
     d.images.length ? grid : deps.el("p", "hint", "Las que Claude lea o capture, y las que tú le envíes."));
 }
 
+/** Las líneas del diff que se pueden comentar, con su caja si la tienen abierta. */
+const notes = new Map<string, HTMLInputElement>();
+
+function updateSend() {
+  get<HTMLButtonElement>("d-send").disabled = ![...notes.values()].some((i) => i.value.trim());
+}
+
+function diffLine(text: string) {
+  const kind = ({ "+": "add", "-": "del", "@": "hunk" } as Record<string, string>)[text[0]] ?? "";
+  const line = deps.el("span", kind, text || " ");
+  // Las cabeceras y las notas de Git no son código que comentar.
+  if (kind === "hunk" || text.startsWith("\\")) return line;
+  let input: HTMLInputElement | undefined;
+  const toggle = () => {
+    if (input) {
+      input.remove();
+      notes.delete(text);
+      input = undefined;
+    } else {
+      input = document.createElement("input");
+      input.placeholder = "Qué quieres que cambie aquí";
+      input.setAttribute("aria-label", `Comentario sobre ${text}`);
+      input.oninput = updateSend;
+      line.after(input);
+      notes.set(text, input);
+      input.focus();
+    }
+    updateSend();
+  };
+  line.tabIndex = 0;
+  line.setAttribute("role", "button");
+  line.onclick = () => { if (!getSelection()?.toString()) toggle(); };
+  line.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } };
+  return line;
+}
+
 async function showDiff(id: string, path: string) {
   const lines = await invoke<string[]>("session_diff", { id, path });
   get("d-title").textContent = path.split(/[\\/]/).pop()!;
   get("d-title").title = path;
-  const kind = (l: string) => ({ "+": "add", "-": "del", "@": "hunk" })[l[0]] ?? "";
-  get("d-text").replaceChildren(...(lines.length ? lines : [
-    "Sin cambios registrados: lo que se modifica con órdenes de consola no guarda el detalle.",
-  ]).map((l) => deps.el("span", kind(l), l || " ")));
-  get<HTMLDialogElement>("diff-dialog").showModal();
+  notes.clear();
+  updateSend();
+  get("d-text").replaceChildren(...(lines.length ? lines.map(diffLine) : [
+    deps.el("span", "", "Sin cambios registrados: lo que se modifica con órdenes de consola no guarda el detalle."),
+  ]));
+  get("d-hint").hidden = !lines.length;
+  const dialog = get<HTMLDialogElement>("diff-dialog");
+  get("d-send").onclick = () => {
+    const comments = [...notes].filter(([, i]) => i.value.trim()).map(([line, i]) => `- En «${line.trim()}»: ${i.value.trim()}`);
+    if (deps.send(id, `Comentarios sobre tus cambios en ${path}:\n${comments.join("\n")}`)) dialog.close();
+  };
+  dialog.showModal();
 }
 
 function fileSection(d: Detail, cwd: string, id: string) {
@@ -181,6 +227,17 @@ function fileSection(d: Detail, cwd: string, id: string) {
   });
   return section("Archivos", rows.length ? String(rows.length) : "",
     ...(rows.length ? rows : [deps.el("p", "hint", "Los que Claude cree o edite en esta sesión.")]));
+}
+
+function linkSection(d: Detail) {
+  const rows = [...d.links].reverse().map((url) => {
+    const b = deps.el("button", "url", url.replace(/^https?:\/\//, "").replace(/\/$/, ""));
+    b.title = url;
+    b.onclick = () => void openUrl(url).catch(deps.toast);
+    return b;
+  });
+  return section("Enlaces", rows.length ? String(rows.length) : "",
+    ...(rows.length ? rows : [deps.el("p", "hint", "Los que Claude escriba en sus respuestas.")]));
 }
 
 export function initPanel(d: Deps) {
@@ -207,8 +264,9 @@ export async function refreshPanel(tab: { id: string; cwd: string; state: string
   const { id, cwd } = tab;
   const busy = tab.state === "busy" || tab.state === "wait";
   const d = await invoke<Detail | null>("session_detail", { id })
-    ?? { tasks: [], appPlan: false, planDoc: null, files: [], images: [], background: [] };
+    ?? { tasks: [], appPlan: false, planDoc: null, files: [], images: [], background: [], links: [] };
   const about = context(d);
+  get("panel").classList.toggle("busy", tab.state === "busy");
   const next = JSON.stringify([id, busy, d, about]);
   if (next === sig) return;
   sig = next;
@@ -219,6 +277,6 @@ export async function refreshPanel(tab: { id: string; cwd: string; state: string
   images = d.images;
   lazy.disconnect();
   const parts = contextParts(about);
-  box.replaceChildren(...(parts.length ? [section("Dónde iba", "", ...parts)] : []), planSection(d, busy), imageSection(d), fileSection(d, cwd, id));
+  box.replaceChildren(...(parts.length ? [section("Dónde iba", "", ...parts)] : []), planSection(d, busy), linkSection(d), imageSection(d), fileSection(d, cwd, id));
   box.scrollTop = scroll;
 }
