@@ -48,6 +48,7 @@
           <dt>Ctrl+Mayús+D</dt><dd>Ver todos los terminales o solo uno</dd>
           <dt>Ctrl+Mayús+E</dt><dd>Plan, imágenes y archivos de la sesión</dd>
           <dt>Ctrl+Mayús+P</dt><dd>Solo los planes de las sesiones activas</dd>
+          <dt>Ctrl+V</dt><dd>Pegar texto o una captura de pantalla</dd>
           <dt>Ctrl+Mayús+W</dt><dd>Cerrar terminal</dd>
           <dt>Ctrl+,</dt><dd>Ajustes</dd>
         </dl>
@@ -88,6 +89,8 @@
           <label>Mostrar el modelo en la lista <input id="s-showModel" type="checkbox" /></label>
           <label title="Se aplica a los terminales que abras después.">Plan de trabajo <select id="s-plan"><option value="free">Cuando Claude quiera</option><option value="always">Pedirlo siempre</option><option value="approve">Aprobarlo antes de actuar</option></select></label>
           <h3>Windows</h3>
+          <label>Avisar si una sesión espera o termina <input id="s-notify" type="checkbox" /></label>
+          <label>Reabrir las sesiones al arrancar <input id="s-restore" type="checkbox" /></label>
           <label title="La ventana se oculta junto al reloj y las sesiones siguen trabajando.">Al cerrar, seguir en la bandeja <input id="s-closeToTray" type="checkbox" /></label>
           <label>Abrir con Windows <input id="s-autostart" type="checkbox" /></label>
           <p id="s-autostart-error" class="hint" role="alert"></p>
@@ -101,6 +104,26 @@
       </div>
       <footer><button id="s-reset">Restablecer</button><button form="s-form" class="primary">Listo</button></footer>
     </dialog>
+    <dialog id="new-dialog" class="sheet" aria-labelledby="n-title">
+      <form method="dialog" id="n-form">
+        <h2 id="n-title">Nueva sesión</h2>
+        <div class="folder"><span id="n-folder"></span><button type="button" id="n-pick">Cambiar carpeta</button></div>
+        <label>Modelo <select id="n-model"><option value="">Predeterminado</option><option value="fable">Fable</option><option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option></select></label>
+        <label>Permisos <select id="n-permission"><option value="">Predeterminados</option><option value="manual">Preguntar siempre</option><option value="acceptEdits">Aceptar las ediciones</option><option value="plan">Solo planificar</option><option value="auto">Automático</option></select></label>
+        <label id="n-repo" title="Copia aparte del proyecto, en su propia rama: varias sesiones no se pisan los archivos.">Trabajar en un worktree <input id="n-worktree" type="checkbox" /></label>
+        <label>Nombre del worktree <input id="n-name" placeholder="automático" pattern="[A-Za-z0-9_.\-]+" title="Letras sin acentos, números, guiones y puntos" spellcheck="false" /></label>
+        <footer><button id="n-create" value="ok" class="primary">Crear</button><button value="cancel" formnovalidate>Cancelar</button></footer>
+      </form>
+    </dialog>
+    <dialog id="rename-dialog" class="sheet" aria-labelledby="r-title">
+      <form method="dialog">
+        <h2 id="r-title">Renombrar sesión</h2>
+        <label>Nombre <input id="r-name" spellcheck="false" /></label>
+        <p class="hint">Solo cambia en Telar. Déjalo vacío para volver al nombre original.</p>
+        <footer><button value="ok" class="primary">Guardar</button><button value="cancel">Cancelar</button></footer>
+      </form>
+    </dialog>
+    <dialog id="diff-dialog" aria-labelledby="d-title"><h2 id="d-title"></h2><pre id="d-text"></pre><form method="dialog"><button>Cerrar</button></form></dialog>
     <dialog id="mcp-dialog" aria-labelledby="m-title">
       <header><h2 id="m-title">MCP y conectores</h2><button id="m-reload" class="plain">Actualizar</button></header>
       <p id="m-folder" class="hint"></p>

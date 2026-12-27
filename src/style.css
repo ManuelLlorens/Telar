@@ -48,6 +48,8 @@ button svg, .search svg { width: 16px; height: 16px; flex: none; }
 .group .name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group .name[aria-expanded="true"] svg { transform: rotate(90deg); }
 .group .name:hover { color: var(--text); }
+.group .name i { flex: none; width: 16px; }
+.group .name:not([aria-expanded]) { cursor: default; }
 .group .ib:hover, .item .ib:hover { background: var(--line); }
 
 .item { display: flex; align-items: center; border-radius: 6px; }
@@ -240,3 +242,29 @@ main { container-type: inline-size; }
 
 /* Las ventanas usan la misma barra fina que las listas. */
 #settings, #mcp-dialog, #plan-doc, #cards, #m-form textarea { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+
+.item.found { flex-wrap: wrap; }
+.item .snippet { width: 100%; margin: -4px 0 0; padding: 0 8px 6px 36px; overflow: hidden; color: var(--dim); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.item .tree { display: flex; flex: none; color: var(--dim); }
+.item .tree svg { width: 13px; height: 13px; }
+.sheet, #diff-dialog { padding: 20px 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--side); color: var(--text); }
+.sheet { width: min(480px, 92vw); }
+.sheet::backdrop, #diff-dialog::backdrop { background: #0009; }
+.sheet h2, #diff-dialog h2 { margin: 0 0 12px; font-size: 18px; }
+.sheet label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; color: var(--dim); }
+.sheet select, .sheet input:not([type="checkbox"]) { width: 220px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+.sheet input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--claude); }
+.sheet .folder { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.sheet .folder span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet .hint { color: var(--dim); }
+.sheet footer { display: flex; flex-direction: row-reverse; gap: 8px; margin-top: 18px; }
+.sheet button, #diff-dialog button { padding: 6px 14px; border: 1px solid var(--line); }
+.sheet button:hover, #diff-dialog button:hover { background: var(--hover); }
+.sheet .primary { border-color: transparent; background: var(--claude); color: #1a1b1e; font-weight: 600; }
+.sheet .primary:hover { background: #e58a6c; }
+#diff-dialog { width: min(980px, 94vw); max-height: 90vh; }
+#d-text { max-height: calc(90vh - 150px); margin: 0 0 16px; overflow: auto; font: 12px/1.5 "Cascadia Mono", Consolas, monospace; user-select: text; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#d-text span { display: block; width: max-content; min-width: 100%; padding: 0 6px; white-space: pre; }
+#d-text .add { background: #7fc8a922; color: var(--ready); }
+#d-text .del { background: #ec8f8422; color: var(--bad); }
+#d-text .hunk { color: var(--dim); }

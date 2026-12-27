@@ -2,6 +2,8 @@
 
 mod detail;
 mod mcp;
+mod notify;
+mod search;
 mod sessions;
 mod system;
 mod usage;
@@ -49,6 +51,56 @@ fn size(cols: u16, rows: u16) -> PtySize {
     PtySize { cols: cols.max(2), rows: rows.max(2), pixel_width: 0, pixel_height: 0 }
 }
 
+/// Cómo se lanza una sesión. El modelo, los permisos y el worktree solo al crearla.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Options {
+    plan: String,
+    remote: bool,
+    phone_push: bool,
+    model: Option<String>,
+    permission: Option<String>,
+    /// Vacío: Claude elige el nombre.
+    worktree: Option<String>,
+}
+
+/// Argumentos que siguen al identificador de la sesión.
+fn arguments(o: &Options) -> Res<Vec<String>> {
+    let mut args = vec![];
+    let mut add = |a: &[&str]| args.extend(a.iter().map(|s| s.to_string()));
+    let safe = |v: &str| !v.starts_with('-') && v.chars().all(|c| c.is_ascii_alphanumeric() || "-_.[]".contains(c));
+    for v in [&o.model, &o.permission, &o.worktree].into_iter().flatten() {
+        if !safe(v) {
+            return Err(format!("Valor no válido: «{v}» (solo letras sin acentos, números, guiones y puntos)."));
+        }
+    }
+    // El nombre es opcional: detrás va siempre otra opción o nada.
+    if let Some(name) = &o.worktree {
+        add(&["--worktree"]);
+        if !name.is_empty() {
+            add(&[name]);
+        }
+    }
+    if let Some(model) = o.model.as_deref().filter(|m| !m.is_empty()) {
+        add(&["--model", model]);
+    }
+    let chosen = o.permission.as_deref().filter(|p| !p.is_empty());
+    if let Some(mode) = chosen.or((o.plan == "approve").then_some("plan")) {
+        add(&["--permission-mode", mode]);
+    }
+    if o.plan != "free" {
+        add(&["--append-system-prompt", PLAN_PROMPT]);
+    }
+    // Solo para las sesiones de Telar: no se cambia ~/.claude/settings.json.
+    if o.phone_push {
+        add(&["--settings", r#"{"inputNeededNotifEnabled":true}"#]);
+    }
+    if o.remote {
+        add(&["--remote-control"]);
+    }
+    Ok(args)
+}
+
 /// Abre un `claude` en un terminal nuevo. Devuelve el PID del proceso.
 #[tauri::command(async)]
 fn term_open(
@@ -57,9 +109,7 @@ fn term_open(
     key: String,
     session_id: String,
     resume: bool,
-    plan: String,
-    remote: bool,
-    phone_push: bool,
+    options: Options,
     cwd: String,
     cols: u16,
     rows: u16,
@@ -78,18 +128,8 @@ fn term_open(
             cmd.env(name, "1");
         }
     }
-    if plan != "free" {
-        cmd.args(["--append-system-prompt", PLAN_PROMPT]);
-    }
-    if plan == "approve" {
-        cmd.args(["--permission-mode", "plan"]);
-    }
-    // Solo para las sesiones de Telar: no se cambia ~/.claude/settings.json.
-    if phone_push {
-        cmd.args(["--settings", r#"{"inputNeededNotifEnabled":true}"#]);
-    }
-    if remote {
-        cmd.arg("--remote-control");
+    for arg in arguments(&options)? {
+        cmd.arg(arg);
     }
     spawn_terminal(app, &terms, key, cmd, cols, rows, output)
 }
@@ -254,6 +294,16 @@ fn open_file(app: AppHandle, path: String, reveal: bool) -> Res<()> {
     }
 }
 
+#[tauri::command(async)]
+fn session_diff(cache: State<sessions::Cache>, id: String, path: String) -> Vec<String> {
+    sessions::path_of(&cache, &id).map(|p| detail::diff(&p, &path)).unwrap_or_default()
+}
+
+#[tauri::command(async)]
+fn is_repo(path: String) -> bool {
+    Path::new(&path).ancestors().any(|p| p.join(".git").exists())
+}
+
 /// Familias de ancho fijo instaladas en el sistema.
 #[tauri::command(async)]
 fn list_fonts() -> Vec<String> {
@@ -281,14 +331,34 @@ fn main() {
         .manage(sessions::Cache::default())
         .manage(detail::Scans::default())
         .manage(system::KeepAwake::default())
+        .manage(search::Latest::default())
         .setup(|app| Ok(system::setup(app.handle())?))
         .invoke_handler(tauri::generate_handler![
             term_open, term_write, term_resize, term_kill, list_sessions, list_live,
             delete_session, open_folder, list_fonts,
             session_detail, session_image, open_file, usage, usage_refresh,
+            session_diff, is_repo, search::search, notify::notify, system::tray_state,
             system::system_apply, system::system_ready, system::autostart_get, system::autostart_set,
             mcp::mcp_list, mcp::mcp_add, mcp::mcp_remove, mcp::mcp_login
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar Telar");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builds_session_arguments() {
+        let mut o = Options {
+            plan: "approve".into(), remote: true, phone_push: false,
+            model: Some("opus".into()), permission: Some(String::new()), worktree: Some(String::new()),
+        };
+        let a = arguments(&o).unwrap();
+        assert_eq!(a[..5], ["--worktree", "--model", "opus", "--permission-mode", "plan"]);
+        assert_eq!(a.last().unwrap(), "--remote-control");
+        o.worktree = Some("--dangerously-skip-permissions".into());
+        assert!(arguments(&o).is_err());
+    }
 }

@@ -9,6 +9,11 @@ Gestor de sesiones de Claude Code: todas en el lateral, cada una en su terminal.
 
 Además de los terminales:
 
+- **Sesiones**: se reabren al arrancar, se pueden renombrar y buscar por lo que se dijo en ellas;
+  al crearlas se eligen modelo, permisos y, en repositorios, un *worktree* propio.
+- **Capturas**: Ctrl+V pega la imagen del portapapeles.
+- **Cambios**: el diff de cada archivo que la sesión ha editado.
+- **Avisos** de Windows y estado en la bandeja cuando una sesión espera.
 - **Planes** (Ctrl+Mayús+P): la lista de tareas de cada sesión activa, sin ver el terminal.
 - **MCP y conectores**: alta, baja y autenticación, a través de `claude mcp`.
 - **Móvil**: Control remoto (con él se aprueban los permisos desde la app de Claude)

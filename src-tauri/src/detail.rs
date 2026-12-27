@@ -300,6 +300,79 @@ pub fn detail(scans: &Scans, path: &Path) -> Result<Detail, String> {
     Ok(d)
 }
 
+/// Más líneas no se leen en pantalla y atascan la ventana.
+const DIFF_LINES: usize = 4000;
+
+/// Cambios de un resultado de Edit o Write sobre `file`, en formato de diff.
+fn patch(result: &Value, file: &str, out: &mut Vec<String>) {
+    if !result["filePath"].as_str().is_some_and(|p| same_file(p, file)) {
+        return;
+    }
+    if result["type"] == "create" {
+        let content = result["content"].as_str().unwrap_or_default();
+        out.push(format!("@@ archivo nuevo, {} líneas @@", content.lines().count()));
+        out.extend(content.lines().map(|l| format!("+{l}")));
+        return;
+    }
+    for h in result["structuredPatch"].as_array().into_iter().flatten() {
+        out.push(format!("@@ -{},{} +{},{} @@", h["oldStart"], h["oldLines"], h["newStart"], h["newLines"]));
+        out.extend(h["lines"].as_array().into_iter().flatten().filter_map(Value::as_str).map(Into::into));
+    }
+}
+
+fn same_file(a: &str, b: &str) -> bool {
+    a.replace('/', "\\").to_lowercase() == b.replace('/', "\\").to_lowercase()
+}
+
+/// Lo que la sesión (y sus subagentes) cambió en un archivo, por orden.
+pub fn diff(path: &Path, file: &str) -> Vec<String> {
+    let mut paths = vec![path.to_path_buf()];
+    for e in fs::read_dir(path.with_extension("").join("subagents")).into_iter().flatten().flatten() {
+        if e.path().extension().is_some_and(|x| x == "jsonl") {
+            paths.push(e.path());
+        }
+    }
+    let mut out = vec![];
+    for p in paths {
+        let Ok(f) = File::open(p) else { continue };
+        let mut reader = BufReader::with_capacity(1 << 20, f);
+        let mut line = Vec::new();
+        while out.len() < DIFF_LINES {
+            line.clear();
+            if reader.read_until(b'\n', &mut line).unwrap_or(0) == 0 {
+                break;
+            }
+            if memchr::memmem::find(&line, b"\"structuredPatch\"").is_none() {
+                continue;
+            }
+            if let Ok(v) = serde_json::from_slice::<Value>(&line) {
+                patch(&v["toolUseResult"], file, &mut out);
+            }
+        }
+    }
+    if out.len() > DIFF_LINES {
+        out.truncate(DIFF_LINES);
+        out.push("@@ cambios recortados @@".into());
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn builds_a_diff_from_tool_results() {
+        let mut out = vec![];
+        let edit = json!({"filePath": "C:\\a\\B.txt", "structuredPatch": [
+            {"oldStart": 1, "oldLines": 1, "newStart": 1, "newLines": 1, "lines": ["-x", "+y"]}]});
+        patch(&edit, "c:/a/b.txt", &mut out);
+        patch(&json!({"filePath": "C:\\otro", "type": "create", "content": "z"}), "c:/a/b.txt", &mut out);
+        assert_eq!(out, ["@@ -1,1 +1,1 @@", "-x", "+y"]);
+    }
+}
+
 pub fn image(path: &Path, offset: u64, index: usize) -> Option<Vec<u8>> {
     let mut f = File::open(path).ok()?;
     f.seek(SeekFrom::Start(offset)).ok()?;

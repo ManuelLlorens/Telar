@@ -7,7 +7,7 @@ export interface Detail { tasks: Task[]; appPlan: boolean; planDoc: string | nul
 
 interface Deps {
   el: (tag: string, cls?: string, text?: string) => HTMLElement;
-  iconButton: (name: "FolderOpen", label: string, onclick: () => void) => HTMLElement;
+  iconButton: (name: "FolderOpen" | "FileDiff", label: string, onclick: () => void) => HTMLElement;
   toast: (msg: unknown) => void;
 }
 
@@ -129,7 +129,18 @@ function imageSection(d: Detail) {
     d.images.length ? grid : deps.el("p", "hint", "Las que Claude lea o capture, y las que tú le envíes."));
 }
 
-function fileSection(d: Detail, cwd: string) {
+async function showDiff(id: string, path: string) {
+  const lines = await invoke<string[]>("session_diff", { id, path });
+  get("d-title").textContent = path.split(/[\\/]/).pop()!;
+  get("d-title").title = path;
+  const kind = (l: string) => ({ "+": "add", "-": "del", "@": "hunk" })[l[0]] ?? "";
+  get("d-text").replaceChildren(...(lines.length ? lines : [
+    "Sin cambios registrados: lo que se modifica con órdenes de consola no guarda el detalle.",
+  ]).map((l) => deps.el("span", kind(l), l || " ")));
+  get<HTMLDialogElement>("diff-dialog").showModal();
+}
+
+function fileSection(d: Detail, cwd: string, id: string) {
   const open = (path: string, reveal: boolean) => void invoke("open_file", { path, reveal }).catch(deps.toast);
   const flat = (p: string) => p.replace(/\//g, "\\").toLowerCase();
   const rows = d.files.map((f) => {
@@ -144,6 +155,7 @@ function fileSection(d: Detail, cwd: string) {
     b.disabled = !f.exists;
     b.onclick = () => open(f.path, false);
     row.append(b);
+    if (f.edits) row.append(deps.iconButton("FileDiff", "Ver los cambios", () => void showDiff(id, f.path).catch(deps.toast)));
     if (f.exists) row.append(deps.iconButton("FolderOpen", "Mostrar en su carpeta", () => open(f.path, true)));
     return row;
   });
@@ -185,6 +197,6 @@ export async function refreshPanel(tab: { id: string; cwd: string; state: string
   session = id;
   images = d.images;
   lazy.disconnect();
-  box.replaceChildren(planSection(d, busy), imageSection(d), fileSection(d, cwd));
+  box.replaceChildren(planSection(d, busy), imageSection(d), fileSection(d, cwd, id));
   box.scrollTop = scroll;
 }

@@ -5,11 +5,74 @@ use std::{
     time::Duration,
 };
 use tauri::{
-    menu::{Menu, MenuItem},
+    image::Image,
+    menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Emitter, Manager, State,
 };
 use tauri_plugin_autostart::ManagerExt;
+
+/// Muestra la ventana en la sesión indicada (desde el icono o un aviso).
+pub fn goto(app: &AppHandle, key: &str) {
+    show(app);
+    let _ = app.emit("goto", key);
+}
+
+#[derive(serde::Deserialize)]
+pub struct Waiting {
+    key: String,
+    title: String,
+}
+
+fn menu(app: &AppHandle, waiting: &[Waiting]) -> tauri::Result<Menu<tauri::Wry>> {
+    let menu = Menu::new(app)?;
+    for w in waiting {
+        // En los menús de Windows «&» marca la tecla de acceso.
+        let title: String = w.title.chars().take(60).collect::<String>().replace('&', "&&");
+        menu.append(&MenuItem::with_id(app, format!("s:{}", w.key), title, true, None::<&str>)?)?;
+    }
+    if !waiting.is_empty() {
+        menu.append(&PredefinedMenuItem::separator(app)?)?;
+    }
+    menu.append(&MenuItem::with_id(app, "open", "Abrir Telar", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "quit", "Salir", true, None::<&str>)?)?;
+    Ok(menu)
+}
+
+/// El icono de la app con un punto de aviso en la esquina.
+fn badge(icon: &Image) -> Image<'static> {
+    let (w, h) = (icon.width(), icon.height());
+    let mut rgba = icon.rgba().to_vec();
+    let r = w.min(h) as f32 * 0.28;
+    let (cx, cy) = (w as f32 - r, h as f32 - r);
+    for y in 0..h {
+        for x in 0..w {
+            if (x as f32 + 0.5 - cx).hypot(y as f32 + 0.5 - cy) <= r {
+                let i = ((y * w + x) * 4) as usize;
+                rgba[i..i + 4].copy_from_slice(&[0xe8, 0xb6, 0x5a, 0xff]);
+            }
+        }
+    }
+    Image::new_owned(rgba, w, h)
+}
+
+/// Refleja en el icono junto al reloj las sesiones que esperan.
+#[tauri::command]
+pub fn tray_state(app: AppHandle, waiting: Vec<Waiting>) -> Res<()> {
+    let Some(tray) = app.tray_by_id("main") else { return Ok(()) };
+    let n = waiting.len();
+    let tip = match n {
+        0 => "Telar".to_string(),
+        1 => "Telar: 1 sesión te espera".to_string(),
+        _ => format!("Telar: {n} sesiones te esperan"),
+    };
+    tray.set_tooltip(Some(tip)).map_err(err)?;
+    tray.set_menu(Some(menu(&app, &waiting).map_err(err)?)).map_err(err)?;
+    if let Some(icon) = app.default_window_icon() {
+        tray.set_icon(Some(if n == 0 { icon.clone() } else { badge(icon) })).map_err(err)?;
+    }
+    Ok(())
+}
 
 /// Argumento con el que Windows arranca Telar.
 pub const AUTOSTART_ARG: &str = "--autostart";
@@ -30,11 +93,9 @@ pub fn show(app: &AppHandle) {
 }
 
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Abrir Telar", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Salir", true, None::<&str>)?;
     let mut tray = TrayIconBuilder::with_id("main")
         .tooltip("Telar")
-        .menu(&Menu::with_items(app, &[&open, &quit])?)
+        .menu(&menu(app, &[])?)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, e| match e.id().as_ref() {
             "open" => show(app),
@@ -42,7 +103,11 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
             "quit" => {
                 let _ = app.emit("tray-quit", ());
             }
-            _ => {}
+            id => {
+                if let Some(key) = id.strip_prefix("s:") {
+                    goto(app, key);
+                }
+            }
         })
         .on_tray_icon_event(|tray, e| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {

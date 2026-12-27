@@ -161,6 +161,16 @@ pub fn list(cache: &Cache) -> Vec<Session> {
     out
 }
 
+/// Las sesiones listadas y sus transcripciones.
+pub fn paths(cache: &Cache) -> Vec<(String, PathBuf)> {
+    let cache = cache.0.lock().unwrap();
+    cache
+        .iter()
+        .filter(|(_, (_, s))| s.is_some())
+        .filter_map(|(p, _)| Some((p.file_stem()?.to_str()?.to_string(), p.clone())))
+        .collect()
+}
+
 /// Transcripción de una sesión ya listada.
 pub fn path_of(cache: &Cache, id: &str) -> Option<PathBuf> {
     cache.0.lock().unwrap().keys().find(|p| p.file_stem().is_some_and(|s| s == id)).cloned()

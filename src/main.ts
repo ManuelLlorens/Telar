@@ -2,8 +2,8 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
-import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { ask, open as pickFolder } from "@tauri-apps/plugin-dialog";
+import { readImage, readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
@@ -13,10 +13,11 @@ import "@xterm/xterm/css/xterm.css";
 import { refreshUsage } from "./usage";
 import { type Detail, initPanel, loadDetail, planSection, progress, refreshPanel } from "./panel";
 import { initMcp, openMcp } from "./mcp";
+import { askName, askNewSession, type NewOptions } from "./dialogs";
 import { initSettings, openSettings, settings, termOptions, update } from "./settings";
 import {
   Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, createElement, FolderOpen,
-  ListChecks,  LayoutGrid, ListCollapse, Minus, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X,
+  FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X,
 } from "lucide";
 
 interface Session { id: string; cwd: string; title: string; model: string | null; modified: number }
@@ -53,7 +54,16 @@ const groupRank = new Map<string, number>();
 
 const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const folder = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
-const groupKey = (p: string) => p.replace(/[\\/]+$/, "").toLowerCase();
+/** Los worktrees que crea Claude cuelgan del proyecto: se agrupan con él. */
+const WORKTREE = /[\\/]\.claude[\\/]worktrees[\\/]([^\\/]+)[\\/]?$/i;
+const root = (p: string) => p.replace(WORKTREE, "");
+const groupKey = (p: string) => root(p).replace(/[\\/]+$/, "").toLowerCase();
+
+/** Nombres puestos en Telar; la transcripción de Claude no se toca. */
+const names: Record<string, string> = JSON.parse(localStorage.getItem("names") ?? "{}");
+/** Sesiones cuya conversación contiene lo buscado, con el fragmento. */
+let hits = new Map<string, string>();
+let searching = false;
 
 function ago(ms: number) {
   const min = Math.floor((Date.now() - ms) / 60000);
@@ -136,10 +146,20 @@ function makeTerm(key: string) {
     if (ctrl && e.key.toLowerCase() === "v") return false;
     return true;
   });
+  // Una imagen no se puede escribir en el terminal: Claude Code la lee del portapapeles con Alt+V.
+  const pasteImage = () => send("\x1bv");
+  box.addEventListener("paste", (e) => {
+    const data = e.clipboardData;
+    if (!data || data.getData("text/plain") || ![...data.items].some((i) => i.type.startsWith("image/"))) return;
+    e.preventDefault();
+    e.stopPropagation();
+    pasteImage();
+  }, true);
   box.addEventListener("contextmenu", async () => {
     if (term.hasSelection()) return copy(term);
     const text = await readText().catch(() => "");
-    if (text) term.paste(text);
+    if (text) return term.paste(text);
+    await readImage().then((image) => { pasteImage(); return image.close(); }, () => {});
   });
   return { term, fit, head, pane };
 }
@@ -149,7 +169,9 @@ function copy(term: Terminal) {
   term.clearSelection();
 }
 
-async function openTab(s: { id: string; cwd: string; title: string; model?: string | null }, resume: boolean, beside = false) {
+async function openTab(
+  s: { id: string; cwd: string; title: string; model?: string | null }, resume: boolean, beside = false, chosen: NewOptions = {},
+) {
   const existing = tabs.find((t) => t.id === s.id);
   if (existing && existing.state !== "ended") return select(existing, beside);
   if (resume && live.some((l) => l.sessionId === s.id)) {
@@ -178,8 +200,8 @@ async function openTab(s: { id: string; cwd: string; title: string; model?: stri
   output.onmessage = (d) => term.write(new Uint8Array(d));
   try {
     tab.pid = await invoke<number>("term_open", {
-      key, sessionId: s.id, resume, plan: settings.plan,
-      remote: settings.remoteControl, phonePush: settings.phonePush, cwd: s.cwd, cols: term.cols, rows: term.rows, output,
+      key, sessionId: s.id, resume, cwd: s.cwd,
+      options: { plan: settings.plan, remote: settings.remoteControl, phonePush: settings.phonePush, ...chosen }, cols: term.cols, rows: term.rows, output,
     });
     // El tamaño pudo cambiar mientras arrancaba el proceso.
     void invoke("term_resize", { key, cols: term.cols, rows: term.rows });
@@ -285,10 +307,17 @@ async function closeTab(tab: Tab) {
 }
 
 async function newSession(cwd?: string) {
-  cwd ??= (await pickFolder({
-    directory: true, title: "Carpeta de la nueva sesión", defaultPath: current?.cwd ?? sessions[0]?.cwd,
-  })) ?? undefined;
-  if (cwd) await openTab({ id: crypto.randomUUID(), cwd, title: "Sesión nueva" }, false);
+  const chosen = await askNewSession(cwd ?? (current && root(current.cwd)) ?? (sessions[0] && root(sessions[0].cwd)));
+  if (chosen) await openTab({ id: crypto.randomUUID(), cwd: chosen.cwd, title: "Sesión nueva" }, false, false, chosen.options);
+}
+
+async function rename(id: string, title: string) {
+  const name = await askName(title);
+  if (name === undefined) return;
+  if (name) names[id] = name;
+  else delete names[id];
+  localStorage.setItem("names", JSON.stringify(names));
+  await refresh();
 }
 
 // ---------- planes ----------
@@ -352,7 +381,7 @@ function toggleBoard() {
 
 // ---------- lateral ----------
 
-const ICONS = { Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, ListChecks, LayoutGrid, ListCollapse, Minus, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X };
+const ICONS = { FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X };
 const icon = (name: keyof typeof ICONS) => {
   const svg = createElement(ICONS[name]);
   svg.setAttribute("aria-hidden", "true");
@@ -442,16 +471,24 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
   const count = state && state !== "ended" ? progress(plans.get(s.id), isBusy(state)) : undefined;
   const tasks = count ? `${count.done}/${count.total}` : "";
   const k = tab ? tab.key : s.id;
+  const tree = WORKTREE.exec(s.cwd)?.[1];
+  const found = hits.get(s.id);
   const make = () => {
     const row = el("div", tab ? "item" : "item in");
     const b = el("button", "main");
     if (state) b.append(el("span", `dot ${state}`));
     b.append(el("span", "t", s.title));
+    if (tree) {
+      const tag = el("span", "tree");
+      tag.append(icon("GitBranch"));
+      tag.title = `Worktree ${tree}`;
+      b.append(tag);
+    }
     if (tasks) b.append(el("span", "count", tasks));
     // En las abiertas importa el avance; el modelo queda en la ayuda y en la barra.
     if (!tab && model && settings.showModel) b.append(el("span", "model", model));
     b.append(el("span", `when ${tab ? tab.state : ""}`, label));
-    b.title = [s.title, s.cwd, model && `Modelo: ${model}`, tasks && `Tareas: ${tasks}`, out && "Abierta en otra ventana"].filter(Boolean).join("\n");
+    b.title = [s.title, s.cwd, found && `«…${found}…»`, model && `Modelo: ${model}`, tasks && `Tareas: ${tasks}`, out && "Abierta en otra ventana"].filter(Boolean).join("\n");
     b.dataset.k = k;
     b.onclick = (e) => (tab ? select(tab, e.ctrlKey) : void openTab(s, true, e.ctrlKey));
     row.classList.toggle("shown", isShown);
@@ -462,6 +499,8 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
     else if (current && !isCurrent && !isArchived) {
       actions.append(iconButton("Columns2", "Ver al lado (Ctrl+clic)", () => (tab ? select(tab, true) : void openTab(s, true, true))));
     }
+    actions.append(iconButton("Pencil", "Renombrar (F2)", () => void rename(s.id, s.title)));
+    b.onkeydown = (e) => { if (e.key === "F2") void rename(s.id, s.title); };
     if (tab) {
       actions.append(iconButton("X", "Cerrar terminal", () => void closeTab(tab)));
       b.onauxclick = (e) => { if (e.button === 1) void closeTab(tab); };
@@ -472,23 +511,30 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
       if (!out) actions.append(iconButton("Trash2", "Borrar", () => void deleteSession(s as Session)));
     }
     row.append(b, actions);
+    if (found) {
+      row.classList.add("found");
+      row.append(el("p", "snippet", found));
+    }
     return row;
   };
-  return { k, sig: JSON.stringify([s.title, s.cwd, model, tasks, settings.showModel, state, label, !!tab?.unread, isCurrent, isShown, !!current, isArchived]), make };
+  return { k, sig: JSON.stringify([s.title, s.cwd, found, model, tasks, settings.showModel, state, label, !!tab?.unread, isCurrent, isShown, !!current, isArchived]), make };
 }
 
-function groupRow(k: string, cwd: string, isOpen: boolean): Row {
+/** `empty`: todas sus sesiones están arriba, en «Abiertas»; no hay nada que desplegar. */
+function groupRow(k: string, cwd: string, isOpen: boolean, empty: boolean): Row {
   const make = () => {
     const h = el("div", "group");
     const name = el("button", "name");
-    name.append(icon("ChevronRight"), el("span", "", folder(cwd)));
+    name.append(empty ? el("i") : icon("ChevronRight"), el("span", "", folder(cwd)));
     name.title = cwd;
     name.dataset.k = `g:${k}`;
-    name.setAttribute("aria-expanded", String(isOpen));
-    name.onclick = () => {
-      unfolded.has(k) ? unfolded.delete(k) : unfolded.add(k);
-      render();
-    };
+    if (!empty) {
+      name.setAttribute("aria-expanded", String(isOpen));
+      name.onclick = () => {
+        unfolded.has(k) ? unfolded.delete(k) : unfolded.add(k);
+        render();
+      };
+    }
     h.append(
       name,
       iconButton("FolderOpen", `Abrir la carpeta ${cwd}`, () => openFolder(cwd)),
@@ -496,7 +542,7 @@ function groupRow(k: string, cwd: string, isOpen: boolean): Row {
     );
     return h;
   };
-  return { k: `g:${k}`, sig: JSON.stringify([cwd, isOpen]), make };
+  return { k: `g:${k}`, sig: JSON.stringify([cwd, isOpen, empty]), make };
 }
 
 const drawn = new Map<string, { sig: string; node: HTMLElement }>();
@@ -537,7 +583,8 @@ function render() {
     }
   }
   const q = norm($<HTMLInputElement>("search").value.trim());
-  const match = (s: { title: string; cwd: string }) => !q || q.split(/\s+/).every((w) => norm(`${s.title} ${s.cwd}`).includes(w));
+  const match = (s: { id: string; title: string; cwd: string }) =>
+    !q || hits.has(s.id) || q.split(/\s+/).every((w) => norm(`${s.title} ${s.cwd}`).includes(w));
   $("panel").hidden = !current || !panelOpen || board;
   renderBoard();
   $("details").setAttribute("aria-pressed", String(panelOpen));
@@ -548,6 +595,7 @@ function render() {
   const text = (k: string, cls: string, t: string) => rows.push({ k, sig: t, make: () => el("p", cls, t) });
 
   const open = showArchived ? [] : tabs.filter(match);
+  if (searching) text("h:search", "none", "Buscando en las conversaciones…");
   if (open.length) text("h:open", "heading", "Abiertas");
   rows.push(...open.map((t) => itemRow(t, t)));
   if (showArchived) text("h:arch", "heading", "Archivadas");
@@ -557,13 +605,13 @@ function render() {
   for (const s of sessions) {
     if (archived.has(s.id) !== showArchived || !match(s)) continue;
     const k = groupKey(s.cwd);
-    if (!groups.has(k)) groups.set(k, { cwd: s.cwd, items: [] });
+    if (!groups.has(k)) groups.set(k, { cwd: root(s.cwd), items: [] });
     if (!opened.has(s.id)) groups.get(k)!.items.push(s);
   }
-  const byRank = [...groups].sort(([a], [b]) => groupRank.get(a)! - groupRank.get(b)!);
+  const byRank = [...groups].filter(([, g]) => !q || g.items.length).sort(([a], [b]) => groupRank.get(a)! - groupRank.get(b)!);
   for (const [k, { cwd, items }] of byRank) {
     const isOpen = !!q || showArchived || unfolded.has(k);
-    rows.push(groupRow(k, cwd, isOpen));
+    rows.push(groupRow(k, cwd, isOpen, !items.length));
     if (!isOpen) continue;
     const all = !!q || showArchived || expanded.has(k);
     rows.push(...items.slice(0, all ? undefined : PER_GROUP).map((s) => itemRow(s)));
@@ -582,6 +630,8 @@ function render() {
     text("none", "none", !loaded ? "Leyendo sesiones…" : q ? "Ninguna sesión coincide con la búsqueda." : "Todavía no hay sesiones. Crea la primera con «Nueva sesión».");
   }
   reconcile($("list"), rows);
+  saveOpen();
+  trayState();
 }
 
 // ---------- sincronización ----------
@@ -596,6 +646,7 @@ function rank(ranks: Map<string, number>, keys: string[]) {
 async function refresh() {
   const next = await invoke<Session[]>("list_sessions"); // de más a menos reciente
   if (!loaded) live = await invoke<Live[]>("list_live");
+  for (const s of next) s.title = names[s.id] ?? s.title;
   rank(itemRank, next.map((s) => s.id));
   rank(groupRank, next.map((s) => groupKey(s.cwd)));
   sessions = next.sort((a, b) => itemRank.get(a.id)! - itemRank.get(b.id)!);
@@ -605,7 +656,8 @@ async function refresh() {
   }
   for (const t of tabs) {
     const s = sessions.find((s) => s.id === t.id);
-    if (s) { t.title = s.title; t.model = s.model; }
+    if (s) { t.title = s.title; t.model = s.model; t.cwd = s.cwd; }
+    else t.title = names[t.id] ?? t.title;
   }
   render();
 }
@@ -619,17 +671,65 @@ async function refreshLive() {
     t.id = l.sessionId; // cambia al usar /clear o /resume dentro del terminal
     const next = toState(l.status);
     // El primer estado es el arranque, no el final de un trabajo.
-    if (t.ready && t.state === "busy" && next !== "busy") notify(t);
+    const waits = next === "wait" && t.state !== "wait";
+    const ends = t.ready && t.state === "busy" && next === "idle";
     t.ready = true;
     t.state = next;
+    if (waits || ends) notify(t);
   }
   render();
 }
 
 function notify(t: Tab) {
   const focused = document.hasFocus();
-  if (!shown.includes(t) || !focused) t.unread = true;
+  if (shown.includes(t) && focused && !board) return;
+  t.unread = true;
   if (!focused) void win.requestUserAttention(UserAttentionType.Informational);
+  if (settings.notify) {
+    const body = t.state === "wait" ? "Te está esperando." : "Ha terminado.";
+    void invoke("notify", { key: t.key, title: t.title, body }).catch(console.error);
+  }
+}
+
+// ---------- bandeja y sesiones abiertas ----------
+
+let traySig = "[]";
+function trayState() {
+  const waiting = tabs.filter((t) => t.state === "wait" || t.unread).map((t) => ({ key: t.key, title: t.title }));
+  const sig = JSON.stringify(waiting);
+  if (sig === traySig) return;
+  traySig = sig;
+  void invoke("tray_state", { waiting }).catch(console.error);
+}
+
+interface Saved { tabs: { id: string; cwd: string }[]; shown: string[]; current?: string }
+/** Lo que había abierto la última vez; se lee antes de que nada lo sobrescriba. */
+const saved: Saved | null = JSON.parse(localStorage.getItem("open") ?? "null");
+let restored = false;
+
+function saveOpen() {
+  if (!restored) return;
+  localStorage.setItem("open", JSON.stringify({
+    tabs: tabs.map((t) => ({ id: t.id, cwd: t.cwd })), shown: shown.map((t) => t.id), current: current?.id,
+  } satisfies Saved));
+}
+
+async function restore() {
+  if (settings.restore && saved) {
+    live = await invoke<Live[]>("list_live");
+    for (const { id } of saved.tabs) {
+      // Sin transcripción no hay nada que reanudar; lo abierto en otra ventana se deja allí.
+      const s = sessions.find((s) => s.id === id);
+      if (s && !live.some((l) => l.sessionId === id)) await openTab(s, true, true).catch(toast);
+    }
+    const byId = (id?: string) => tabs.find((t) => t.id === id);
+    if (tabs.length) {
+      shown = saved.shown.map(byId).filter((t): t is Tab => !!t);
+      select(byId(saved.current) ?? shown[0] ?? tabs[0]);
+    }
+  }
+  restored = true;
+  render();
 }
 
 /** Repite sin solaparse, aunque una lectura tarde más que el intervalo. */
@@ -694,9 +794,30 @@ $("remote").onclick = () => {
 };
 $("prefs").onclick = () => void openSettings().catch(toast);
 $("new").onclick = () => void newSession();
-$("search").oninput = render;
+let searchTimer = 0;
+let searchSeq = 0;
+$("search").oninput = () => {
+  clearTimeout(searchTimer);
+  const query = $<HTMLInputElement>("search").value.trim();
+  const seq = ++searchSeq;
+  hits = new Map();
+  searching = query.length >= 3;
+  render();
+  if (!searching) return;
+  searchTimer = window.setTimeout(async () => {
+    const found = await invoke<{ id: string; snippet: string }[]>("search", { query }).catch(() => []);
+    if (seq !== searchSeq) return;
+    hits = new Map(found.map((h) => [h.id, h.snippet]));
+    searching = false;
+    render();
+  }, 400);
+};
 $("search").onkeydown = (e) => {
-  if (e.key === "Escape") { $<HTMLInputElement>("search").value = ""; render(); current?.term.focus(); }
+  if (e.key === "Escape") {
+    $<HTMLInputElement>("search").value = "";
+    $("search").dispatchEvent(new Event("input"));
+    current?.term.focus();
+  }
   if (e.key === "Enter") $("list").querySelector<HTMLElement>(".item .main")?.click();
 };
 $("close").onclick = () => current && void closeTab(current);
@@ -719,6 +840,11 @@ new ResizeObserver(() => {
   cancelAnimationFrame(fitFrame);
   fitFrame = requestAnimationFrame(fitShown);
 }).observe($("terms"));
+
+void listen<string>("goto", ({ payload: key }) => {
+  const t = tabs.find((t) => t.key === key);
+  if (t) select(t);
+});
 
 void listen<[string, number]>("term-exit", ({ payload: [key, code] }) => {
   const t = tabs.find((t) => t.key === key);
@@ -807,7 +933,8 @@ initSettings(() => {
 });
 render();
 void invoke("system_ready", { closeToTray: settings.closeToTray }).catch(toast);
-every(4000, refresh);
+// Las sesiones se reabren cuando ya se sabe cuáles existen.
+void refresh().then(restore, (e) => { restored = true; toast(e); }).finally(() => every(4000, refresh));
 every(1000, refreshLive);
 every(5000, () => refreshUsage());
 every(2000, async () => updatePanel());
