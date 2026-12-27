@@ -11,6 +11,7 @@ Además de los terminales:
 
 - **Sesiones**: se reabren al arrancar, se pueden renombrar y buscar por lo que se dijo en ellas;
   al crearlas se eligen modelo, permisos y, en repositorios, un *worktree* propio.
+- **Archivo**: opcionalmente, las sesiones archivadas van a la papelera a los x días.
 - **Capturas**: Ctrl+V pega la imagen del portapapeles.
 - **Cambios**: el diff de cada archivo que la sesión ha editado.
 - **Avisos** de Windows y estado en la bandeja cuando una sesión espera.

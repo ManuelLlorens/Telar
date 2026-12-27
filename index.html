@@ -88,6 +88,7 @@
           <label>Líneas de historial <input id="s-scrollback" type="number" min="500" max="100000" step="500" /></label>
           <label>Mostrar el modelo en la lista <input id="s-showModel" type="checkbox" /></label>
           <label title="Se aplica a los terminales que abras después.">Plan de trabajo <select id="s-plan"><option value="free">Cuando Claude quiera</option><option value="always">Pedirlo siempre</option><option value="approve">Aprobarlo antes de actuar</option></select></label>
+          <label title="Van a la papelera y desaparecen también de Claude Code. 0 para no borrar nunca.">Borrar las archivadas a los (días) <input id="s-deleteArchived" type="number" min="0" max="3650" /></label>
           <h3>Windows</h3>
           <label>Avisar si una sesión espera o termina <input id="s-notify" type="checkbox" /></label>
           <label>Reabrir las sesiones al arrancar <input id="s-restore" type="checkbox" /></label>
@@ -108,7 +109,7 @@
       <form method="dialog" id="n-form">
         <h2 id="n-title">Nueva sesión</h2>
         <div class="folder"><span id="n-folder"></span><button type="button" id="n-pick">Cambiar carpeta</button></div>
-        <label>Modelo <select id="n-model"><option value="">Predeterminado</option><option value="fable">Fable</option><option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option></select></label>
+        <label>Modelo <select id="n-model"><option value="">Predeterminado</option><option value="fable">Fable</option><option value="opus">Opus</option><option value="opusplan">Opus Plan</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option></select></label>
         <label>Permisos <select id="n-permission"><option value="">Predeterminados</option><option value="manual">Preguntar siempre</option><option value="acceptEdits">Aceptar las ediciones</option><option value="plan">Solo planificar</option><option value="auto">Automático</option></select></label>
         <label id="n-repo" title="Copia aparte del proyecto, en su propia rama: varias sesiones no se pisan los archivos.">Trabajar en un worktree <input id="n-worktree" type="checkbox" /></label>
         <label>Nombre del worktree <input id="n-name" placeholder="automático" pattern="[A-Za-z0-9_.\-]+" title="Letras sin acentos, números, guiones y puntos" spellcheck="false" /></label>

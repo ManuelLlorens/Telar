@@ -82,6 +82,28 @@ fn model_of(line: &str) -> Option<&str> {
     rest.split('"').next().filter(|m| !m.is_empty() && !m.starts_with('<'))
 }
 
+const SWITCH: &str = "<local-command-stdout>Set model to ";
+
+/// Modelo elegido con `/model`: la siguiente respuesta aún no existe y no lo dice.
+fn switched_model(line: &str) -> Option<String> {
+    if !line.contains("Set model to ") {
+        return None;
+    }
+    let v: Value = serde_json::from_str(line).ok()?;
+    let content = v["message"]["content"].as_str().or(v["content"].as_str())?;
+    // El nombre puede venir entre comillas invertidas o resaltado con códigos de color.
+    let words: Vec<&str> = content
+        .strip_prefix(SWITCH)?
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '.'))
+        .filter(|w| !w.is_empty())
+        .collect();
+    words.windows(2).find_map(|w| {
+        let family = ["Fable", "Opus", "Sonnet", "Haiku"].into_iter().find(|f| w[0].ends_with(f))?;
+        let version = w[1].trim_end_matches('.');
+        version.starts_with(|c: char| c.is_ascii_digit()).then(|| format!("{family} {}", version.trim_end_matches('m')))
+    })
+}
+
 fn parse(path: &Path, len: u64, modified: u64) -> Option<Session> {
     let id = path.file_stem()?.to_str()?.to_string();
     let mut f = File::open(path).ok()?;
@@ -91,8 +113,8 @@ fn parse(path: &Path, len: u64, modified: u64) -> Option<Session> {
 
     let mut scan = |text: &str| {
         for line in text.lines() {
-            if let Some(m) = model_of(line) {
-                model = Some(m.to_string());
+            if let Some(m) = model_of(line).map(str::to_string).or_else(|| switched_model(line)) {
+                model = Some(m);
             }
             // Filtro barato antes de interpretar el JSON.
             let titled = line.contains("-title\"") || line.contains("\"relocated\"");
@@ -258,4 +280,20 @@ fn alive(pid: u32, started: Option<u64>) -> bool {
 #[cfg(not(windows))]
 fn alive(pid: u32, _: Option<u64>) -> bool {
     Path::new(&format!("/proc/{pid}")).exists() || cfg!(target_os = "macos")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_model_chosen_with_the_command() {
+        let line = |c: &str| serde_json::json!({"type": "user", "message": {"content": c}}).to_string();
+        let quoted = format!("{SWITCH}`Sonnet 5.6` and saved as your default");
+        assert_eq!(switched_model(&line(&quoted)).as_deref(), Some("Sonnet 5.6"));
+        let colored = format!("{SWITCH}\u{1b}[1mOpus 5.6\u{1b}[22m");
+        assert_eq!(switched_model(&line(&colored)).as_deref(), Some("Opus 5.6"));
+        // Citado dentro de otro texto no cuenta.
+        assert!(switched_model(&line(&format!("mira: {quoted}"))).is_none());
+    }
 }

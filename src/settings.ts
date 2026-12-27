@@ -10,7 +10,7 @@ const DEFAULTS = {
   theme: "Telar", colors: {} as Partial<Record<Color, string>>,
   cursorStyle: "block" as "block" | "bar" | "underline", cursorBlink: true,
   scrollback: 10000, showModel: true, plan: "always" as "free" | "always" | "approve",
-  notify: true, restore: true, closeToTray: false, keepAwake: "busy" as "never" | "busy" | "open", remoteControl: false, phonePush: false,
+  deleteArchived: 0, notify: true, restore: true, closeToTray: false, keepAwake: "busy" as "never" | "busy" | "open", remoteControl: false, phonePush: false,
 };
 export type Settings = typeof DEFAULTS;
 
@@ -76,7 +76,7 @@ const SAMPLE = [
 function fill() {
   const t = currentTheme();
   for (const k of ["font", "theme", "cursorStyle", "keepAwake", "plan"] as const) get<HTMLSelectElement>(`s-${k}`).value = settings[k];
-  for (const k of ["size", "lineHeight", "letterSpacing", "scrollback"] as const) get<HTMLInputElement>(`s-${k}`).value = String(settings[k]);
+  for (const k of ["size", "lineHeight", "letterSpacing", "scrollback", "deleteArchived"] as const) get<HTMLInputElement>(`s-${k}`).value = String(settings[k]);
   for (const k of ["cursorBlink", "showModel", "notify", "restore", "closeToTray", "remoteControl", "phonePush"] as const) get<HTMLInputElement>(`s-${k}`).checked = settings[k];
   for (const k of COLORS) get<HTMLInputElement>(`s-${k}`).value = t[k]!;
 }
@@ -97,7 +97,7 @@ export function initSettings(onChange: () => void) {
     update({ theme: (e.target as HTMLSelectElement).value, colors: {} });
     fill();
   };
-  for (const k of ["size", "lineHeight", "letterSpacing", "scrollback"] as const) {
+  for (const k of ["size", "lineHeight", "letterSpacing", "scrollback", "deleteArchived"] as const) {
     const input = get<HTMLInputElement>(`s-${k}`);
     input.onchange = () => {
       const n = input.valueAsNumber;

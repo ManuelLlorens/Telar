@@ -44,6 +44,10 @@ const expanded = new Set<string>();
 const unfolded = new Set<string>();
 const archived = new Set<string>(JSON.parse(localStorage.getItem("archived") ?? "[]"));
 let showArchived = false;
+/** Cuándo se archivó cada una; las anteriores a esta función empiezan a contar ahora. */
+const archivedAt: Record<string, number> = JSON.parse(localStorage.getItem("archivedAt") ?? "{}");
+for (const id of archived) archivedAt[id] ??= Date.now();
+localStorage.setItem("archivedAt", JSON.stringify(archivedAt));
 /** Vista que sustituye a los terminales por los planes de las sesiones activas. */
 let board = false;
 const plans = new Map<string, Detail>();
@@ -400,8 +404,17 @@ function iconButton(name: keyof typeof ICONS, label: string, onclick: () => void
 const openFolder = (path: string) => void invoke("open_folder", { path }).catch(toast);
 
 function setArchived(ids: string | string[], on: boolean) {
-  for (const id of [ids].flat()) on ? archived.add(id) : archived.delete(id);
+  for (const id of [ids].flat()) {
+    if (on) {
+      archived.add(id);
+      archivedAt[id] ??= Date.now();
+    } else {
+      archived.delete(id);
+      delete archivedAt[id];
+    }
+  }
   localStorage.setItem("archived", JSON.stringify([...archived]));
+  localStorage.setItem("archivedAt", JSON.stringify(archivedAt));
   if (!archived.size) showArchived = false;
   render();
 }
@@ -443,6 +456,21 @@ async function deleteSession(s: Session) {
   } catch (e) {
     toast(e);
   }
+  await refresh();
+}
+
+/** Manda a la papelera las archivadas que cumplen el plazo sin haberse vuelto a usar. */
+async function purgeArchived() {
+  if (!settings.deleteArchived) return;
+  const limit = Date.now() - settings.deleteArchived * 86400000;
+  const running = await invoke<Live[]>("list_live");
+  const due = sessions.filter((s) => archived.has(s.id) && Math.max(archivedAt[s.id], s.modified) < limit
+    && !tabs.some((t) => t.id === s.id) && !running.some((l) => l.sessionId === s.id));
+  const gone: string[] = [];
+  for (const { id } of due) await invoke("delete_session", { id }).then(() => gone.push(id), console.error);
+  if (!gone.length) return;
+  setArchived(gone, false);
+  toast(gone.length === 1 ? "1 sesión archivada se ha movido a la papelera." : `${gone.length} sesiones archivadas se han movido a la papelera.`);
   await refresh();
 }
 
@@ -934,7 +962,10 @@ initSettings(() => {
 render();
 void invoke("system_ready", { closeToTray: settings.closeToTray }).catch(toast);
 // Las sesiones se reabren cuando ya se sabe cuáles existen.
-void refresh().then(restore, (e) => { restored = true; toast(e); }).finally(() => every(4000, refresh));
+void refresh().then(restore, (e) => { restored = true; toast(e); }).finally(() => {
+  every(4000, refresh);
+  every(3_600_000, purgeArchived);
+});
 every(1000, refreshLive);
 every(5000, () => refreshUsage());
 every(2000, async () => updatePanel());
