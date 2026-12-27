@@ -22,6 +22,7 @@ Además de los terminales:
 - **Estado de cada sesión**: uso de Claude in Chrome, modo de permisos, esfuerzo y rama de Git con lo que falta por guardar
   o subir.
 - **Consumo por proyecto** en 7 o 30 días.
+- **Pantalla completa y vista focus** elegibles al crear una sesión.
 - **Memoria**: opcionalmente, se cierran los terminales parados que no usas.
 - **Contexto**: cuánto ocupa la conversación respecto a la ventana de compactación.
 - **Capturas**: Ctrl+V pega la imagen del portapapeles.

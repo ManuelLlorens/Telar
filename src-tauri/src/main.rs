@@ -68,6 +68,11 @@ struct Options {
     permission: Option<String>,
     /// Vacío: Claude elige el nombre.
     worktree: Option<String>,
+    /// Pedidas para esta sesión; sin marcar, manda la configuración de Claude Code.
+    #[serde(default)]
+    fullscreen: bool,
+    #[serde(default)]
+    focus: bool,
 }
 
 /// Argumentos que siguen al identificador de la sesión.
@@ -101,6 +106,9 @@ fn arguments(o: &Options) -> Res<Vec<String>> {
     let mut settings = serde_json::Map::new();
     if o.phone_push {
         settings.insert("inputNeededNotifEnabled".into(), true.into());
+    }
+    if o.focus {
+        settings.insert("viewMode".into(), "focus".into());
     }
     if let Some(hooks) = ask::hooks() {
         settings.insert("hooks".into(), hooks);
@@ -140,6 +148,10 @@ fn term_open(
         if std::env::var_os(name).is_none() {
             cmd.env(name, "1");
         }
+    }
+    // La vista focus solo existe en pantalla completa.
+    if options.fullscreen || options.focus {
+        cmd.env("CLAUDE_CODE_NO_FLICKER", "1");
     }
     for arg in arguments(&options)? {
         cmd.arg(arg);
@@ -384,10 +396,12 @@ mod tests {
         let mut o = Options {
             plan: "approve".into(), remote: true, phone_push: false,
             model: Some("opus".into()), permission: Some(String::new()), worktree: Some(String::new()),
+            fullscreen: false, focus: true,
         };
         let a = arguments(&o).unwrap();
         assert_eq!(a[..5], ["--worktree", "--model", "opus", "--permission-mode", "plan"]);
         assert_eq!(a.last().unwrap(), "--remote-control");
+        assert!(a.iter().any(|x| x.contains(r#""viewMode":"focus""#)));
         o.worktree = Some("--dangerously-skip-permissions".into());
         assert!(arguments(&o).is_err());
     }

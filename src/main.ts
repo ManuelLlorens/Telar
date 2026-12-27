@@ -225,6 +225,9 @@ function copy(term: Terminal) {
   term.clearSelection();
 }
 
+/** Cómo se pidió ver cada sesión, para repetirlo al reanudarla. */
+const views: Record<string, Pick<NewOptions, "fullscreen" | "focus">> = JSON.parse(localStorage.getItem("views") ?? "{}");
+
 async function openTab(
   s: { id: string; cwd: string; title: string; model?: string | null }, resume: boolean, beside = false, chosen: NewOptions = {},
 ) {
@@ -244,6 +247,10 @@ async function openTab(
   unfolded.add(groupKey(s.cwd));
   if (showArchived) { showArchived = false; setArchived(s.id, false); }
 
+  if (chosen.fullscreen || chosen.focus) {
+    views[s.id] = { fullscreen: chosen.fullscreen, focus: chosen.focus };
+    localStorage.setItem("views", JSON.stringify(views));
+  }
   const key = crypto.randomUUID();
   const { term, fit, head, pane } = makeTerm(key);
   const tab: Tab = { failed: sessions.find((x) => x.id === s.id)?.failed, question: sessions.find((x) => x.id === s.id)?.question, key, id: s.id, cwd: s.cwd, title: s.title, model: s.model ?? null, pid: 0, used: Date.now(), since: Date.now(), state: "busy", ready: false, unread: false, term, fit, head, el: pane };
@@ -257,7 +264,7 @@ async function openTab(
   try {
     tab.pid = await invoke<number>("term_open", {
       key, sessionId: s.id, resume, cwd: s.cwd,
-      options: { plan: settings.plan, remote: settings.remoteControl, phonePush: settings.phonePush, ...chosen }, cols: term.cols, rows: term.rows, output,
+      options: { plan: settings.plan, remote: settings.remoteControl, phonePush: settings.phonePush, ...views[s.id], ...chosen }, cols: term.cols, rows: term.rows, output,
     });
     // El tamaño pudo cambiar mientras arrancaba el proceso.
     void invoke("term_resize", { key, cols: term.cols, rows: term.rows });
