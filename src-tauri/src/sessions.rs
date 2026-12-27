@@ -1,0 +1,251 @@
+//! Lectura (solo lectura) de lo que Claude Code guarda en ~/.claude.
+use rayon::prelude::*;
+use serde::Serialize;
+use serde_json::Value;
+use std::{
+    collections::HashMap,
+    fs::{self, File},
+    io::{Read, Seek, SeekFrom},
+    path::{Path, PathBuf},
+    sync::Mutex,
+    time::UNIX_EPOCH,
+};
+
+/// Hay transcripciones de cientos de MB: solo se leen los extremos.
+const HEAD: u64 = 256 * 1024;
+const TAIL: u64 = 512 * 1024;
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Session {
+    id: String,
+    cwd: String,
+    title: String,
+    model: Option<String>,
+    modified: u64,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Live {
+    pub pid: u32,
+    session_id: String,
+    cwd: String,
+    name: Option<String>,
+    pub status: String,
+}
+
+type Stamp = (u64, u64);
+
+#[derive(Default)]
+pub struct Cache(Mutex<HashMap<PathBuf, (Stamp, Option<Session>)>>);
+
+pub fn claude_dir() -> Option<PathBuf> {
+    std::env::var_os("CLAUDE_CONFIG_DIR")
+        .map(PathBuf::from)
+        .or_else(|| std::env::home_dir().map(|h| h.join(".claude")))
+}
+
+fn read_range(f: &mut File, from: u64, len: u64) -> Option<String> {
+    f.seek(SeekFrom::Start(from)).ok()?;
+    let mut buf = Vec::new();
+    f.take(len).read_to_end(&mut buf).ok()?;
+    Some(String::from_utf8_lossy(&buf).into_owned())
+}
+
+fn text_of(v: &Value) -> Option<String> {
+    let content = &v["message"]["content"];
+    let raw = match content {
+        Value::String(s) => s.as_str(),
+        Value::Array(a) => a
+            .iter()
+            .filter(|b| b["type"] == "text")
+            .filter_map(|b| b["text"].as_str())
+            .find(|t| !t.trim_start().starts_with('<'))?,
+        _ => return None,
+    };
+    let t = raw.trim();
+    // Los mensajes que empiezan por "<" son avisos internos, no texto del usuario.
+    if t.is_empty() || t.starts_with('<') {
+        return None;
+    }
+    Some(t.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(90).collect())
+}
+
+/// Modelo de una línea de respuesta, sin interpretar el JSON (pueden ser enormes).
+fn model_of(line: &str) -> Option<&str> {
+    if !line.contains("\"type\":\"assistant\"") || line.contains("\"isSidechain\":true") {
+        return None;
+    }
+    let (_, rest) = line.split_once("\"model\":\"")?;
+    // "<synthetic>" son avisos que Claude Code genera por su cuenta.
+    rest.split('"').next().filter(|m| !m.is_empty() && !m.starts_with('<'))
+}
+
+fn parse(path: &Path, len: u64, modified: u64) -> Option<Session> {
+    let id = path.file_stem()?.to_str()?.to_string();
+    let mut f = File::open(path).ok()?;
+    let (mut cwd, mut prompt) = (None, None);
+    let mut model: Option<String> = None;
+    let (mut custom, mut ai, mut relocated) = (None, None, None);
+
+    let mut scan = |text: &str| {
+        for line in text.lines() {
+            if let Some(m) = model_of(line) {
+                model = Some(m.to_string());
+            }
+            // Filtro barato antes de interpretar el JSON.
+            let titled = line.contains("-title\"") || line.contains("\"relocated\"");
+            if !(titled || cwd.is_none() || prompt.is_none()) {
+                continue;
+            }
+            let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+            let s = |k: &str| v[k].as_str().filter(|s| !s.is_empty()).map(str::to_string);
+            match v["type"].as_str() {
+                Some("custom-title") => custom = s("customTitle").or(custom.take()),
+                Some("ai-title") => ai = s("aiTitle").or(ai.take()),
+                Some("relocated") => relocated = s("relocatedCwd").or(relocated.take()),
+                Some("user") if prompt.is_none() && v["isMeta"] != true => prompt = text_of(&v),
+                _ => {}
+            }
+            if cwd.is_none() {
+                cwd = s("cwd");
+            }
+        }
+    };
+    scan(&read_range(&mut f, 0, HEAD)?);
+    if len > HEAD {
+        let from = len.saturating_sub(TAIL).max(HEAD);
+        scan(&read_range(&mut f, from, len - from)?);
+    }
+
+    Some(Session {
+        id,
+        cwd: relocated.or(cwd)?,
+        title: custom.or(ai).or(prompt)?,
+        model,
+        modified,
+    })
+}
+
+pub fn list(cache: &Cache) -> Vec<Session> {
+    let Some(root) = claude_dir().map(|d| d.join("projects")) else { return vec![] };
+    let files: Vec<(PathBuf, Stamp)> = fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|d| fs::read_dir(d.path()).ok())
+        .flat_map(|d| d.flatten())
+        .filter(|e| e.path().extension().is_some_and(|x| x == "jsonl"))
+        .filter_map(|e| {
+            let m = e.metadata().ok()?;
+            let t = m.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64;
+            Some((e.path(), (m.len(), t)))
+        })
+        .collect();
+
+    let old = std::mem::take(&mut *cache.0.lock().unwrap());
+    let fresh: HashMap<_, _> = files
+        .into_par_iter()
+        .map(|(p, stamp)| {
+            let s = match old.get(&p) {
+                Some((st, s)) if *st == stamp => s.clone(),
+                _ => parse(&p, stamp.0, stamp.1),
+            };
+            (p, (stamp, s))
+        })
+        .collect();
+    let mut out: Vec<Session> = fresh.values().filter_map(|(_, s)| s.clone()).collect();
+    *cache.0.lock().unwrap() = fresh;
+    out.sort_by(|a, b| b.modified.cmp(&a.modified));
+    out
+}
+
+/// Transcripción de una sesión ya listada.
+pub fn path_of(cache: &Cache, id: &str) -> Option<PathBuf> {
+    cache.0.lock().unwrap().keys().find(|p| p.file_stem().is_some_and(|s| s == id)).cloned()
+}
+
+/// Manda a la papelera la transcripción y su carpeta de datos auxiliares.
+pub fn delete(cache: &Cache, id: &str) -> Result<(), String> {
+    if live().iter().any(|l| l.session_id == id) {
+        return Err("La sesión está en marcha. Ciérrala antes de borrarla.".into());
+    }
+    // Solo rutas encontradas al listar: el id nunca se usa para construir una ruta.
+    let files: Vec<PathBuf> = cache
+        .0
+        .lock()
+        .unwrap()
+        .keys()
+        .filter(|p| p.file_stem().is_some_and(|s| s == id))
+        .cloned()
+        .collect();
+    if files.is_empty() {
+        return Err("No se encuentra la sesión.".into());
+    }
+    for f in files {
+        let extra = f.with_extension("");
+        trash::delete(&f).map_err(|e| format!("No se pudo borrar la sesión: {e}"))?;
+        if extra.is_dir() {
+            trash::delete(&extra).map_err(|e| format!("No se pudieron borrar los datos auxiliares: {e}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// Procesos de Claude Code en marcha, con el estado que ellos mismos publican.
+pub fn live() -> Vec<Live> {
+    let Some(root) = claude_dir().map(|d| d.join("sessions")) else { return vec![] };
+    fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+        .filter_map(|e| {
+            let v: Value = serde_json::from_slice(&fs::read(e.path()).ok()?).ok()?;
+            let pid = v["pid"].as_u64()? as u32;
+            if !alive(pid, v["procStart"].as_str().and_then(|s| s.parse().ok())) {
+                return None;
+            }
+            Some(Live {
+                pid,
+                session_id: v["sessionId"].as_str()?.into(),
+                cwd: v["cwd"].as_str().unwrap_or_default().into(),
+                name: v["name"].as_str().map(Into::into),
+                status: v["status"].as_str().unwrap_or("idle").into(),
+            })
+        })
+        .collect()
+}
+
+/// Windows reutiliza los PID: se compara también la hora de arranque.
+#[cfg(windows)]
+fn alive(pid: u32, started: Option<u64>) -> bool {
+    use windows_sys::Win32::{
+        Foundation::{CloseHandle, FILETIME, STILL_ACTIVE},
+        System::Threading::{
+            GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+        },
+    };
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return false;
+        }
+        let mut code = 0;
+        let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+        let (mut c, mut x, mut k, mut u) = (zero, zero, zero, zero);
+        let ok = GetExitCodeProcess(h, &mut code) != 0
+            && GetProcessTimes(h, &mut c, &mut x, &mut k, &mut u) != 0;
+        CloseHandle(h);
+        let created = (c.dwHighDateTime as u64) << 32 | c.dwLowDateTime as u64;
+        // Margen de 2 s (en unidades de 100 ns).
+        ok && code == STILL_ACTIVE as u32
+            && started.map_or(true, |s| s.abs_diff(created) < 20_000_000)
+    }
+}
+
+#[cfg(not(windows))]
+fn alive(pid: u32, _: Option<u64>) -> bool {
+    Path::new(&format!("/proc/{pid}")).exists() || cfg!(target_os = "macos")
+}

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Telar</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <aside>
+      <button id="new" data-icon="Plus">Nueva sesión</button>
+      <label class="search" data-icon="Search"><input id="search" type="search" placeholder="Buscar sesiones" aria-label="Buscar sesiones" spellcheck="false" /></label>
+      <button id="plans" data-icon="ListChecks" title="Planes de las sesiones activas (Ctrl+Mayús+P)" aria-pressed="false">Planes</button>
+      <div class="tools">
+        <span>Proyectos</span>
+        <button class="ib" id="archived" data-icon="Archive" title="Ver archivadas" aria-label="Ver archivadas" hidden></button>
+        <button class="ib" id="clean" data-icon="BrushCleaning" title="Archivar sesiones antiguas" aria-label="Archivar sesiones antiguas" popovertarget="clean-menu"></button>
+        <button class="ib" id="active" data-icon="ListCollapse" title="Plegar todo menos los proyectos con sesiones activas" aria-label="Plegar todo menos los proyectos con sesiones activas"></button>
+        <button class="ib" id="fold" data-icon="ChevronsDownUp" title="Plegar todo" aria-label="Plegar todo"></button>
+        <button class="ib" id="unfold" data-icon="ChevronsUpDown" title="Desplegar todo" aria-label="Desplegar todo"></button>
+      </div>
+      <nav id="list" aria-label="Sesiones"></nav>
+      <button id="usage" hidden></button>
+      <button id="mcp" data-icon="Plug">MCP y conectores</button>
+      <button id="prefs" data-icon="Settings" title="Ctrl+,">Ajustes</button>
+    </aside>
+    <div id="clean-menu" popover></div>
+    <div id="grip" aria-hidden="true"></div>
+    <main>
+      <header id="bar" hidden>
+        <div class="names"><strong id="title"></strong><span id="cwd"></span><span id="model" title="Modelo de la última respuesta"></span></div>
+        <button id="details" data-icon="PanelRight" title="Plan, imágenes y archivos (Ctrl+Mayús+E)">Detalles</button>
+        <button id="remote" data-icon="Smartphone" title="Control remoto: seguir esta sesión y aprobar permisos desde el móvil">Control remoto</button>
+        <button id="split" data-icon="LayoutGrid" title="Ver todos o solo uno (Ctrl+Mayús+D)">Ver todos</button>
+        <button id="folder" data-icon="FolderOpen" title="Abrir la carpeta del proyecto">Abrir carpeta</button>
+        <button id="restart" data-icon="RotateCw" hidden>Reanudar</button>
+        <button id="close" data-icon="X" title="Cerrar terminal (Ctrl+Mayús+W)">Cerrar terminal</button>
+      </header>
+      <div id="terms"></div>
+      <section id="empty">
+        <h1>Elige una sesión para continuarla</h1>
+        <p>Cada sesión se abre en su propio terminal y sigue trabajando aunque cambies a otra.</p>
+        <dl>
+          <dt>Ctrl+Mayús+N</dt><dd>Nueva sesión</dd>
+          <dt>Ctrl+Mayús+F</dt><dd>Buscar</dd>
+          <dt>Ctrl+Tab</dt><dd>Siguiente terminal abierto</dd>
+          <dt>Ctrl+clic en una sesión</dt><dd>Verla al lado de la actual</dd>
+          <dt>Ctrl+Mayús+D</dt><dd>Ver todos los terminales o solo uno</dd>
+          <dt>Ctrl+Mayús+E</dt><dd>Plan, imágenes y archivos de la sesión</dd>
+          <dt>Ctrl+Mayús+P</dt><dd>Solo los planes de las sesiones activas</dd>
+          <dt>Ctrl+Mayús+W</dt><dd>Cerrar terminal</dd>
+          <dt>Ctrl+,</dt><dd>Ajustes</dd>
+        </dl>
+      </section>
+      <section id="board" aria-labelledby="board-title" hidden>
+        <header><h2 id="board-title">Planes de las sesiones activas</h2><button id="board-close">Volver al terminal</button></header>
+        <div id="cards"></div>
+      </section>
+      <div id="drop" hidden></div>
+      <div id="toast" role="alert" hidden></div>
+    </main>
+    <aside id="panel" aria-label="Plan, imágenes y archivos" hidden></aside>
+    <dialog id="viewer" aria-label="Imagen">
+      <img id="v-img" alt="" />
+      <footer><button id="v-prev" aria-label="Más reciente">←</button><span id="v-label"></span><button id="v-next" aria-label="Más antigua">→</button></footer>
+    </dialog>
+    <dialog id="plan-doc" aria-label="Plan completo"><pre id="p-text"></pre><form method="dialog"><button>Cerrar</button></form></dialog>
+    <dialog id="settings" aria-labelledby="s-title">
+      <h2 id="s-title">Ajustes</h2>
+      <div class="cols">
+        <form method="dialog" id="s-form">
+          <h3>Texto</h3>
+          <label>Fuente <select id="s-font"></select></label>
+          <label>Tamaño <input id="s-size" type="number" min="8" max="32" /></label>
+          <label>Interlineado <input id="s-lineHeight" type="number" min="1" max="2" step="0.05" /></label>
+          <label>Espacio entre letras <input id="s-letterSpacing" type="number" min="-2" max="6" step="0.5" /></label>
+          <h3>Colores</h3>
+          <label>Tema <select id="s-theme"></select></label>
+          <label>Fondo <input id="s-background" type="color" /></label>
+          <label>Texto <input id="s-foreground" type="color" /></label>
+          <label>Selección <input id="s-selectionBackground" type="color" /></label>
+          <h3>Cursor</h3>
+          <label>Forma <select id="s-cursorStyle"><option value="block">Bloque</option><option value="bar">Barra</option><option value="underline">Subrayado</option></select></label>
+          <label>Color <input id="s-cursor" type="color" /></label>
+          <label>Parpadeo <input id="s-cursorBlink" type="checkbox" /></label>
+          <h3>General</h3>
+          <label>Líneas de historial <input id="s-scrollback" type="number" min="500" max="100000" step="500" /></label>
+          <label>Mostrar el modelo en la lista <input id="s-showModel" type="checkbox" /></label>
+          <label title="Se aplica a los terminales que abras después.">Plan de trabajo <select id="s-plan"><option value="free">Cuando Claude quiera</option><option value="always">Pedirlo siempre</option><option value="approve">Aprobarlo antes de actuar</option></select></label>
+          <h3>Windows</h3>
+          <label title="La ventana se oculta junto al reloj y las sesiones siguen trabajando.">Al cerrar, seguir en la bandeja <input id="s-closeToTray" type="checkbox" /></label>
+          <label>Abrir con Windows <input id="s-autostart" type="checkbox" /></label>
+          <p id="s-autostart-error" class="hint" role="alert"></p>
+          <label title="La pantalla puede apagarse. Cerrar la tapa sigue suspendiendo.">No suspender el PC <select id="s-keepAwake"><option value="never">Nunca</option><option value="busy">Si trabajan o te esperan</option><option value="open">Con terminales abiertos</option></select></label>
+          <h3>Móvil</h3>
+          <label title="Se aplica a los terminales que abras después.">Control remoto en las sesiones <input id="s-remoteControl" type="checkbox" /></label>
+          <label title="Se aplica a los terminales que abras después.">Avisar al móvil si Claude te espera <input id="s-phonePush" type="checkbox" /></label>
+          <p class="hint">Con Control remoto, las peticiones de permiso se aprueban en la app de Claude o en claude.ai/code. Necesita una cuenta de pago de Claude.</p>
+        </form>
+        <div><div id="s-preview" aria-hidden="true"></div><p class="hint">Claude Code tiene además sus propios colores. Si eliges un fondo claro, escribe <code>/theme</code> en la sesión y elige uno claro.</p></div>
+      </div>
+      <footer><button id="s-reset">Restablecer</button><button form="s-form" class="primary">Listo</button></footer>
+    </dialog>
+    <dialog id="mcp-dialog" aria-labelledby="m-title">
+      <header><h2 id="m-title">MCP y conectores</h2><button id="m-reload" class="plain">Actualizar</button></header>
+      <p id="m-folder" class="hint"></p>
+      <div id="m-list" aria-live="polite"></div>
+      <div id="m-term" hidden></div>
+      <details>
+        <summary>Añadir un servidor MCP</summary>
+        <form id="m-form">
+          <label>Nombre <input id="m-name" required pattern="[A-Za-z0-9_\-]+" title="Letras, números, guiones y guiones bajos" spellcheck="false" /></label>
+          <label>Tipo <select id="m-transport"><option value="http">HTTP</option><option value="sse">SSE</option><option value="stdio">Comando local</option></select></label>
+          <label>Ámbito <select id="m-scope"><option value="user">Todos mis proyectos</option><option value="local">Solo este proyecto</option><option value="project">Este proyecto, compartido (.mcp.json)</option></select></label>
+          <label><span id="m-target-label">URL</span> <input id="m-target" required spellcheck="false" /></label>
+          <label class="tall"><span id="m-extra-label">Cabeceras</span> <textarea id="m-extra" rows="2" spellcheck="false"></textarea></label>
+          <button class="primary">Añadir</button>
+        </form>
+      </details>
+      <footer><button id="m-web" class="plain">Gestionar conectores en claude.ai</button><button id="m-close" class="plain">Cerrar</button></footer>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

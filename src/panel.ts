@@ -1,0 +1,190 @@
+import { invoke } from "@tauri-apps/api/core";
+
+interface Task { id: string; text: string; status: string }
+interface Touched { path: string; created: boolean; edits: number; exists: boolean }
+interface Image { offset: number; index: number; label: string }
+export interface Detail { tasks: Task[]; appPlan: boolean; planDoc: string | null; files: Touched[]; images: Image[] }
+
+interface Deps {
+  el: (tag: string, cls?: string, text?: string) => HTMLElement;
+  iconButton: (name: "FolderOpen", label: string, onclick: () => void) => HTMLElement;
+  toast: (msg: unknown) => void;
+}
+
+const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const thumbs = new Map<string, Promise<string>>();
+let deps: Deps;
+let sig = "";
+let images: Image[] = [];
+let session = "";
+let viewing = -1;
+let viewUrl = "";
+
+const bytes = (id: string, i: Image) =>
+  invoke<ArrayBuffer>("session_image", { id, offset: i.offset, index: i.index });
+
+/** Miniatura reducida: las capturas originales ocupan demasiada memoria para tenerlas todas. */
+function thumb(id: string, i: Image) {
+  const key = `${id}:${i.offset}:${i.index}`;
+  let t = thumbs.get(key);
+  if (!t) {
+    t = bytes(id, i).then(async (b) => {
+      const bmp = await createImageBitmap(new Blob([b]), { resizeWidth: 320, resizeQuality: "medium" });
+      const c = document.createElement("canvas");
+      [c.width, c.height] = [bmp.width, bmp.height];
+      c.getContext("2d")!.drawImage(bmp, 0, 0);
+      bmp.close();
+      return c.toDataURL("image/webp", 0.8);
+    });
+    thumbs.set(key, t);
+    t.catch(() => thumbs.delete(key));
+  }
+  return t;
+}
+
+const lazy = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    lazy.unobserve(e.target);
+    const img = e.target as HTMLImageElement;
+    const i = images[Number(img.dataset.i)];
+    if (i) thumb(session, i).then((src) => (img.src = src), () => img.parentElement?.classList.add("bad"));
+  }
+}, { rootMargin: "200px" });
+
+async function view(n: number) {
+  const i = images[n];
+  if (!i) return;
+  viewing = n;
+  try {
+    const url = URL.createObjectURL(new Blob([await bytes(session, i)]));
+    if (viewing !== n) return URL.revokeObjectURL(url);
+    URL.revokeObjectURL(viewUrl);
+    viewUrl = url;
+    get<HTMLImageElement>("v-img").src = url;
+    get("v-label").textContent = `${i.label} · ${images.length - n} de ${images.length}`;
+    if (!get<HTMLDialogElement>("viewer").open) get<HTMLDialogElement>("viewer").showModal();
+  } catch (e) {
+    deps.toast(e);
+  }
+}
+
+function section(title: string, count: string, ...body: HTMLElement[]) {
+  const s = deps.el("section");
+  const h = deps.el("h3", "", title);
+  h.append(deps.el("span", "", count));
+  s.append(h, ...body);
+  return s;
+}
+
+// La app de escritorio deja el último paso «en curso» y lo da por hecho al acabar el turno.
+const statusOf = (d: Detail, busy: boolean, t: Task) =>
+  (d.appPlan && !busy && t.status === "in_progress" ? "completed" : t.status);
+
+/** Tareas hechas y totales; nada si la sesión no lleva lista. */
+export function progress(d: Detail | undefined, busy: boolean) {
+  if (!d?.tasks.length) return undefined;
+  return { done: d.tasks.filter((t) => statusOf(d, busy, t) === "completed").length, total: d.tasks.length };
+}
+
+export const loadDetail = (id: string) => invoke<Detail | null>("session_detail", { id });
+
+export function planSection(d: Detail, busy: boolean) {
+  const status = (t: Task) => statusOf(d, busy, t);
+  const list = deps.el("ul", "plan");
+  for (const t of d.tasks) {
+    const li = deps.el("li", status(t), t.text);
+    li.setAttribute("aria-label", `${t.text} (${{ completed: "hecha", in_progress: "en curso" }[status(t)] ?? "pendiente"})`);
+    list.append(li);
+  }
+  const body: HTMLElement[] = d.tasks.length ? [list] : [];
+  if (d.planDoc) {
+    const b = deps.el("button", "link", "Ver el plan completo");
+    b.onclick = () => {
+      get("p-text").textContent = d.planDoc;
+      get<HTMLDialogElement>("plan-doc").showModal();
+    };
+    body.push(b);
+  }
+  if (!body.length) body.push(deps.el("p", "hint", "Aparecerá cuando Claude organice el trabajo en tareas."));
+  const count = progress(d, busy);
+  return section("Plan", count ? `${count.done} de ${count.total}` : "", ...body);
+}
+
+function imageSection(d: Detail) {
+  const grid = deps.el("div", "thumbs");
+  // Lo más reciente primero; los índices siguen siendo los de la conversación.
+  for (let n = d.images.length - 1; n >= 0; n--) {
+    const b = deps.el("button", "thumb");
+    const img = document.createElement("img");
+    img.alt = d.images[n].label;
+    img.dataset.i = String(n);
+    b.title = d.images[n].label;
+    b.onclick = () => void view(n);
+    b.append(img);
+    grid.append(b);
+    lazy.observe(img);
+  }
+  return section("Imágenes", d.images.length ? String(d.images.length) : "",
+    d.images.length ? grid : deps.el("p", "hint", "Las que Claude lea o capture, y las que tú le envíes."));
+}
+
+function fileSection(d: Detail, cwd: string) {
+  const open = (path: string, reveal: boolean) => void invoke("open_file", { path, reveal }).catch(deps.toast);
+  const flat = (p: string) => p.replace(/\//g, "\\").toLowerCase();
+  const rows = d.files.map((f) => {
+    const row = deps.el("div", `file${f.exists ? "" : " gone"}`);
+    const cut = Math.max(f.path.lastIndexOf("\\"), f.path.lastIndexOf("/"));
+    let dir = f.path.slice(0, cut);
+    if (flat(`${dir}/`).startsWith(flat(`${cwd}/`))) dir = dir.slice(cwd.length).replace(/^[\\/]/, "");
+    const b = deps.el("button", "main") as HTMLButtonElement;
+    b.append(deps.el("span", "t", f.path.slice(cut + 1)), deps.el("span", "dir", dir));
+    b.append(deps.el("span", "kind", !f.exists ? "borrado" : f.created ? "nuevo" : "editado"));
+    b.title = f.path;
+    b.disabled = !f.exists;
+    b.onclick = () => open(f.path, false);
+    row.append(b);
+    if (f.exists) row.append(deps.iconButton("FolderOpen", "Mostrar en su carpeta", () => open(f.path, true)));
+    return row;
+  });
+  return section("Archivos", rows.length ? String(rows.length) : "",
+    ...(rows.length ? rows : [deps.el("p", "hint", "Los que Claude cree o edite en esta sesión.")]));
+}
+
+export function initPanel(d: Deps) {
+  deps = d;
+  const viewer = get<HTMLDialogElement>("viewer");
+  // La lista va de más reciente a más antigua: «siguiente» baja en el índice.
+  const step = (by: number) => { if (images[viewing + by]) void view(viewing + by); };
+  get("v-prev").onclick = () => step(1);
+  get("v-next").onclick = () => step(-1);
+  viewer.onkeydown = (e) => {
+    if (e.key === "ArrowLeft") step(1);
+    if (e.key === "ArrowRight") step(-1);
+  };
+  viewer.onclick = (e) => { if (e.target === viewer) viewer.close(); };
+  viewer.onclose = () => {
+    viewing = -1;
+    get<HTMLImageElement>("v-img").removeAttribute("src");
+    URL.revokeObjectURL(viewUrl);
+  };
+}
+
+export async function refreshPanel(tab: { id: string; cwd: string; state: string } | undefined) {
+  if (get("panel").hidden || !tab) return;
+  const { id, cwd } = tab;
+  const busy = tab.state === "busy" || tab.state === "wait";
+  const d = await invoke<Detail | null>("session_detail", { id })
+    ?? { tasks: [], appPlan: false, planDoc: null, files: [], images: [] };
+  const next = JSON.stringify([id, busy, d]);
+  if (next === sig) return;
+  sig = next;
+  const box = get("panel");
+  const scroll = session === id ? box.scrollTop : 0;
+  // Si ha crecido la lista, el visor sigue en la misma imagen: solo se añade al final.
+  session = id;
+  images = d.images;
+  lazy.disconnect();
+  box.replaceChildren(planSection(d, busy), imageSection(d), fileSection(d, cwd));
+  box.scrollTop = scroll;
+}

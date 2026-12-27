@@ -1,0 +1,139 @@
+import { invoke } from "@tauri-apps/api/core";
+import { type ITerminalOptions, type ITheme, Terminal } from "@xterm/xterm";
+import { THEMES } from "./themes";
+
+const COLORS = ["background", "foreground", "cursor", "selectionBackground"] as const;
+type Color = (typeof COLORS)[number];
+
+const DEFAULTS = {
+  font: "Cascadia Mono", size: 14, lineHeight: 1, letterSpacing: 0,
+  theme: "Telar", colors: {} as Partial<Record<Color, string>>,
+  cursorStyle: "block" as "block" | "bar" | "underline", cursorBlink: true,
+  scrollback: 10000, showModel: true, plan: "always" as "free" | "always" | "approve",
+  closeToTray: false, keepAwake: "busy" as "never" | "busy" | "open", remoteControl: false, phonePush: false,
+};
+export type Settings = typeof DEFAULTS;
+
+const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
+const get = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+export const settings: Settings = {
+  ...structuredClone(DEFAULTS),
+  size: Number(localStorage.getItem("fontSize")) || DEFAULTS.size, // ajuste de versiones anteriores
+  ...JSON.parse(localStorage.getItem("settings") ?? "{}"),
+};
+if (!THEMES[settings.theme]) settings.theme = DEFAULTS.theme;
+
+export function currentTheme(): ITheme {
+  const t: ITheme = { ...THEMES[settings.theme], ...settings.colors };
+  return { ...t, cursorAccent: t.background };
+}
+
+export const termOptions = (): ITerminalOptions => ({
+  fontFamily: `"${settings.font.replace(/"/g, "")}", "Cascadia Mono", Consolas, monospace`,
+  fontSize: settings.size,
+  lineHeight: settings.lineHeight,
+  letterSpacing: settings.letterSpacing,
+  cursorStyle: settings.cursorStyle,
+  cursorInactiveStyle: "outline",
+  cursorBlink: settings.cursorBlink,
+  scrollback: settings.scrollback,
+  theme: currentTheme(),
+});
+
+let notify = () => {};
+let preview: Terminal | undefined;
+
+export function update(change: Partial<Settings>) {
+  Object.assign(settings, change);
+  settings.size = clamp(settings.size, 8, 32);
+  localStorage.setItem("settings", JSON.stringify(settings));
+  apply();
+}
+
+function apply() {
+  const bg = currentTheme().background!;
+  document.documentElement.style.setProperty("--term-bg", bg);
+  // El tema OLED apaga también el resto de la interfaz, no solo el terminal.
+  document.documentElement.classList.toggle("oled", settings.theme.startsWith("OLED"));
+  if (preview) {
+    // La muestra no tiene el foco: su cursor «inactivo» es el que se ve.
+    preview.options = { ...termOptions(), cursorInactiveStyle: settings.cursorStyle };
+  }
+  notify();
+}
+
+const SAMPLE = [
+  "\x1b[1mClaude Code\x1b[0m  \x1b[2m~\\proyecto\x1b[0m", "",
+  "\x1b[32m●\x1b[0m He corregido la función:", "",
+  "  \x1b[31m- return a - b\x1b[0m", "  \x1b[32m+ return a + b\x1b[0m", "",
+  "\x1b[30m███\x1b[31m███\x1b[32m███\x1b[33m███\x1b[34m███\x1b[35m███\x1b[36m███\x1b[37m███\x1b[0m",
+  "\x1b[90m███\x1b[91m███\x1b[92m███\x1b[93m███\x1b[94m███\x1b[95m███\x1b[96m███\x1b[97m███\x1b[0m", "",
+  "0Oo 1lI {}[] => != ñáü €", "", "> ",
+].join("\r\n");
+
+/** Rellena los controles con los valores actuales. */
+function fill() {
+  const t = currentTheme();
+  for (const k of ["font", "theme", "cursorStyle", "keepAwake", "plan"] as const) get<HTMLSelectElement>(`s-${k}`).value = settings[k];
+  for (const k of ["size", "lineHeight", "letterSpacing", "scrollback"] as const) get<HTMLInputElement>(`s-${k}`).value = String(settings[k]);
+  for (const k of ["cursorBlink", "showModel", "closeToTray", "remoteControl", "phonePush"] as const) get<HTMLInputElement>(`s-${k}`).checked = settings[k];
+  for (const k of COLORS) get<HTMLInputElement>(`s-${k}`).value = t[k]!;
+}
+
+function options(id: string, values: string[]) {
+  get(id).replaceChildren(...values.map((v) => new Option(v, v)));
+}
+
+export function initSettings(onChange: () => void) {
+  notify = onChange;
+  options("s-theme", Object.keys(THEMES));
+  options("s-font", [settings.font]);
+
+  for (const k of ["font", "cursorStyle", "keepAwake", "plan"] as const) {
+    get<HTMLSelectElement>(`s-${k}`).onchange = (e) => update({ [k]: (e.target as HTMLSelectElement).value });
+  }
+  get<HTMLSelectElement>("s-theme").onchange = (e) => {
+    update({ theme: (e.target as HTMLSelectElement).value, colors: {} });
+    fill();
+  };
+  for (const k of ["size", "lineHeight", "letterSpacing", "scrollback"] as const) {
+    const input = get<HTMLInputElement>(`s-${k}`);
+    input.onchange = () => {
+      const n = input.valueAsNumber;
+      if (Number.isFinite(n)) update({ [k]: clamp(n, Number(input.min), Number(input.max)) });
+      fill();
+    };
+  }
+  for (const k of ["cursorBlink", "showModel", "closeToTray", "remoteControl", "phonePush"] as const) {
+    get<HTMLInputElement>(`s-${k}`).onchange = (e) => update({ [k]: (e.target as HTMLInputElement).checked });
+  }
+  for (const k of COLORS) {
+    get<HTMLInputElement>(`s-${k}`).oninput = (e) =>
+      update({ colors: { ...settings.colors, [k]: (e.target as HTMLInputElement).value } });
+  }
+  const autostart = get<HTMLInputElement>("s-autostart");
+  autostart.onchange = () => void invoke("autostart_set", { on: autostart.checked })
+    .catch((e) => { autostart.checked = !autostart.checked; get("s-autostart-error").textContent = String(e); });
+  get("s-reset").onclick = () => { update(structuredClone(DEFAULTS)); fill(); };
+  get("settings").addEventListener("close", () => { preview?.dispose(); preview = undefined; });
+  apply();
+}
+
+export async function openSettings() {
+  const dialog = get<HTMLDialogElement>("settings");
+  if (dialog.open) return;
+  fill();
+  dialog.showModal();
+  preview = new Terminal({ ...termOptions(), cols: 38, rows: 14, disableStdin: true, cursorInactiveStyle: settings.cursorStyle });
+  preview.open(get("s-preview"));
+  preview.write(SAMPLE);
+  // xterm no dibuja el cursor hasta que recibe el foco por primera vez.
+  preview.focus();
+  get("s-font").focus();
+  get("s-autostart-error").textContent = "";
+  void invoke<boolean>("autostart_get").then((on) => (get<HTMLInputElement>("s-autostart").checked = on), console.error);
+  const fonts = await invoke<string[]>("list_fonts");
+  options("s-font", [...new Set([settings.font, ...fonts])].sort((a, b) => a.localeCompare(b)));
+  fill();
+}

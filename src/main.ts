@@ -1,0 +1,814 @@
+import { Channel, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
+import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { ask, open as pickFolder } from "@tauri-apps/plugin-dialog";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { FitAddon } from "@xterm/addon-fit";
+import { WebLinksAddon } from "@xterm/addon-web-links";
+import { WebglAddon } from "@xterm/addon-webgl";
+import { Terminal } from "@xterm/xterm";
+import "@xterm/xterm/css/xterm.css";
+import { refreshUsage } from "./usage";
+import { type Detail, initPanel, loadDetail, planSection, progress, refreshPanel } from "./panel";
+import { initMcp, openMcp } from "./mcp";
+import { initSettings, openSettings, settings, termOptions, update } from "./settings";
+import {
+  Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, createElement, FolderOpen,
+  ListChecks,  LayoutGrid, ListCollapse, Minus, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X,
+} from "lucide";
+
+interface Session { id: string; cwd: string; title: string; model: string | null; modified: number }
+interface Live { pid: number; sessionId: string; cwd: string; name: string | null; status: string }
+type State = "busy" | "idle" | "wait" | "ended";
+interface Tab {
+  key: string; id: string; cwd: string; title: string; model: string | null; pid: number;
+  state: State; ready: boolean; unread: boolean; term: Terminal; fit: FitAddon; head: HTMLElement; el: HTMLElement; gl?: WebglAddon;
+}
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const win = getCurrentWindow();
+const PER_GROUP = 5;
+
+let sessions: Session[] = [];
+let live: Live[] = [];
+let loaded = false;
+const tabs: Tab[] = [];
+/** El terminal con el foco; siempre es uno de los visibles. */
+let current: Tab | undefined;
+let shown: Tab[] = [];
+const MAX_SHOWN = 6;
+const expanded = new Set<string>();
+const unfolded = new Set<string>();
+const archived = new Set<string>(JSON.parse(localStorage.getItem("archived") ?? "[]"));
+let showArchived = false;
+/** Vista que sustituye a los terminales por los planes de las sesiones activas. */
+let board = false;
+const plans = new Map<string, Detail>();
+const itemRank = new Map<string, number>();
+const groupRank = new Map<string, number>();
+
+// ---------- utilidades ----------
+
+const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const folder = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
+const groupKey = (p: string) => p.replace(/[\\/]+$/, "").toLowerCase();
+
+function ago(ms: number) {
+  const min = Math.floor((Date.now() - ms) / 60000);
+  if (min < 1) return "ahora";
+  if (min < 60) return `${min} min`;
+  if (min < 1440) return `${Math.floor(min / 60)} h`;
+  if (min < 43200) return `${Math.floor(min / 1440)} d`;
+  return new Date(ms).toLocaleDateString("es", { month: "short", year: "2-digit" });
+}
+
+/** "claude-opus-5-6" → "Opus 5.6"; lo que no encaje se muestra tal cual. */
+function modelName(id: string | null | undefined) {
+  if (!id) return "";
+  const m = /claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)/.exec(id);
+  return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ""}` : id;
+}
+
+const toState = (s: string): State => (s === "busy" ? "busy" : s === "idle" ? "idle" : "wait");
+const LABEL: Record<State, string> = { busy: "trabajando", idle: "lista", wait: "te espera", ended: "cerrada" };
+
+let toastTimer = 0;
+function toast(msg: unknown, undo?: () => void) {
+  $("toast").textContent = String(msg);
+  $("toast").classList.toggle("info", !!undo);
+  if (undo) {
+    const b = el("button", "", "Deshacer");
+    b.onclick = () => { $("toast").hidden = true; undo(); };
+    $("toast").append(b);
+  }
+  $("toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => ($("toast").hidden = true), 7000);
+}
+
+function el(tag: string, cls = "", text = "") {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  return e;
+}
+
+// ---------- terminales ----------
+
+function makeTerm(key: string) {
+  const term = new Terminal({
+    ...termOptions(),
+    allowProposedApi: true,
+    windowsPty: { backend: "conpty", buildNumber: 26000 },
+  });
+  const fit = new FitAddon();
+  term.loadAddon(fit);
+  term.loadAddon(new WebLinksAddon((_, uri) => void openUrl(uri).catch(toast)));
+  const pane = el("div", "term");
+  const head = el("div", "head");
+  const box = el("div", "screen");
+  pane.append(head, box);
+  $("terms").append(pane);
+  term.open(box);
+
+  const send = (data: string) => void invoke("term_write", { key, data }).catch(toast);
+  term.onData(send);
+  term.onBinary(send);
+  term.onResize(({ cols, rows }) => void invoke("term_resize", { key, cols, rows }));
+
+  term.attachCustomKeyEventHandler((e) => {
+    if (isShortcut(e)) return false;
+    const ctrl = e.ctrlKey && !e.altKey && !e.metaKey;
+    // Mayús+Intro inserta una línea nueva en Claude Code.
+    if (e.key === "Enter" && e.shiftKey && !e.ctrlKey) {
+      if (e.type === "keydown") send("\x1b\r");
+      e.preventDefault();
+      return false;
+    }
+    if (ctrl && e.key.toLowerCase() === "c" && (term.hasSelection() || e.shiftKey)) {
+      if (e.type === "keydown" && term.hasSelection()) copy(term);
+      e.preventDefault();
+      return false;
+    }
+    // Se deja que el navegador dispare su evento de pegar, que xterm recoge.
+    if (ctrl && e.key.toLowerCase() === "v") return false;
+    return true;
+  });
+  box.addEventListener("contextmenu", async () => {
+    if (term.hasSelection()) return copy(term);
+    const text = await readText().catch(() => "");
+    if (text) term.paste(text);
+  });
+  return { term, fit, head, pane };
+}
+
+function copy(term: Terminal) {
+  void writeText(term.getSelection()).catch(toast);
+  term.clearSelection();
+}
+
+async function openTab(s: { id: string; cwd: string; title: string; model?: string | null }, resume: boolean, beside = false) {
+  const existing = tabs.find((t) => t.id === s.id);
+  if (existing && existing.state !== "ended") return select(existing, beside);
+  if (resume && live.some((l) => l.sessionId === s.id)) {
+    const ok = await ask(
+      "Esta sesión ya está en marcha fuera de Telar. Si la abres también aquí, las dos escribirán en la misma conversación.",
+      { title: "Sesión en uso", kind: "warning", okLabel: "Abrir igualmente", cancelLabel: "Cancelar" },
+    );
+    if (!ok) return;
+  }
+  if (existing) {
+    beside ||= shown.length > 1 && shown.includes(existing);
+    dispose(existing);
+  }
+  unfolded.add(groupKey(s.cwd));
+  if (showArchived) { showArchived = false; setArchived(s.id, false); }
+
+  const key = crypto.randomUUID();
+  const { term, fit, head, pane } = makeTerm(key);
+  const tab: Tab = { key, id: s.id, cwd: s.cwd, title: s.title, model: s.model ?? null, pid: 0, state: "busy", ready: false, unread: false, term, fit, head, el: pane };
+  pane.addEventListener("focusin", () => { if (current !== tab) { current = tab; layout(); } });
+  head.append(el("span", "t"), el("span", "model"), iconButton("X", "Quitar de la vista (sigue abierto)", () => hide(tab)));
+  tabs.push(tab);
+  select(tab, beside);
+
+  const output = new Channel<ArrayBuffer>();
+  output.onmessage = (d) => term.write(new Uint8Array(d));
+  try {
+    tab.pid = await invoke<number>("term_open", {
+      key, sessionId: s.id, resume, plan: settings.plan,
+      remote: settings.remoteControl, phonePush: settings.phonePush, cwd: s.cwd, cols: term.cols, rows: term.rows, output,
+    });
+    // El tamaño pudo cambiar mientras arrancaba el proceso.
+    void invoke("term_resize", { key, cols: term.cols, rows: term.rows });
+  } catch (e) {
+    dispose(tab);
+    toast(e);
+  }
+}
+
+/** Muestra un terminal: en el hueco del actual o, con `beside`, en uno nuevo. */
+function select(tab?: Tab, beside = false) {
+  if (tab) board = false;
+  if (!tab) shown = [];
+  else if (!shown.includes(tab)) {
+    const i = current ? shown.indexOf(current) : -1;
+    if (i < 0 || (beside && shown.length < MAX_SHOWN)) shown.push(tab);
+    else shown[i] = tab;
+  }
+  current = tab;
+  layout();
+  tab?.term.focus();
+}
+
+function hide(tab: Tab) {
+  shown = shown.filter((t) => t !== tab);
+  if (current === tab) current = shown.at(-1);
+  select(current);
+}
+
+/** Alterna entre ver todos los terminales abiertos y ver solo el actual. */
+function toggleSplit() {
+  if (!current) return;
+  shown = shown.length > 1 ? [current] : [current, ...tabs.filter((t) => t !== current)].slice(0, MAX_SHOWN)
+    .sort((a, b) => tabs.indexOf(a) - tabs.indexOf(b));
+  select(current);
+}
+
+function fitShown() {
+  for (const t of shown) t.fit.fit();
+}
+
+function layout() {
+  $("empty").hidden = !!current;
+  $("bar").hidden = !current || board;
+  const n = shown.length;
+  const cols = n <= 3 ? n : Math.ceil(n / 2);
+  $("terms").classList.toggle("split", n > 1);
+  $("terms").style.gridTemplateColumns = `repeat(${Math.max(1, cols)}, minmax(0, 1fr))`;
+  for (const t of tabs) {
+    const on = shown.includes(t);
+    t.el.classList.toggle("on", on);
+    t.el.classList.toggle("focused", t === current);
+    t.el.style.order = String(shown.indexOf(t));
+    if (on) t.unread = false;
+    if (on && !t.gl) {
+      try {
+        const gl = new WebglAddon();
+        gl.onContextLoss(() => { gl.dispose(); t.gl = undefined; });
+        t.term.loadAddon(gl);
+        t.gl = gl;
+      } catch { /* sin WebGL, xterm dibuja con el DOM */ }
+    } else if (!on && t.gl) {
+      // Los contextos WebGL son limitados: solo los usan los terminales visibles.
+      t.gl.dispose();
+      t.gl = undefined;
+    }
+  }
+  fitShown();
+  render();
+  void updatePanel();
+}
+
+const updatePanel = () => refreshPanel(current).catch(console.error);
+let panelOpen = localStorage.getItem("panel") !== "0";
+
+function togglePanel() {
+  panelOpen = !panelOpen;
+  localStorage.setItem("panel", panelOpen ? "1" : "0");
+  render();
+  void updatePanel();
+}
+
+function dispose(tab: Tab) {
+  const i = tabs.indexOf(tab);
+  if (i < 0) return;
+  tabs.splice(i, 1);
+  if (shown.includes(tab)) hide(tab);
+  if (!current && tabs.length) select(tabs[Math.min(i, tabs.length - 1)]);
+  tab.gl?.dispose();
+  tab.term.dispose();
+  tab.el.remove();
+  render();
+}
+
+async function closeTab(tab: Tab) {
+  if (tab.ready && tab.state === "busy" && !(await ask(
+    `«${tab.title}» está trabajando. Si cierras el terminal, se detendrá; podrás reanudarla después.`,
+    { title: "Cerrar terminal", kind: "warning", okLabel: "Cerrar terminal", cancelLabel: "Cancelar" },
+  ))) return;
+  if (tab.state !== "ended") await invoke("term_kill", { key: tab.key });
+  dispose(tab);
+  void refresh();
+}
+
+async function newSession(cwd?: string) {
+  cwd ??= (await pickFolder({
+    directory: true, title: "Carpeta de la nueva sesión", defaultPath: current?.cwd ?? sessions[0]?.cwd,
+  })) ?? undefined;
+  if (cwd) await openTab({ id: crypto.randomUUID(), cwd, title: "Sesión nueva" }, false);
+}
+
+// ---------- planes ----------
+
+const isBusy = (state?: State) => state === "busy" || state === "wait";
+
+interface Active { id: string; title: string; cwd: string; state: State; open: () => void }
+
+/** Los terminales de Telar y las sesiones en marcha en otras ventanas. */
+function activeSessions(): Active[] {
+  const mine: Active[] = tabs.filter((t) => t.state !== "ended")
+    .map((t) => ({ id: t.id, title: t.title, cwd: t.cwd, state: t.state, open: () => select(t) }));
+  const outside = sessions.filter((s) => !tabs.some((t) => t.id === s.id)).flatMap((s) => {
+    const l = live.find((l) => l.sessionId === s.id);
+    return l ? [{ id: s.id, title: s.title, cwd: s.cwd, state: toState(l.status), open: () => void openTab(s, true) }] : [];
+  });
+  return [...mine, ...outside];
+}
+
+async function refreshPlans() {
+  await Promise.all(activeSessions().map(async ({ id }) => {
+    // Una sesión sin mensajes todavía no tiene transcripción.
+    const d = await loadDetail(id).catch(() => null);
+    if (d) plans.set(id, d);
+    else plans.delete(id);
+  }));
+  render();
+}
+
+let boardSig = "";
+
+function renderBoard() {
+  $("board").hidden = !board;
+  $("plans").setAttribute("aria-pressed", String(board));
+  if (!board) return void (boardSig = "");
+  const list = activeSessions();
+  const sig = JSON.stringify(list.map((a) => [a.id, a.title, a.state, plans.get(a.id)?.tasks, plans.get(a.id)?.planDoc]));
+  if (sig === boardSig) return;
+  boardSig = sig;
+  const cards = list.map((a) => {
+    const card = el("article", "card");
+    const head = el("button", "card-head");
+    head.title = `${a.cwd}\nIr al terminal`;
+    head.append(el("span", `dot ${a.state}`), el("strong", "", a.title), el("span", "when", `${folder(a.cwd)} · ${LABEL[a.state]}`));
+    head.onclick = () => { board = false; a.open(); layout(); };
+    const d = plans.get(a.id) ?? { tasks: [], appPlan: false, planDoc: null, files: [], images: [] };
+    card.append(head, planSection(d, isBusy(a.state)));
+    return card;
+  });
+  $("cards").replaceChildren(...(cards.length ? cards : [el("p", "hint", "No hay ninguna sesión activa.")]));
+}
+
+function toggleBoard() {
+  board = !board;
+  // Si el terminal conservara el foco, se escribiría en él sin verlo.
+  if (board) (document.activeElement as HTMLElement | null)?.blur();
+  layout();
+  if (board) void refreshPlans().catch(console.error);
+  else current?.term.focus();
+}
+
+// ---------- lateral ----------
+
+const ICONS = { Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, ListChecks, LayoutGrid, ListCollapse, Minus, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X };
+const icon = (name: keyof typeof ICONS) => {
+  const svg = createElement(ICONS[name]);
+  svg.setAttribute("aria-hidden", "true");
+  return svg;
+};
+
+function iconButton(name: keyof typeof ICONS, label: string, onclick: () => void, cls = "ib") {
+  const b = el("button", cls);
+  b.append(icon(name));
+  b.title = label;
+  b.setAttribute("aria-label", label);
+  b.onclick = onclick;
+  return b;
+}
+
+const openFolder = (path: string) => void invoke("open_folder", { path }).catch(toast);
+
+function setArchived(ids: string | string[], on: boolean) {
+  for (const id of [ids].flat()) on ? archived.add(id) : archived.delete(id);
+  localStorage.setItem("archived", JSON.stringify([...archived]));
+  if (!archived.size) showArchived = false;
+  render();
+}
+
+const AGES: [string, number][] = [["1 semana", 7], ["2 semanas", 14], ["1 mes", 30], ["3 meses", 90]];
+
+/** Sin archivar, sin terminal abierto y sin actividad en ese número de días. */
+const olderThan = (days: number) => sessions.filter((s) =>
+  s.modified < Date.now() - days * 86400000 && !archived.has(s.id)
+  && !tabs.some((t) => t.id === s.id) && !live.some((l) => l.sessionId === s.id)).map((s) => s.id);
+
+function fillCleanMenu() {
+  const menu = $("clean-menu");
+  menu.replaceChildren(el("p", "", "Archivar las que llevan sin usarse más de"), ...AGES.map(([label, days]) => {
+    const n = olderThan(days).length;
+    const b = el("button", "", label) as HTMLButtonElement;
+    b.append(el("span", "", n === 1 ? "1 sesión" : `${n} sesiones`));
+    b.disabled = !n;
+    b.onclick = () => {
+      const ids = olderThan(days);
+      menu.hidePopover();
+      setArchived(ids, true);
+      toast(ids.length === 1 ? "1 sesión archivada." : `${ids.length} sesiones archivadas.`, () => setArchived(ids, false));
+    };
+    return b;
+  }));
+  const r = $("clean").getBoundingClientRect();
+  menu.style.inset = `${r.bottom + 4}px auto auto ${Math.max(8, r.left - 80)}px`;
+}
+
+async function deleteSession(s: Session) {
+  const ok = await ask(`«${s.title}» se moverá a la papelera y dejará de aparecer también en Claude Code.`, {
+    title: "Borrar sesión", kind: "warning", okLabel: "Borrar", cancelLabel: "Cancelar",
+  });
+  if (!ok) return;
+  try {
+    await invoke("delete_session", { id: s.id });
+    setArchived(s.id, false);
+  } catch (e) {
+    toast(e);
+  }
+  await refresh();
+}
+
+/** Proyectos con algún terminal abierto en Telar o en otra ventana. */
+const activeGroups = () => new Set([
+  ...tabs.map((t) => groupKey(t.cwd)),
+  ...sessions.filter((s) => live.some((l) => l.sessionId === s.id)).map((s) => groupKey(s.cwd)),
+]);
+
+function unfoldOnly(keys: Iterable<string>) {
+  unfolded.clear();
+  for (const k of keys) unfolded.add(k);
+  render();
+}
+
+interface Row { k: string; sig: string; make: () => HTMLElement }
+
+function itemRow(s: Session | Tab, tab?: Tab): Row {
+  const out = tab ? undefined : live.find((l) => l.sessionId === s.id);
+  const state = tab?.state ?? (out && toState(out.status));
+  const label = tab ? (tab.ready || tab.state === "ended" ? LABEL[tab.state] : "abriendo") : out ? "fuera" : ago((s as Session).modified);
+  const model = modelName(s.model);
+  const isCurrent = !!tab && tab === current;
+  const isShown = !!tab && shown.length > 1 && shown.includes(tab);
+  const isArchived = archived.has(s.id);
+  const count = state && state !== "ended" ? progress(plans.get(s.id), isBusy(state)) : undefined;
+  const tasks = count ? `${count.done}/${count.total}` : "";
+  const k = tab ? tab.key : s.id;
+  const make = () => {
+    const row = el("div", tab ? "item" : "item in");
+    const b = el("button", "main");
+    if (state) b.append(el("span", `dot ${state}`));
+    b.append(el("span", "t", s.title));
+    if (tasks) b.append(el("span", "count", tasks));
+    // En las abiertas importa el avance; el modelo queda en la ayuda y en la barra.
+    if (!tab && model && settings.showModel) b.append(el("span", "model", model));
+    b.append(el("span", `when ${tab ? tab.state : ""}`, label));
+    b.title = [s.title, s.cwd, model && `Modelo: ${model}`, tasks && `Tareas: ${tasks}`, out && "Abierta en otra ventana"].filter(Boolean).join("\n");
+    b.dataset.k = k;
+    b.onclick = (e) => (tab ? select(tab, e.ctrlKey) : void openTab(s, true, e.ctrlKey));
+    row.classList.toggle("shown", isShown);
+    row.classList.toggle("unread", !!tab?.unread);
+    if (isCurrent) b.setAttribute("aria-current", "true");
+    const actions = el("div", "actions");
+    if (isShown) actions.append(iconButton("Minus", "Quitar de la vista (sigue abierto)", () => hide(tab!)));
+    else if (current && !isCurrent && !isArchived) {
+      actions.append(iconButton("Columns2", "Ver al lado (Ctrl+clic)", () => (tab ? select(tab, true) : void openTab(s, true, true))));
+    }
+    if (tab) {
+      actions.append(iconButton("X", "Cerrar terminal", () => void closeTab(tab)));
+      b.onauxclick = (e) => { if (e.button === 1) void closeTab(tab); };
+    } else {
+      actions.append(isArchived
+        ? iconButton("ArchiveRestore", "Sacar del archivo", () => setArchived(s.id, false))
+        : iconButton("Archive", "Archivar", () => setArchived(s.id, true)));
+      if (!out) actions.append(iconButton("Trash2", "Borrar", () => void deleteSession(s as Session)));
+    }
+    row.append(b, actions);
+    return row;
+  };
+  return { k, sig: JSON.stringify([s.title, s.cwd, model, tasks, settings.showModel, state, label, !!tab?.unread, isCurrent, isShown, !!current, isArchived]), make };
+}
+
+function groupRow(k: string, cwd: string, isOpen: boolean): Row {
+  const make = () => {
+    const h = el("div", "group");
+    const name = el("button", "name");
+    name.append(icon("ChevronRight"), el("span", "", folder(cwd)));
+    name.title = cwd;
+    name.dataset.k = `g:${k}`;
+    name.setAttribute("aria-expanded", String(isOpen));
+    name.onclick = () => {
+      unfolded.has(k) ? unfolded.delete(k) : unfolded.add(k);
+      render();
+    };
+    h.append(
+      name,
+      iconButton("FolderOpen", `Abrir la carpeta ${cwd}`, () => openFolder(cwd)),
+      iconButton("Plus", `Nueva sesión en ${cwd}`, () => void newSession(cwd)),
+    );
+    return h;
+  };
+  return { k: `g:${k}`, sig: JSON.stringify([cwd, isOpen]), make };
+}
+
+const drawn = new Map<string, { sig: string; node: HTMLElement }>();
+
+/** Solo toca las filas que cambian: así no se pierde el foco, el desplazamiento ni la animación. */
+function reconcile(list: HTMLElement, rows: Row[]) {
+  const focused = (document.activeElement as HTMLElement | null)?.dataset?.k;
+  const keep = new Set(rows.map((r) => r.k));
+  for (const [k, d] of drawn) if (!keep.has(k)) { d.node.remove(); drawn.delete(k); }
+  rows.forEach((r, i) => {
+    let d = drawn.get(r.k);
+    if (d?.sig !== r.sig) {
+      const node = r.make();
+      d?.node.replaceWith(node);
+      d = { sig: r.sig, node };
+      drawn.set(r.k, d);
+    }
+    if (list.children[i] !== d!.node) list.insertBefore(d!.node, list.children[i] ?? null);
+  });
+  if (focused && (document.activeElement as HTMLElement | null)?.dataset?.k !== focused) {
+    list.querySelector<HTMLElement>(`[data-k="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+  }
+}
+
+function render() {
+  if (current) {
+    $("title").textContent = current.title;
+    $("cwd").textContent = current.cwd;
+    $("model").textContent = modelName(current.model);
+    $("restart").hidden = current.state !== "ended";
+    // Escribir la orden durante un permiso o un trabajo podría contestarlo sin querer.
+    $<HTMLButtonElement>("remote").disabled = !(current.ready && current.state === "idle");
+    $("split").hidden = tabs.length < 2;
+    $("split").lastChild!.textContent = shown.length > 1 ? "Ver solo este" : "Ver todos";
+    for (const t of shown) {
+      t.head.children[0].textContent = t.title;
+      t.head.children[1].textContent = modelName(t.model);
+    }
+  }
+  const q = norm($<HTMLInputElement>("search").value.trim());
+  const match = (s: { title: string; cwd: string }) => !q || q.split(/\s+/).every((w) => norm(`${s.title} ${s.cwd}`).includes(w));
+  $("panel").hidden = !current || !panelOpen || board;
+  renderBoard();
+  $("details").setAttribute("aria-pressed", String(panelOpen));
+  $("archived").hidden = !archived.size;
+  $("archived").setAttribute("aria-pressed", String(showArchived));
+
+  const rows: Row[] = [];
+  const text = (k: string, cls: string, t: string) => rows.push({ k, sig: t, make: () => el("p", cls, t) });
+
+  const open = showArchived ? [] : tabs.filter(match);
+  if (open.length) text("h:open", "heading", "Abiertas");
+  rows.push(...open.map((t) => itemRow(t, t)));
+  if (showArchived) text("h:arch", "heading", "Archivadas");
+
+  const opened = new Set(tabs.map((t) => t.id));
+  const groups = new Map<string, { cwd: string; items: Session[] }>();
+  for (const s of sessions) {
+    if (archived.has(s.id) !== showArchived || !match(s)) continue;
+    const k = groupKey(s.cwd);
+    if (!groups.has(k)) groups.set(k, { cwd: s.cwd, items: [] });
+    if (!opened.has(s.id)) groups.get(k)!.items.push(s);
+  }
+  const byRank = [...groups].sort(([a], [b]) => groupRank.get(a)! - groupRank.get(b)!);
+  for (const [k, { cwd, items }] of byRank) {
+    const isOpen = !!q || showArchived || unfolded.has(k);
+    rows.push(groupRow(k, cwd, isOpen));
+    if (!isOpen) continue;
+    const all = !!q || showArchived || expanded.has(k);
+    rows.push(...items.slice(0, all ? undefined : PER_GROUP).map((s) => itemRow(s)));
+    const rest = items.length - PER_GROUP;
+    if (!all && rest > 0) {
+      rows.push({
+        k: `m:${k}`, sig: String(rest), make: () => {
+          const more = el("button", "more", `Ver ${rest} más`);
+          more.onclick = () => { expanded.add(k); render(); };
+          return more;
+        },
+      });
+    }
+  }
+  if (!groups.size && !open.length) {
+    text("none", "none", !loaded ? "Leyendo sesiones…" : q ? "Ninguna sesión coincide con la búsqueda." : "Todavía no hay sesiones. Crea la primera con «Nueva sesión».");
+  }
+  reconcile($("list"), rows);
+}
+
+// ---------- sincronización ----------
+
+/** El orden se fija al arrancar; lo nuevo entra arriba y nada más cambia de sitio. */
+function rank(ranks: Map<string, number>, keys: string[]) {
+  if (!ranks.size) return keys.forEach((k) => ranks.has(k) || ranks.set(k, ranks.size));
+  let top = Math.min(...ranks.values());
+  for (const k of keys.reverse()) if (!ranks.has(k)) ranks.set(k, --top);
+}
+
+async function refresh() {
+  const next = await invoke<Session[]>("list_sessions"); // de más a menos reciente
+  if (!loaded) live = await invoke<Live[]>("list_live");
+  rank(itemRank, next.map((s) => s.id));
+  rank(groupRank, next.map((s) => groupKey(s.cwd)));
+  sessions = next.sort((a, b) => itemRank.get(a.id)! - itemRank.get(b.id)!);
+  if (!loaded) {
+    loaded = true;
+    for (const k of activeGroups()) unfolded.add(k);
+  }
+  for (const t of tabs) {
+    const s = sessions.find((s) => s.id === t.id);
+    if (s) { t.title = s.title; t.model = s.model; }
+  }
+  render();
+}
+
+async function refreshLive() {
+  live = await invoke<Live[]>("list_live");
+  for (const t of tabs) {
+    if (t.state === "ended") continue;
+    const l = live.find((l) => l.pid === t.pid);
+    if (!l) continue;
+    t.id = l.sessionId; // cambia al usar /clear o /resume dentro del terminal
+    const next = toState(l.status);
+    // El primer estado es el arranque, no el final de un trabajo.
+    if (t.ready && t.state === "busy" && next !== "busy") notify(t);
+    t.ready = true;
+    t.state = next;
+  }
+  render();
+}
+
+function notify(t: Tab) {
+  const focused = document.hasFocus();
+  if (!shown.includes(t) || !focused) t.unread = true;
+  if (!focused) void win.requestUserAttention(UserAttentionType.Informational);
+}
+
+/** Repite sin solaparse, aunque una lectura tarde más que el intervalo. */
+function every(ms: number, fn: () => Promise<void>) {
+  const run = () => fn().catch(console.error).finally(() => setTimeout(run, ms));
+  void run();
+}
+
+// ---------- eventos ----------
+
+function isShortcut(e: KeyboardEvent) {
+  const k = e.key.toLowerCase();
+  return e.ctrlKey && !e.altKey && (k === "tab" || (e.shiftKey && ["n", "f", "w", "d", "e", "p"].includes(k)) || ["+", "-", "0", ","].includes(k));
+}
+
+window.addEventListener("keydown", (e) => {
+  const k = e.key.toLowerCase();
+  // Recargar la página dejaría huérfanos los terminales.
+  if (k === "f5" || (e.ctrlKey && k === "r")) e.preventDefault();
+  if (!isShortcut(e)) return;
+  e.preventDefault();
+  if (document.querySelector("dialog[open]") && !["+", "-", "0"].includes(k)) return;
+  if (k === "tab" && tabs.length) {
+    const i = current ? tabs.indexOf(current) : -1;
+    select(tabs[(i + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length]);
+  } else if (k === "n") void newSession();
+  else if (k === "d") toggleSplit();
+  else if (k === "e") togglePanel();
+  else if (k === "p") toggleBoard();
+  else if (k === ",") void openSettings().catch(toast);
+  else if (k === "f") $<HTMLInputElement>("search").select();
+  else if (k === "w" && current && !board) void closeTab(current);
+  else if (["+", "-", "0"].includes(k)) {
+    update({ size: k === "0" ? 14 : settings.size + (k === "+" ? 1 : -1) });
+  }
+});
+window.addEventListener("contextmenu", (e) => {
+  if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) e.preventDefault();
+});
+window.addEventListener("focus", () => {
+  for (const t of shown) t.unread = false;
+  render();
+});
+
+for (const b of document.querySelectorAll<HTMLElement>("[data-icon]")) b.prepend(icon(b.dataset.icon as keyof typeof ICONS));
+$("clean-menu").addEventListener("beforetoggle", (e) => { if ((e as ToggleEvent).newState === "open") fillCleanMenu(); });
+$("fold").onclick = () => unfoldOnly([]);
+$("unfold").onclick = () => unfoldOnly(groupRank.keys());
+$("active").onclick = () => unfoldOnly(activeGroups());
+$("archived").onclick = () => { showArchived = !showArchived; $("list").scrollTop = 0; render(); };
+$("details").onclick = togglePanel;
+$("plans").onclick = toggleBoard;
+$("board-close").onclick = toggleBoard;
+$("split").onclick = toggleSplit;
+$("folder").onclick = () => current && openFolder(current.cwd);
+$("usage").onclick = () => void refreshUsage(true).catch(toast);
+$("mcp").onclick = () => void openMcp(current?.cwd).catch(toast);
+$("remote").onclick = () => {
+  if (!current?.ready || current.state !== "idle") return;
+  void invoke("term_write", { key: current.key, data: "/remote-control\r" }).catch(toast);
+  current.term.focus();
+};
+$("prefs").onclick = () => void openSettings().catch(toast);
+$("new").onclick = () => void newSession();
+$("search").oninput = render;
+$("search").onkeydown = (e) => {
+  if (e.key === "Escape") { $<HTMLInputElement>("search").value = ""; render(); current?.term.focus(); }
+  if (e.key === "Enter") $("list").querySelector<HTMLElement>(".item .main")?.click();
+};
+$("close").onclick = () => current && void closeTab(current);
+$("restart").onclick = () => current && void openTab(current, sessions.some((s) => s.id === current!.id));
+
+$("grip").onpointerdown = (e) => {
+  $("grip").setPointerCapture(e.pointerId);
+  $("grip").onpointermove = (m) => setSide(m.clientX);
+  $("grip").onpointerup = () => { $("grip").onpointermove = null; };
+};
+function setSide(px: number) {
+  const w = Math.min(520, Math.max(200, px));
+  document.documentElement.style.setProperty("--side-w", `${w}px`);
+  localStorage.setItem("side", String(w));
+}
+setSide(Number(localStorage.getItem("side")) || 280);
+
+let fitFrame = 0;
+new ResizeObserver(() => {
+  cancelAnimationFrame(fitFrame);
+  fitFrame = requestAnimationFrame(fitShown);
+}).observe($("terms"));
+
+void listen<[string, number]>("term-exit", ({ payload: [key, code] }) => {
+  const t = tabs.find((t) => t.key === key);
+  if (!t) return;
+  t.state = "ended";
+  t.term.write(`\r\n\x1b[?25l\x1b[2mClaude Code ha terminado${code ? ` (código ${code})` : ""}.\x1b[0m\r\n`);
+  render();
+});
+
+/** Antes de cerrar del todo: se pierde el trabajo en marcha. */
+async function confirmQuit() {
+  const n = tabs.filter((t) => t.ready && t.state === "busy").length;
+  return !n || ask(
+    `${n === 1 ? "Hay 1 sesión trabajando" : `Hay ${n} sesiones trabajando`}. Si cierras Telar, se detendrá el trabajo; podrás reanudarlo después.`,
+    { title: "Cerrar Telar", kind: "warning", okLabel: "Cerrar", cancelLabel: "Cancelar" },
+  );
+}
+
+void win.onCloseRequested(async (e) => {
+  if (settings.closeToTray) {
+    e.preventDefault();
+    await win.hide();
+  } else if (!(await confirmQuit())) e.preventDefault();
+});
+
+void listen("tray-quit", async () => {
+  // La confirmación necesita la ventana a la vista.
+  await win.show();
+  await win.setFocus();
+  if (await confirmQuit()) await win.destroy();
+});
+
+// ---------- arrastrar archivos ----------
+
+/** Entre comillas si hace falta: Claude Code reconoce así las rutas con espacios. */
+const quote = (p: string) => (/[\s'&()]/.test(p) ? `"${p}"` : p);
+
+/** Terminal visible bajo el puntero (la posición llega en píxeles físicos). */
+function tabAt({ x, y }: { x: number; y: number }) {
+  const [px, py] = [x / devicePixelRatio, y / devicePixelRatio];
+  return shown.find((t) => {
+    const r = t.el.getBoundingClientRect();
+    return px >= r.left && px < r.right && py >= r.top && py < r.bottom;
+  }) ?? current;
+}
+
+let dragged = 0;
+void getCurrentWebview().onDragDropEvent(({ payload: e }) => {
+  const drop = $("drop");
+  if (e.type === "leave") {
+    drop.hidden = true;
+    return;
+  }
+  const target = tabAt(e.position);
+  const usable = !board && !!target && target.state !== "ended";
+  if (e.type === "drop") {
+    drop.hidden = true;
+    if (!usable || !e.paths.length) return;
+    // Pegar, no teclear: así Claude Code convierte las imágenes en adjuntos.
+    target.term.paste(`${e.paths.map(quote).join(" ")} `);
+    void win.setFocus();
+    target.term.focus();
+    return;
+  }
+  if (e.type === "enter") dragged = e.paths.length;
+  drop.textContent = usable
+    ? `Soltar en «${target.title}»${dragged > 1 ? ` (${dragged} archivos)` : ""}`
+    : board ? "Vuelve al terminal para soltar archivos" : "Abre una sesión para soltar archivos";
+  const base = drop.offsetParent?.getBoundingClientRect() ?? document.querySelector("main")!.getBoundingClientRect();
+  const r = (target?.el ?? $("empty")).getBoundingClientRect();
+  Object.assign(drop.style, {
+    left: `${r.left - base.left + 4}px`, top: `${r.top - base.top + 4}px`,
+    width: `${r.width - 8}px`, height: `${r.height - 8}px`,
+  });
+  drop.hidden = false;
+});
+
+initPanel({ el, iconButton, toast });
+initMcp({ el, toast });
+const applySystem = () => void invoke("system_apply", { closeToTray: settings.closeToTray, keepAwake: settings.keepAwake }).catch(toast);
+initSettings(() => {
+  applySystem();
+  for (const t of tabs) t.term.options = termOptions();
+  fitShown();
+  render();
+});
+render();
+void invoke("system_ready", { closeToTray: settings.closeToTray }).catch(toast);
+every(4000, refresh);
+every(1000, refreshLive);
+every(5000, () => refreshUsage());
+every(2000, async () => updatePanel());
+every(2000, refreshPlans);

@@ -1,0 +1,311 @@
+//! Plan, archivos e imágenes de una sesión, leídos de su transcripción.
+//! Solo se leen los bytes añadidos desde la última vez: puede ocupar cientos de MB.
+use base64::Engine;
+use serde::Serialize;
+use serde_json::Value;
+use std::{
+    collections::{HashMap, HashSet},
+    fs::{self, File},
+    io::{BufRead, BufReader, Seek, SeekFrom},
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
+
+#[derive(Clone, Serialize)]
+pub struct Task {
+    id: String,
+    text: String,
+    status: String,
+}
+
+#[derive(Clone, Serialize)]
+pub struct Touched {
+    path: String,
+    created: bool,
+    edits: u32,
+    exists: bool,
+    #[serde(skip)]
+    at: String,
+}
+
+#[derive(Clone, Serialize)]
+pub struct Image {
+    /// Posición de la línea en el archivo y orden de la imagen dentro de ella.
+    offset: u64,
+    index: usize,
+    label: String,
+}
+
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Detail {
+    tasks: Vec<Task>,
+    /// El plan viene de la app de escritorio, que da por hecho el último paso al acabar.
+    app_plan: bool,
+    plan_doc: Option<String>,
+    files: Vec<Touched>,
+    images: Vec<Image>,
+}
+
+#[derive(Default)]
+struct Scan {
+    offset: u64,
+    pending: HashMap<String, (String, Value)>,
+    seen: HashSet<String>,
+    tasks: Vec<Task>,
+    app_plan: bool,
+    plan_doc: Option<String>,
+    files: HashMap<String, Touched>,
+    images: Vec<Image>,
+}
+
+#[derive(Default)]
+pub struct Scans(Mutex<HashMap<PathBuf, Scan>>);
+
+fn text(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Array(a) => a.iter().filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("\n"),
+        _ => String::new(),
+    }
+}
+
+fn is_image(b: &Value) -> bool {
+    b["type"] == "image" && b["source"]["data"].is_string()
+}
+
+/// Imágenes de un mensaje: las enviadas por el usuario y las devueltas por herramientas.
+fn images_in(v: &Value) -> Vec<(&Value, Option<&str>)> {
+    let mut out = vec![];
+    for b in v["message"]["content"].as_array().into_iter().flatten() {
+        if is_image(b) {
+            out.push((b, None));
+        }
+        for c in b["content"].as_array().into_iter().flatten().filter(|c| is_image(c)) {
+            out.push((c, b["tool_use_id"].as_str()));
+        }
+    }
+    out
+}
+
+impl Scan {
+    fn read(&mut self, path: &Path) -> std::io::Result<()> {
+        let mut f = File::open(path)?;
+        if f.metadata()?.len() < self.offset {
+            *self = Scan::default();
+        }
+        f.seek(SeekFrom::Start(self.offset))?;
+        let mut r = BufReader::with_capacity(1 << 20, f);
+        let mut line = Vec::new();
+        loop {
+            line.clear();
+            let n = r.read_until(b'\n', &mut line)?;
+            if n == 0 || line.last() != Some(&b'\n') {
+                return Ok(()); // una línea a medio escribir se lee la próxima vez
+            }
+            let at = self.offset;
+            self.offset += n as u64;
+            // Los registros "api-request" repiten el contenido de los mensajes.
+            if line.starts_with(b"{\"type\":\"api-request") {
+                continue;
+            }
+            let has = |s: &str| memchr::memmem::find(&line, s.as_bytes()).is_some();
+            if !(has("\"tool_use\"") || has("\"tool_result\"") || has("\"image\"")) {
+                continue;
+            }
+            if let Ok(v) = serde_json::from_slice::<Value>(&line) {
+                self.line(&v, at);
+            }
+        }
+    }
+
+    fn line(&mut self, v: &Value, offset: u64) {
+        if v["type"] != "user" && v["type"] != "assistant" {
+            return;
+        }
+        for (index, (_, tool)) in images_in(v).into_iter().enumerate() {
+            let label = match tool.map(|id| self.pending.get(id)) {
+                None => "Enviada por ti".into(),
+                Some(Some((name, input))) => match input["file_path"].as_str() {
+                    Some(p) => p.rsplit(['\\', '/']).next().unwrap_or(p).to_string(),
+                    None => name.rsplit("__").next().unwrap_or(name).to_string(),
+                },
+                Some(None) => "Imagen".into(),
+            };
+            self.images.push(Image { offset, index, label });
+        }
+        let at = v["timestamp"].as_str().unwrap_or_default();
+        for b in v["message"]["content"].as_array().into_iter().flatten() {
+            if b["type"] == "tool_use" {
+                let (Some(id), Some(name)) = (b["id"].as_str(), b["name"].as_str()) else { continue };
+                if self.seen.insert(id.into()) {
+                    self.started(name, &b["input"]);
+                    self.pending.insert(id.into(), (name.into(), b["input"].clone()));
+                }
+            } else if b["type"] == "tool_result" {
+                let Some(id) = b["tool_use_id"].as_str() else { continue };
+                if let Some((name, input)) = self.pending.remove(id) {
+                    if b["is_error"] != true {
+                        self.finished(&name, &input, &text(&b["content"]), &v["toolUseResult"], at);
+                    }
+                }
+            }
+        }
+    }
+
+    fn started(&mut self, name: &str, input: &Value) {
+        let s = |v: &Value| v.as_str().unwrap_or_default().to_string();
+        match name {
+            "TodoWrite" => self.replace(&input["todos"], false),
+            "ExitPlanMode" => self.plan_doc = input["plan"].as_str().map(Into::into).or(self.plan_doc.take()),
+            "TaskUpdate" => {
+                let id = input["taskId"].as_str().map(Into::into).unwrap_or_else(|| input["taskId"].to_string());
+                if input["status"] == "deleted" {
+                    self.tasks.retain(|t| t.id != id);
+                } else if let Some(t) = self.tasks.iter_mut().find(|t| t.id == id) {
+                    if input["status"].is_string() {
+                        t.status = s(&input["status"]);
+                    }
+                    if input["subject"].is_string() {
+                        t.text = s(&input["subject"]);
+                    }
+                }
+            }
+            "mcp__ccd_turn__update_plan" => {
+                if input["items"].is_array() {
+                    return self.replace(&input["items"], true);
+                }
+                let current = self.tasks.iter().position(|t| t.status == "in_progress");
+                let mut set = |i: usize, st: &str| {
+                    if let Some(t) = self.tasks.get_mut(i) {
+                        t.status = st.into();
+                    }
+                };
+                for n in input["done"].as_array().into_iter().flatten().filter_map(Value::as_u64) {
+                    set((n as usize).wrapping_sub(1), "completed");
+                }
+                if let Some(n) = input["start"].as_u64() {
+                    set((n as usize).wrapping_sub(1), "in_progress");
+                }
+                if input["advance"] == true {
+                    if let Some(i) = current {
+                        set(i, "completed");
+                    }
+                    if let Some(t) = self.tasks.iter_mut().find(|t| t.status == "pending") {
+                        t.status = "in_progress".into();
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn replace(&mut self, items: &Value, app_plan: bool) {
+        self.app_plan = app_plan;
+        self.tasks = items
+            .as_array()
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .map(|(i, t)| Task {
+                id: (i + 1).to_string(),
+                text: t["content"].as_str().unwrap_or_default().into(),
+                status: t["status"].as_str().unwrap_or("pending").into(),
+            })
+            .collect();
+    }
+
+    fn finished(&mut self, name: &str, input: &Value, out: &str, result: &Value, at: &str) {
+        // Archivos cambiados por un comando de consola (solo en repositorios Git).
+        let diff = &result["bashEditDiff"];
+        for p in diff["changedFiles"].as_array().into_iter().flatten() {
+            let created = diff["createdFiles"].as_array().is_some_and(|c| c.contains(p));
+            self.touch(p.as_str(), created, at);
+        }
+        match name {
+            "TaskCreate" => {
+                let id = result["task"]["id"].as_str().map(str::to_string).or_else(|| {
+                    let digits: String = out.split_once('#')?.1.chars().take_while(char::is_ascii_digit).collect();
+                    (!digits.is_empty()).then_some(digits)
+                });
+                let Some(id) = id else { return };
+                // Una lista nueva sustituye a la que ya se había terminado.
+                if self.app_plan || self.tasks.iter().all(|t| t.status == "completed") {
+                    self.tasks.clear();
+                    self.app_plan = false;
+                }
+                self.tasks.push(Task {
+                    id,
+                    text: input["subject"].as_str().unwrap_or_default().into(),
+                    status: "pending".into(),
+                });
+            }
+            "Write" | "Edit" | "MultiEdit" | "NotebookEdit" => {
+                let p = input["file_path"].as_str().or(input["notebook_path"].as_str());
+                let created = result["type"] == "create" || out.starts_with("File created");
+                self.touch(p, created, at);
+            }
+            "SendUserFile" => {
+                for p in input["files"].as_array().into_iter().flatten() {
+                    self.touch(p.as_str(), false, at);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn touch(&mut self, path: Option<&str>, created: bool, at: &str) {
+        let Some(path) = path.filter(|p| Path::new(p).is_absolute()) else { return };
+        let f = self.files.entry(path.to_lowercase().replace('/', "\\")).or_insert_with(|| Touched {
+            path: path.into(),
+            created: false,
+            edits: 0,
+            exists: true,
+            at: String::new(),
+        });
+        f.created |= created;
+        f.edits += 1;
+        f.at = at.into();
+    }
+}
+
+pub fn detail(scans: &Scans, path: &Path) -> Result<Detail, String> {
+    let mut scans = scans.0.lock().unwrap();
+    let main = scans.entry(path.into()).or_default();
+    main.read(path).map_err(|e| e.to_string())?;
+    let mut d = Detail {
+        tasks: main.tasks.clone(),
+        app_plan: main.app_plan,
+        plan_doc: main.plan_doc.clone(),
+        images: main.images.clone(),
+        ..Default::default()
+    };
+    let mut files = main.files.clone();
+    // Lo que escriben los subagentes también es de la sesión.
+    for e in fs::read_dir(path.with_extension("").join("subagents")).into_iter().flatten().flatten() {
+        let p = e.path();
+        if p.extension().is_some_and(|x| x == "jsonl") {
+            let s = scans.entry(p.clone()).or_default();
+            let _ = s.read(&p);
+            for (k, f) in &s.files {
+                files.entry(k.clone()).or_insert_with(|| f.clone());
+            }
+        }
+    }
+    d.files = files.into_values().collect();
+    d.files.sort_by(|a, b| b.at.cmp(&a.at));
+    for f in &mut d.files {
+        f.exists = Path::new(&f.path).is_file();
+    }
+    Ok(d)
+}
+
+pub fn image(path: &Path, offset: u64, index: usize) -> Option<Vec<u8>> {
+    let mut f = File::open(path).ok()?;
+    f.seek(SeekFrom::Start(offset)).ok()?;
+    let mut line = Vec::new();
+    BufReader::new(f).read_until(b'\n', &mut line).ok()?;
+    let v: Value = serde_json::from_slice(&line).ok()?;
+    let data = images_in(&v).get(index)?.0["source"]["data"].as_str()?.to_string();
+    base64::engine::general_purpose::STANDARD.decode(data).ok()
+}
