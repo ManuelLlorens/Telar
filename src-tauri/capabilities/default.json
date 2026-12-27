@@ -5,6 +5,7 @@
     "core:default",
     "core:window:allow-destroy",
     "core:window:allow-hide",
+    "core:window:allow-set-progress-bar",
     "core:window:allow-show",
     "core:window:allow-set-focus",
     "core:window:allow-request-user-attention",

@@ -2,6 +2,7 @@
 
 mod detail;
 mod mcp;
+mod net;
 mod notify;
 mod search;
 mod sessions;
@@ -20,6 +21,7 @@ use tauri::{
     AppHandle, Emitter, Manager, State,
 };
 use tauri_plugin_opener::OpenerExt;
+use tauri_plugin_window_state::AppHandleExt;
 
 struct Term {
     master: Box<dyn MasterPty + Send>,
@@ -300,6 +302,11 @@ fn session_diff(cache: State<sessions::Cache>, id: String, path: String) -> Vec<
 }
 
 #[tauri::command(async)]
+fn compact_windows() -> sessions::Windows {
+    sessions::compact_windows()
+}
+
+#[tauri::command(async)]
 fn is_repo(path: String) -> bool {
     Path::new(&path).ancestors().any(|p| p.join(".git").exists())
 }
@@ -325,6 +332,14 @@ fn main() {
             Some(vec![system::AUTOSTART_ARG]),
         ))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(system::window_flags()).build())
+        // El plugin guarda al salir; si algo cierra Telar de golpe (un instalador), vale lo último guardado.
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Focused(false) = event {
+                let _ = window.app_handle().save_window_state(system::window_flags());
+            }
+        })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .manage(Terms::default())
@@ -337,8 +352,8 @@ fn main() {
             term_open, term_write, term_resize, term_kill, list_sessions, list_live,
             delete_session, open_folder, list_fonts,
             session_detail, session_image, open_file, usage, usage_refresh,
-            session_diff, is_repo, search::search, notify::notify, system::tray_state,
-            system::system_apply, system::system_ready, system::autostart_get, system::autostart_set,
+            session_diff, is_repo, compact_windows, search::search, notify::notify, system::tray_state,
+            net::online, system::set_offline, system::set_shortcut, system::system_apply, system::system_ready, system::autostart_get, system::autostart_set,
             mcp::mcp_list, mcp::mcp_add, mcp::mcp_remove, mcp::mcp_login
         ])
         .run(tauri::generate_context!())

@@ -23,6 +23,10 @@ pub struct Session {
     title: String,
     model: Option<String>,
     modified: u64,
+    /// Tokens que ocupa la conversación, según la última respuesta.
+    context: Option<u64>,
+    /// El último turno se cortó por un error que se puede reintentar.
+    failed: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -104,6 +108,39 @@ fn switched_model(line: &str) -> Option<String> {
     })
 }
 
+/// Contexto que deja una línea: la entrada de una respuesta o lo que queda tras compactar.
+fn context_of(line: &str) -> Option<u64> {
+    let v: Value = serde_json::from_str(line).ok()?;
+    if v["subtype"] == "compact_boundary" {
+        return v["compactMetadata"]["postTokens"].as_u64();
+    }
+    let usage = &v["message"]["usage"];
+    let total = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"]
+        .iter()
+        .filter_map(|k| usage[*k].as_u64())
+        .sum::<u64>();
+    (v["type"] == "assistant" && total > 0).then_some(total)
+}
+
+/// Si la línea cambia el resultado del último turno: `true` cuando quedó cortado.
+fn failure_of(line: &str) -> Option<bool> {
+    if line.contains("\"isSidechain\":true") || line.contains("\"isMeta\":true") {
+        return None;
+    }
+    if line.contains("\"type\":\"user\"") {
+        return Some(false);
+    }
+    if !line.contains("\"type\":\"assistant\"") {
+        return None;
+    }
+    // Los límites de uso o una sesión caducada no se arreglan repitiendo.
+    let final_errors = ["rate_limit", "authentication_failed", "billing_error", "invalid_request"];
+    Some(
+        line.contains("\"isApiErrorMessage\":true")
+            && !final_errors.iter().any(|e| line.contains(&format!("\"error\":\"{e}\""))),
+    )
+}
+
 fn parse(path: &Path, len: u64, modified: u64) -> Option<Session> {
     let id = path.file_stem()?.to_str()?.to_string();
     let mut f = File::open(path).ok()?;
@@ -111,7 +148,15 @@ fn parse(path: &Path, len: u64, modified: u64) -> Option<Session> {
     let mut model: Option<String> = None;
     let (mut custom, mut ai, mut relocated) = (None, None, None);
 
+    let mut context = None;
+    let mut failed = false;
     let mut scan = |text: &str| {
+        // Solo se interpreta la última línea que dice algo del contexto.
+        let last = text.lines().rev().filter(|l| {
+            (model_of(l).is_some() && l.contains("\"usage\"")) || l.contains("\"subtype\":\"compact_boundary\"")
+        });
+        context = last.take(3).find_map(context_of).or(context);
+        failed = text.lines().rev().find_map(failure_of).unwrap_or(failed);
         for line in text.lines() {
             if let Some(m) = model_of(line).map(str::to_string).or_else(|| switched_model(line)) {
                 model = Some(m);
@@ -147,6 +192,8 @@ fn parse(path: &Path, len: u64, modified: u64) -> Option<Session> {
         title: custom.or(ai).or(prompt)?,
         model,
         modified,
+        context,
+        failed,
     })
 }
 
@@ -181,6 +228,29 @@ pub fn list(cache: &Cache) -> Vec<Session> {
     *cache.0.lock().unwrap() = fresh;
     out.sort_by(|a, b| b.modified.cmp(&a.modified));
     out
+}
+
+/// Ventanas de compactación que el usuario haya fijado: la general y las de cada modelo.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Windows {
+    all: Option<u64>,
+    models: HashMap<String, u64>,
+}
+
+pub fn compact_windows() -> Windows {
+    let settings: Value = claude_dir()
+        .and_then(|d| fs::read(d.join("settings.json")).ok())
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    let env = std::env::var("CLAUDE_CODE_AUTO_COMPACT_WINDOW").ok().and_then(|v| v.parse().ok());
+    let models = settings["modelSettings"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(m, s)| Some((m.clone(), s["autoCompactWindow"].as_u64()?)))
+        .collect();
+    Windows { all: env.or_else(|| settings["autoCompactWindow"].as_u64()), models }
 }
 
 /// Las sesiones listadas y sus transcripciones.
@@ -285,6 +355,23 @@ fn alive(pid: u32, _: Option<u64>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detects_a_cut_turn() {
+        let lost = r#"{"type":"assistant","error":"server_error","isApiErrorMessage":true}"#;
+        assert_eq!(failure_of(lost), Some(true));
+        assert_eq!(failure_of(&lost.replace("server_error", "rate_limit")), Some(false));
+        assert_eq!(failure_of(r#"{"type":"user","message":{}}"#), Some(false));
+        assert_eq!(failure_of(r#"{"type":"system","subtype":"api_error"}"#), None);
+    }
+
+    #[test]
+    fn measures_the_context() {
+        let answer = r#"{"type":"assistant","message":{"usage":{"input_tokens":2,"cache_creation_input_tokens":10,"cache_read_input_tokens":100,"output_tokens":50}}}"#;
+        assert_eq!(context_of(answer), Some(112));
+        let compact = r#"{"type":"system","subtype":"compact_boundary","compactMetadata":{"postTokens":55249}}"#;
+        assert_eq!(context_of(compact), Some(55249));
+    }
 
     #[test]
     fn reads_the_model_chosen_with_the_command() {

@@ -12,6 +12,9 @@ Además de los terminales:
 - **Sesiones**: se reabren al arrancar, se pueden renombrar y buscar por lo que se dijo en ellas;
   al crearlas se eligen modelo, permisos y, en repositorios, un *worktree* propio.
 - **Archivo**: opcionalmente, las sesiones archivadas van a la papelera a los x días.
+- **Sin conexión**: aviso al perderla y al recuperarla, y botón para continuar lo que se cortó.
+- **Memoria**: opcionalmente, se cierran los terminales parados que no usas.
+- **Contexto**: cuánto ocupa la conversación respecto a la ventana de compactación.
 - **Capturas**: Ctrl+V pega la imagen del portapapeles.
 - **Cambios**: el diff de cada archivo que la sesión ha editado.
 - **Avisos** de Windows y estado en la bandeja cuando una sesión espera.
@@ -19,6 +22,8 @@ Además de los terminales:
 - **MCP y conectores**: alta, baja y autenticación, a través de `claude mcp`.
 - **Móvil**: Control remoto (con él se aprueban los permisos desde la app de Claude)
   y aviso cuando Claude espera respuesta.
+- **Ventana**: recuerda tamaño y posición, atajo global para mostrarla u ocultarla y avance
+  del plan en la barra de tareas.
 - **Windows**: seguir en la bandeja al cerrar, abrir al iniciar sesión (solo instalada)
   e impedir la suspensión mientras hay trabajo (con un límite de batería).
 

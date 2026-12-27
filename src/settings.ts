@@ -10,7 +10,7 @@ const DEFAULTS = {
   theme: "Telar", colors: {} as Partial<Record<Color, string>>,
   cursorStyle: "block" as "block" | "bar" | "underline", cursorBlink: true,
   scrollback: 10000, showModel: true, plan: "always" as "free" | "always" | "approve",
-  deleteArchived: 0, minBattery: "30" as "0" | "30" | "101", notify: true, restore: true, closeToTray: false, keepAwake: "busy" as "never" | "busy" | "open", remoteControl: false, phonePush: false,
+  shortcut: "Ctrl+Alt+T", deleteArchived: 0, closeIdle: 0, minBattery: "30" as "0" | "30" | "101", notify: true, restore: true, closeToTray: false, keepAwake: "busy" as "never" | "busy" | "open", remoteControl: false, phonePush: false,
 };
 export type Settings = typeof DEFAULTS;
 
@@ -75,8 +75,8 @@ const SAMPLE = [
 /** Rellena los controles con los valores actuales. */
 function fill() {
   const t = currentTheme();
-  for (const k of ["font", "theme", "cursorStyle", "keepAwake", "plan", "minBattery"] as const) get<HTMLSelectElement>(`s-${k}`).value = settings[k];
-  for (const k of ["size", "lineHeight", "letterSpacing", "scrollback", "deleteArchived"] as const) get<HTMLInputElement>(`s-${k}`).value = String(settings[k]);
+  for (const k of ["font", "theme", "cursorStyle", "keepAwake", "plan", "minBattery", "shortcut"] as const) get<HTMLSelectElement>(`s-${k}`).value = settings[k];
+  for (const k of ["size", "lineHeight", "letterSpacing", "scrollback", "deleteArchived", "closeIdle"] as const) get<HTMLInputElement>(`s-${k}`).value = String(settings[k]);
   for (const k of ["cursorBlink", "showModel", "notify", "restore", "closeToTray", "remoteControl", "phonePush"] as const) get<HTMLInputElement>(`s-${k}`).checked = settings[k];
   for (const k of COLORS) get<HTMLInputElement>(`s-${k}`).value = t[k]!;
 }
@@ -85,19 +85,35 @@ function options(id: string, values: string[]) {
   get(id).replaceChildren(...values.map((v) => new Option(v, v)));
 }
 
+function showTab(tab: HTMLElement) {
+  for (const t of get("s-tabs").children as HTMLCollectionOf<HTMLElement>) {
+    const on = t === tab;
+    t.setAttribute("aria-selected", String(on));
+    t.tabIndex = on ? 0 : -1;
+    get(t.getAttribute("aria-controls")!).hidden = !on;
+  }
+}
+
 export function initSettings(onChange: () => void) {
   notify = onChange;
+  for (const t of get("s-tabs").children as HTMLCollectionOf<HTMLElement>) t.onclick = () => showTab(t);
+  get("s-tabs").onkeydown = (e) => {
+    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    const all = [...get("s-tabs").children] as HTMLElement[];
+    const next = all[(all.indexOf(e.target as HTMLElement) + step + all.length) % all.length];
+    if (step) { showTab(next); next.focus(); }
+  };
   options("s-theme", Object.keys(THEMES));
   options("s-font", [settings.font]);
 
-  for (const k of ["font", "cursorStyle", "keepAwake", "plan", "minBattery"] as const) {
+  for (const k of ["font", "cursorStyle", "keepAwake", "plan", "minBattery", "shortcut"] as const) {
     get<HTMLSelectElement>(`s-${k}`).onchange = (e) => update({ [k]: (e.target as HTMLSelectElement).value });
   }
   get<HTMLSelectElement>("s-theme").onchange = (e) => {
     update({ theme: (e.target as HTMLSelectElement).value, colors: {} });
     fill();
   };
-  for (const k of ["size", "lineHeight", "letterSpacing", "scrollback", "deleteArchived"] as const) {
+  for (const k of ["size", "lineHeight", "letterSpacing", "scrollback", "deleteArchived", "closeIdle"] as const) {
     const input = get<HTMLInputElement>(`s-${k}`);
     input.onchange = () => {
       const n = input.valueAsNumber;
@@ -124,6 +140,8 @@ export async function openSettings() {
   const dialog = get<HTMLDialogElement>("settings");
   if (dialog.open) return;
   fill();
+  // La muestra de colores solo se dibuja bien si su pestaña está a la vista.
+  showTab(get("t-look"));
   dialog.showModal();
   preview = new Terminal({ ...termOptions(), cols: 38, rows: 14, disableStdin: true, cursorInactiveStyle: settings.cursorStyle });
   preview.open(get("s-preview"));

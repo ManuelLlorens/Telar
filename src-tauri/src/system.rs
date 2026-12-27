@@ -1,7 +1,7 @@
 //! Integración con Windows: icono junto al reloj, arranque con el sistema y suspensión.
 use crate::{err, sessions, Res, Terms};
 use std::{
-    sync::atomic::{AtomicU8, Ordering},
+    sync::atomic::{AtomicBool, AtomicU8, Ordering},
     time::Duration,
 };
 use tauri::{
@@ -11,6 +11,42 @@ use tauri::{
     AppHandle, Emitter, Manager, State,
 };
 use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_window_state::StateFlags;
+
+/// De la ventana se recuerda todo menos si estaba visible: eso lo decide `system_ready`.
+pub fn window_flags() -> StateFlags {
+    StateFlags::all() & !StateFlags::VISIBLE
+}
+
+/// El atajo global: trae Telar delante o, si ya lo está, lo quita de en medio.
+fn toggle(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    let front = w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) && !w.is_minimized().unwrap_or(false);
+    if !front {
+        show(app);
+    } else if app.state::<KeepAwake>().to_tray.load(Ordering::Relaxed) {
+        let _ = w.hide();
+    } else {
+        let _ = w.minimize();
+    }
+}
+
+/// Vacío para no tener atajo.
+#[tauri::command]
+pub fn set_shortcut(app: AppHandle, shortcut: String) -> Res<()> {
+    let keys = app.global_shortcut();
+    keys.unregister_all().map_err(err)?;
+    if shortcut.is_empty() {
+        return Ok(());
+    }
+    keys.on_shortcut(shortcut.as_str(), |app, _, e| {
+        if e.state == ShortcutState::Pressed {
+            toggle(app);
+        }
+    })
+    .map_err(|_| format!("Otro programa ya usa el atajo {shortcut}."))
+}
 
 /// Muestra la ventana en la sesión indicada (desde el icono o un aviso).
 pub fn goto(app: &AppHandle, key: &str) {
@@ -104,6 +140,9 @@ pub struct KeepAwake {
     mode: AtomicU8,
     /// Porcentaje mínimo para impedir la suspensión sin enchufar; más de 100, nunca.
     min_battery: AtomicU8,
+    /// Llevamos un rato sin red: no hay trabajo que esperar.
+    offline: AtomicBool,
+    to_tray: AtomicBool,
 }
 
 /// `line` es 0 solo cuando se sabe que no hay corriente; 255 en `percent` es «desconocido».
@@ -168,7 +207,7 @@ fn watch_power(app: AppHandle) {
     let mut awake = false;
     loop {
         let settings = app.state::<KeepAwake>();
-        let want = powered(settings.min_battery.load(Ordering::Relaxed)) && match settings.mode.load(Ordering::Relaxed) {
+        let want = !settings.offline.load(Ordering::Relaxed) && powered(settings.min_battery.load(Ordering::Relaxed)) && match settings.mode.load(Ordering::Relaxed) {
             OPEN => !app.state::<Terms>().pids().is_empty(),
             BUSY => {
                 let pids = app.state::<Terms>().pids();
@@ -205,11 +244,17 @@ pub fn system_apply(app: AppHandle, awake: State<KeepAwake>, close_to_tray: bool
         _ => NEVER,
     };
     awake.mode.store(mode, Ordering::Relaxed);
+    awake.to_tray.store(close_to_tray, Ordering::Relaxed);
     awake.min_battery.store(min_battery, Ordering::Relaxed);
     match app.tray_by_id("main") {
         Some(t) => t.set_visible(close_to_tray).map_err(err),
         None => Ok(()),
     }
+}
+
+#[tauri::command]
+pub fn set_offline(awake: State<KeepAwake>, offline: bool) {
+    awake.offline.store(offline, Ordering::Relaxed);
 }
 
 /// Muestra la ventana al arrancar, salvo que Windows haya abierto Telar y vaya a la bandeja.

@@ -124,7 +124,17 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: r
 #settings h2 { margin: 0 0 12px; font-size: 18px; }
 #settings h3 { margin: 16px 0 4px; font-size: 13px; }
 #settings h3:first-child { margin-top: 0; }
-#settings .cols { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(0, 1.2fr); gap: 28px; }
+#settings header { display: flex; align-items: center; justify-content: space-between; margin: -6px -8px 10px 0; }
+#settings header h2 { margin: 0; }
+#s-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+#s-tabs button { padding: 7px 14px; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0; color: var(--dim); }
+#s-tabs button:hover { background: var(--hover); color: var(--text); }
+#s-tabs button[aria-selected="true"] { border-bottom-color: var(--claude); color: var(--text); font-weight: 600; }
+/* Alto fijo: la ventana no salta al cambiar de pestaña. */
+#s-form { height: min(520px, 60vh); margin: 0; padding: 14px 6px 4px 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#p-sessions, #p-system, #p-mobile { max-width: 460px; }
+#p-look { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(0, 1.2fr); gap: 28px; }
+#p-look > div:last-child { position: sticky; top: 0; align-self: start; }
 #settings label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; color: var(--dim); }
 #settings select, #settings input[type="number"] { width: 170px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); }
 #settings input[type="number"] { width: 90px; }
@@ -178,7 +188,7 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: r
 
 /* Con poco ancho, los botones de la barra se quedan en el icono. */
 main { container-type: inline-size; }
-@container (max-width: 900px) { #bar button:not(#restart) { gap: 0; font-size: 0; } }
+@container (max-width: 900px) { #bar button:not(#restart, #continue) { gap: 0; font-size: 0; } }
 
 #usage { display: grid; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); border-radius: 0; text-align: left; }
 #usage:hover { background: var(--hover); }
@@ -268,3 +278,28 @@ main { container-type: inline-size; }
 #d-text .add { background: #7fc8a922; color: var(--ready); }
 #d-text .del { background: #ec8f8422; color: var(--bad); }
 #d-text .hunk { color: var(--dim); }
+
+#memory { flex: none; display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+#memory b { width: 90px; height: 5px; overflow: hidden; border-radius: 3px; background: var(--active); }
+#memory i { display: block; height: 100%; border-radius: 3px; background: var(--claude); }
+#memory span { min-width: 34px; }
+#memory.mid i { background: var(--wait); }
+#memory.mid span { color: var(--wait); }
+#memory.high i { background: var(--bad); }
+#memory.high span { color: var(--bad); }
+/* Con poco ancho basta la barra y el porcentaje. */
+@container (max-width: 700px) { #memory { gap: 4px; font-size: 0; } #memory span { font-size: 12px; } #memory b { width: 40px; } }
+
+#version { margin-left: auto; font-size: 11px; font-variant-numeric: tabular-nums; opacity: 0.7; }
+
+#offline { margin: 0; padding: 8px 14px; border-top: 1px solid var(--line); color: var(--wait); }
+#continue { border-color: var(--wait) !important; color: var(--wait); }
+
+#p-sessions select, #p-system select { width: 230px !important; }
+
+.card-head .badge { grid-column: 2; justify-self: start; margin-top: 4px; padding: 1px 8px; border: 1px solid currentColor; border-radius: 10px; font-size: 12px; }
+.badge.busy { color: var(--work); }
+.badge.wait { color: var(--wait); }
+.badge.idle { color: var(--dim); }
+.card.wait { border-color: var(--wait); }
+.card.idle .plan { opacity: 0.65; }
