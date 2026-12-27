@@ -45,10 +45,20 @@ pub struct Detail {
     plan_doc: Option<String>,
     files: Vec<Touched>,
     images: Vec<Image>,
+    background: Vec<Background>,
+}
+
+/// Subagente u orden lanzados en segundo plano de los que aún no se sabe que hayan acabado.
+#[derive(Clone, Serialize)]
+pub struct Background {
+    id: String,
+    label: String,
+    at: String,
 }
 
 #[derive(Default)]
 struct Scan {
+    background: Vec<Background>,
     offset: u64,
     pending: HashMap<String, (String, Value)>,
     seen: HashSet<String>,
@@ -110,11 +120,23 @@ impl Scan {
                 continue;
             }
             let has = |s: &str| memchr::memmem::find(&line, s.as_bytes()).is_some();
+            if has("<task-notification>") && has("<status>") {
+                self.ended(&String::from_utf8_lossy(&line));
+            }
             if !(has("\"tool_use\"") || has("\"tool_result\"") || has("\"image\"")) {
                 continue;
             }
             if let Ok(v) = serde_json::from_slice::<Value>(&line) {
                 self.line(&v, at);
+            }
+        }
+    }
+
+    /// Quita las tareas en segundo plano que un aviso da por terminadas.
+    fn ended(&mut self, line: &str) {
+        for part in line.split("<task-id>").skip(1) {
+            if let Some((id, _)) = part.split_once("</task-id>") {
+                self.background.retain(|b| b.id != id);
             }
         }
     }
@@ -222,7 +244,20 @@ impl Scan {
             let created = diff["createdFiles"].as_array().is_some_and(|c| c.contains(p));
             self.touch(p.as_str(), created, at);
         }
+        let launched = result["backgroundTaskId"]
+            .as_str()
+            .or_else(|| result["agentId"].as_str().filter(|_| result["status"] == "async_launched"));
+        if let Some(id) = launched {
+            let label = input["description"].as_str().or(input["command"].as_str()).unwrap_or(name);
+            self.background.retain(|b| b.id != id);
+            self.background.push(Background { id: id.into(), label: label.chars().take(120).collect(), at: at.into() });
+        }
         match name {
+            "TaskStop" => {
+                if let Some(id) = result["task_id"].as_str() {
+                    self.background.retain(|b| b.id != id);
+                }
+            }
             "TaskCreate" => {
                 let id = result["task"]["id"].as_str().map(str::to_string).or_else(|| {
                     let digits: String = out.split_once('#')?.1.chars().take_while(char::is_ascii_digit).collect();
@@ -278,6 +313,7 @@ pub fn detail(scans: &Scans, path: &Path) -> Result<Detail, String> {
         app_plan: main.app_plan,
         plan_doc: main.plan_doc.clone(),
         images: main.images.clone(),
+        background: main.background.clone(),
         ..Default::default()
     };
     let mut files = main.files.clone();
@@ -381,4 +417,21 @@ pub fn image(path: &Path, offset: u64, index: usize) -> Option<Vec<u8>> {
     let v: Value = serde_json::from_slice(&line).ok()?;
     let data = images_in(&v).get(index)?.0["source"]["data"].as_str()?.to_string();
     base64::engine::general_purpose::STANDARD.decode(data).ok()
+}
+
+#[cfg(test)]
+mod background_tests {
+    use super::*;
+
+    #[test]
+    fn follows_background_work_until_it_reports() {
+        let mut s = Scan::default();
+        s.line(&serde_json::json!({"type":"assistant","message":{"content":[
+            {"type":"tool_use","id":"t1","name":"Agent","input":{"description":"Leer la web"}}]}}), 0);
+        s.line(&serde_json::json!({"type":"user","toolUseResult":{"status":"async_launched","agentId":"a1"},
+            "message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}), 0);
+        assert_eq!(s.background[0].label, "Leer la web");
+        s.ended("<task-notification><task-id>a1</task-id><status>completed</status>");
+        assert!(s.background.is_empty());
+    }
 }

@@ -3,7 +3,10 @@ import { invoke } from "@tauri-apps/api/core";
 interface Task { id: string; text: string; status: string }
 interface Touched { path: string; created: boolean; edits: number; exists: boolean }
 interface Image { offset: number; index: number; label: string }
-export interface Detail { tasks: Task[]; appPlan: boolean; planDoc: string | null; files: Touched[]; images: Image[] }
+export interface Detail { tasks: Task[]; appPlan: boolean; planDoc: string | null; files: Touched[]; images: Image[]; background: Background[] }
+export interface Background { id: string; label: string; at: string }
+/** Dónde iba la sesión y qué tiene en marcha por detrás. */
+export interface Context { recap?: string | null; last?: string | null; running: Background[] }
 
 interface Deps {
   el: (tag: string, cls?: string, text?: string) => HTMLElement;
@@ -111,6 +114,23 @@ export function planSection(d: Detail, busy: boolean) {
   return section("Plan", count ? `${count.done} de ${count.total}` : "", ...body);
 }
 
+export function contextParts(c: Context) {
+  const parts: HTMLElement[] = [];
+  if (c.recap) parts.push(deps.el("p", "recap", c.recap));
+  if (c.last) {
+    const p = deps.el("p", "last", c.last);
+    p.prepend(deps.el("b", "", "Tú: "));
+    parts.push(p);
+  }
+  if (c.running.length) {
+    const list = deps.el("ul", "running");
+    list.setAttribute("aria-label", "En segundo plano");
+    for (const b of c.running) list.append(deps.el("li", "", b.label));
+    parts.push(deps.el("p", "hint", "En segundo plano:"), list);
+  }
+  return parts;
+}
+
 function imageSection(d: Detail) {
   const grid = deps.el("div", "thumbs");
   // Lo más reciente primero; los índices siguen siendo los de la conversación.
@@ -182,13 +202,14 @@ export function initPanel(d: Deps) {
   };
 }
 
-export async function refreshPanel(tab: { id: string; cwd: string; state: string } | undefined) {
+export async function refreshPanel(tab: { id: string; cwd: string; state: string } | undefined, context: (d: Detail) => Context) {
   if (get("panel").hidden || !tab) return;
   const { id, cwd } = tab;
   const busy = tab.state === "busy" || tab.state === "wait";
   const d = await invoke<Detail | null>("session_detail", { id })
-    ?? { tasks: [], appPlan: false, planDoc: null, files: [], images: [] };
-  const next = JSON.stringify([id, busy, d]);
+    ?? { tasks: [], appPlan: false, planDoc: null, files: [], images: [], background: [] };
+  const about = context(d);
+  const next = JSON.stringify([id, busy, d, about]);
   if (next === sig) return;
   sig = next;
   const box = get("panel");
@@ -197,6 +218,7 @@ export async function refreshPanel(tab: { id: string; cwd: string; state: string
   session = id;
   images = d.images;
   lazy.disconnect();
-  box.replaceChildren(planSection(d, busy), imageSection(d), fileSection(d, cwd, id));
+  const parts = contextParts(about);
+  box.replaceChildren(...(parts.length ? [section("Dónde iba", "", ...parts)] : []), planSection(d, busy), imageSection(d), fileSection(d, cwd, id));
   box.scrollTop = scroll;
 }

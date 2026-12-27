@@ -76,8 +76,8 @@ fn menu(app: &AppHandle, waiting: &[Waiting]) -> tauri::Result<Menu<tauri::Wry>>
 }
 
 /// Los mismos colores que en la lista: esperando y trabajando.
-const WAIT: [u8; 4] = [0xe8, 0xb6, 0x5a, 0xff];
-const WORK: [u8; 4] = [0x8f, 0xb4, 0xe8, 0xff];
+const WAIT: [u8; 4] = [0xff, 0xb0, 0x00, 0xff];
+const WORK: [u8; 4] = [0x00, 0xc8, 0xff, 0xff];
 
 /// La imagen con un punto en la esquina; `size` es su radio respecto al ancho.
 fn badge(icon: &Image, color: [u8; 4], size: f32) -> Image<'static> {
@@ -105,7 +105,7 @@ pub fn tray_state(app: AppHandle, waiting: Vec<Waiting>, running: usize) -> Res<
     if let Some(w) = app.get_webview_window("main") {
         // Solo el punto: Windows lo superpone al icono de la barra de tareas.
         let empty = Image::new_owned(vec![0; 32 * 32 * 4], 32, 32);
-        w.set_overlay_icon(color.map(|c| badge(&empty, c, 0.5))).map_err(err)?;
+        w.set_overlay_icon(color.map(|c| badge(&empty, c, 0.34))).map_err(err)?;
     }
     let Some(tray) = app.tray_by_id("main") else { return Ok(()) };
     let mut tip = vec![];
@@ -120,7 +120,7 @@ pub fn tray_state(app: AppHandle, waiting: Vec<Waiting>, running: usize) -> Res<
     tray.set_menu(Some(menu(&app, &waiting).map_err(err)?)).map_err(err)?;
     if let Some(icon) = app.default_window_icon() {
         tray.set_icon(Some(match color {
-            Some(c) => badge(icon, c, 0.28),
+            Some(c) => badge(icon, c, 0.2),
             None => icon.clone(),
         }))
         .map_err(err)?;

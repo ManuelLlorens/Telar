@@ -12,7 +12,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { refreshUsage } from "./usage";
-import { type Detail, initPanel, loadDetail, planSection, progress, refreshPanel } from "./panel";
+import { contextParts, type Detail, initPanel, loadDetail, planSection, progress, refreshPanel } from "./panel";
 import { initMcp, openMcp } from "./mcp";
 import { askName, askNewSession, type NewOptions } from "./dialogs";
 import { initSettings, openSettings, settings, termOptions, update } from "./settings";
@@ -21,13 +21,15 @@ import {
   FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X,
 } from "lucide";
 
-interface Session { id: string; cwd: string; title: string; model: string | null; modified: number; context: number | null; failed: boolean }
+interface Session { id: string; cwd: string; title: string; model: string | null; modified: number; context: number | null; failed: boolean; recap: string | null; last: string | null }
 interface Live { pid: number; sessionId: string; cwd: string; name: string | null; status: string }
 type State = "busy" | "idle" | "wait" | "ended";
 interface Tab {
   key: string; id: string; cwd: string; title: string; model: string | null; context?: number | null; failed?: boolean; pid: number;
   /** Última vez que se vio, se escribió en ella o trabajó. */
   used: number;
+  /** Cuándo arrancó este terminal: lo lanzado antes en segundo plano ya no existe. */
+  since: number;
   state: State; ready: boolean; unread: boolean; term: Terminal; fit: FitAddon; head: HTMLElement; el: HTMLElement; gl?: WebglAddon;
 }
 
@@ -233,7 +235,7 @@ async function openTab(
 
   const key = crypto.randomUUID();
   const { term, fit, head, pane } = makeTerm(key);
-  const tab: Tab = { failed: sessions.find((x) => x.id === s.id)?.failed, key, id: s.id, cwd: s.cwd, title: s.title, model: s.model ?? null, pid: 0, used: Date.now(), state: "busy", ready: false, unread: false, term, fit, head, el: pane };
+  const tab: Tab = { failed: sessions.find((x) => x.id === s.id)?.failed, key, id: s.id, cwd: s.cwd, title: s.title, model: s.model ?? null, pid: 0, used: Date.now(), since: Date.now(), state: "busy", ready: false, unread: false, term, fit, head, el: pane };
   pane.addEventListener("focusin", () => { if (current !== tab) { current = tab; layout(); } });
   head.append(el("span", "t"), el("span", "model"), iconButton("X", "Quitar de la vista (sigue abierto)", () => hide(tab)));
   tabs.push(tab);
@@ -317,7 +319,7 @@ function layout() {
   void updatePanel();
 }
 
-const updatePanel = () => refreshPanel(current).catch(console.error);
+const updatePanel = () => refreshPanel(current, (d) => contextOf(current!.id, d)).catch(console.error);
 let panelOpen = localStorage.getItem("panel") !== "0";
 
 function togglePanel() {
@@ -369,11 +371,24 @@ const isBusy = (state?: State) => state === "busy" || state === "wait";
 
 interface Active { id: string; title: string; cwd: string; state: State; failed?: boolean; open: () => void }
 
+/** Trabajo en segundo plano del terminal de Telar; de sesiones abiertas fuera no se puede saber. */
+function running(id: string, d = plans.get(id)) {
+  const t = tabs.find((t) => t.id === id && t.state !== "ended");
+  return t ? (d?.background ?? []).filter((b) => Date.parse(b.at) >= t.since) : [];
+}
+
+function contextOf(id: string, d?: Detail) {
+  const s = sessions.find((s) => s.id === id);
+  return { recap: s?.recap, last: s?.last, running: running(id, d) };
+}
+
 /** Qué hace o por qué está parada cada sesión de la vista de planes. */
 function situation(a: Active) {
   if (a.state === "busy") return { kind: "busy", text: "Trabajando" };
   if (a.state === "wait") return { kind: "wait", text: "En pausa · te espera" };
   if (a.failed) return { kind: "wait", text: "En pausa · se cortó" };
+  const behind = running(a.id).length;
+  if (behind) return { kind: "busy", text: `${behind} en segundo plano` };
   const last = sessions.find((s) => s.id === a.id)?.modified;
   const since = last ? ago(last) : "ahora";
   return { kind: "idle", text: since === "ahora" ? "Inactiva" : `Inactiva · ${/^\d+ (min|h|d)$/.test(since) ? "hace" : "desde"} ${since}` };
@@ -407,7 +422,7 @@ function renderBoard() {
   $("plans").setAttribute("aria-pressed", String(board));
   if (!board) return void (boardSig = "");
   const list = activeSessions();
-  const sig = JSON.stringify(list.map((a) => [a.id, a.title, a.state, situation(a).text, plans.get(a.id)?.tasks, plans.get(a.id)?.planDoc]));
+  const sig = JSON.stringify(list.map((a) => [a.id, a.title, a.state, situation(a).text, plans.get(a.id)?.tasks, plans.get(a.id)?.planDoc, contextOf(a.id)]));
   if (sig === boardSig) return;
   boardSig = sig;
   const cards = list.map((a) => {
@@ -417,8 +432,10 @@ function renderBoard() {
     head.title = `${a.cwd}\nIr al terminal`;
     head.append(el("span", `dot ${a.state}`), el("strong", "", a.title), el("span", "when", folder(root(a.cwd))), el("span", `badge ${now.kind}`, now.text));
     head.onclick = () => { board = false; a.open(); layout(); };
-    const d = plans.get(a.id) ?? { tasks: [], appPlan: false, planDoc: null, files: [], images: [] };
-    card.append(head, planSection(d, isBusy(a.state)));
+    const d = plans.get(a.id) ?? { tasks: [], appPlan: false, planDoc: null, files: [], images: [], background: [] };
+    const about = el("div", "about");
+    about.append(...contextParts(contextOf(a.id)));
+    card.append(head, about, planSection(d, isBusy(a.state)));
     return card;
   });
   $("cards").replaceChildren(...(cards.length ? cards : [el("p", "hint", "No hay ninguna sesión activa.")]));
@@ -566,7 +583,8 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
     // En las abiertas importa el avance; el modelo queda en la ayuda y en la barra.
     if (!tab && model && settings.showModel) b.append(el("span", "model", model));
     b.append(el("span", `when ${label === "cortada" ? "wait" : tab ? tab.state : ""}`, label));
-    b.title = [s.title, s.cwd, found && `«…${found}…»`, model && `Modelo: ${model}`, tasks && `Tareas: ${tasks}`, out && "Abierta en otra ventana"].filter(Boolean).join("\n");
+    const about = contextOf(s.id);
+    b.title = [s.title, s.cwd, found && `«…${found}…»`, about.recap, about.last && `Tú: ${about.last.slice(0, 200)}`, model && `Modelo: ${model}`, tasks && `Tareas: ${tasks}`, out && "Abierta en otra ventana"].filter(Boolean).join("\n");
     b.dataset.k = k;
     b.onclick = (e) => (tab ? select(tab, e.ctrlKey) : void openTab(s, true, e.ctrlKey));
     row.classList.toggle("shown", isShown);
@@ -849,6 +867,12 @@ async function closeIdle() {
     if (t.state !== "idle" || t.unread || t.failed || (onScreen && shown.includes(t))) {
       if (t.state !== "ended") t.used = now;
     } else if (settings.closeIdle && t.ready && t.used < limit) {
+      // Cerrar el terminal detendría lo que tenga en marcha por detrás.
+      const d = await loadDetail(t.id).catch(() => null);
+      if (d && running(t.id, d).length) {
+        t.used = now;
+        continue;
+      }
       await invoke("term_kill", { key: t.key });
       dispose(t);
     }

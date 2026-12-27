@@ -303,3 +303,11 @@ main { container-type: inline-size; }
 .badge.idle { color: var(--dim); }
 .card.wait { border-color: var(--wait); }
 .card.idle .plan { opacity: 0.65; }
+
+.about:empty { display: none; }
+.about, #panel .recap, #panel .last { min-width: 0; }
+.about { padding-top: 10px; }
+.recap, .last { margin: 0 0 8px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.recap { -webkit-line-clamp: 6; }
+.last { -webkit-line-clamp: 3; color: var(--dim); }
+.running { margin: 0 0 8px; padding-left: 18px; color: var(--work); }

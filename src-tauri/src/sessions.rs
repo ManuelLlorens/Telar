@@ -27,6 +27,10 @@ pub struct Session {
     context: Option<u64>,
     /// El último turno se cortó por un error que se puede reintentar.
     failed: bool,
+    /// Resumen que Claude Code escribe cuando llevas un rato sin mirar.
+    recap: Option<String>,
+    /// Lo último que le escribiste.
+    last: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -141,6 +145,26 @@ fn failure_of(line: &str) -> Option<bool> {
     )
 }
 
+/// Si la línea cambia el resumen: uno nuevo, o ninguno porque la conversación ha seguido.
+fn recap_of(line: &str) -> Option<Option<String>> {
+    if line.contains("\"subtype\":\"away_summary\"") {
+        let v: Value = serde_json::from_str(line).ok()?;
+        let text = v["content"].as_str()?.trim();
+        return Some(Some(text.trim_end_matches("(disable recaps in /config)").trim_end().to_string()));
+    }
+    let asked = line.contains("\"type\":\"user\"")
+        && !["\"isMeta\":true", "\"isSidechain\":true", "\"tool_result\""].iter().any(|k| line.contains(k));
+    asked.then_some(None)
+}
+
+fn last_prompt_of(line: &str) -> Option<String> {
+    if !line.contains("\"type\":\"last-prompt\"") {
+        return None;
+    }
+    let v: Value = serde_json::from_str(line).ok()?;
+    v["lastPrompt"].as_str().filter(|s| !s.trim().is_empty()).map(str::to_string)
+}
+
 fn parse(path: &Path, len: u64, modified: u64) -> Option<Session> {
     let id = path.file_stem()?.to_str()?.to_string();
     let mut f = File::open(path).ok()?;
@@ -150,6 +174,7 @@ fn parse(path: &Path, len: u64, modified: u64) -> Option<Session> {
 
     let mut context = None;
     let mut failed = false;
+    let (mut recap, mut last_prompt) = (None, None);
     let mut scan = |text: &str| {
         // Solo se interpreta la última línea que dice algo del contexto.
         let last = text.lines().rev().filter(|l| {
@@ -157,6 +182,10 @@ fn parse(path: &Path, len: u64, modified: u64) -> Option<Session> {
         });
         context = last.take(3).find_map(context_of).or(context);
         failed = text.lines().rev().find_map(failure_of).unwrap_or(failed);
+        if let Some(found) = text.lines().rev().find_map(recap_of) {
+            recap = found;
+        }
+        last_prompt = text.lines().rev().find_map(last_prompt_of).or(last_prompt.take());
         for line in text.lines() {
             if let Some(m) = model_of(line).map(str::to_string).or_else(|| switched_model(line)) {
                 model = Some(m);
@@ -194,6 +223,8 @@ fn parse(path: &Path, len: u64, modified: u64) -> Option<Session> {
         modified,
         context,
         failed,
+        recap,
+        last: last_prompt,
     })
 }
 
@@ -355,6 +386,15 @@ fn alive(pid: u32, _: Option<u64>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_the_recap_until_you_write_again() {
+        let recap = r#"{"type":"system","subtype":"away_summary","content":"Hecho. (disable recaps in /config)"}"#;
+        assert_eq!(recap_of(recap), Some(Some("Hecho.".into())));
+        assert_eq!(recap_of(r#"{"type":"user","message":{"content":"sigue"}}"#), Some(None));
+        assert_eq!(recap_of(r#"{"type":"user","message":{"content":[{"type":"tool_result"}]}}"#), None);
+        assert_eq!(last_prompt_of(r#"{"type":"last-prompt","lastPrompt":"sigue"}"#), Some("sigue".into()));
+    }
 
     #[test]
     fn detects_a_cut_turn() {

@@ -13,6 +13,8 @@ Además de los terminales:
   al crearlas se eligen modelo, permisos y, en repositorios, un *worktree* propio.
 - **Archivo**: opcionalmente, las sesiones archivadas van a la papelera a los x días.
 - **Sin conexión**: aviso al perderla y al recuperarla, y botón para continuar lo que se cortó.
+- **Dónde iba cada sesión**: resumen, último mensaje y trabajo en segundo plano (que impide el
+  cierre por inactividad).
 - **Memoria**: opcionalmente, se cierran los terminales parados que no usas.
 - **Contexto**: cuánto ocupa la conversación respecto a la ventana de compactación.
 - **Capturas**: Ctrl+V pega la imagen del portapapeles.
