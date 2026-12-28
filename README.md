@@ -16,7 +16,7 @@ Además de los terminales:
 - **Dónde iba cada sesión**: resumen, último mensaje y trabajo en segundo plano (que impide el
   cierre por inactividad).
 - **Respuestas rápidas**: botones para contestar las preguntas de Claude sin ir al terminal.
-- **Servidores y enlaces**: pregunta al cerrar si detener los servidores; abre con un clic los servidores que levante cada sesión y los enlaces
+- **Servidores y enlaces**: pregunta al cerrar si detener los servidores; varios se agrupan en un desplegable; abre con un clic los servidores que levante cada sesión y los enlaces
   de sus respuestas.
 - **Cambios**: comenta líneas del diff y envíaselas a Claude; vuelve atrás con «Restaurar».
 - **Estado de cada sesión**: uso de Claude in Chrome, modo de permisos, esfuerzo y rama de Git con lo que falta por guardar

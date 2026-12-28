@@ -116,6 +116,9 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: r
 #clean-menu button { width: 100%; display: flex; justify-content: space-between; gap: 24px; padding: 6px 8px; text-align: left; }
 #clean-menu button:hover:enabled { background: var(--hover); }
 #clean-menu button:disabled { color: var(--dim); cursor: default; }
+#servers-menu { width: 200px; margin: 0; padding: 6px; overflow-y: auto; scrollbar-width: thin; border: 1px solid var(--line); border-radius: 8px; background: var(--side); color: var(--text); box-shadow: 0 8px 24px #0008; }
+#servers-menu button { display: block; width: 100%; padding: 6px 8px; text-align: left; font-variant-numeric: tabular-nums; }
+#servers-menu button:hover { background: var(--hover); }
 #clean-menu span { color: var(--dim); font-variant-numeric: tabular-nums; }
 #toast.info { background: var(--active); color: var(--text); }
 #toast button { margin-left: 12px; padding: 2px 8px; font-weight: 600; text-decoration: underline; }

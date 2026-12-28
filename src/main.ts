@@ -938,15 +938,35 @@ function pending(t: Tab | undefined): Ask | undefined {
   if (t.state === "idle" && t.question && t.question !== t.dismissed) return { kind: "text", question: t.question };
 }
 
+const openServer = (port: number) => void openUrl(`http://localhost:${port}`).catch(toast);
+
+/** Con un servidor, su botón; con varios, uno solo que los despliega para no desbordar la barra. */
 function serverButtons(ports: number[]) {
-  return ports.map((port) => {
-    const url = `http://localhost:${port}`;
-    const b = el("button", "devserver");
-    b.append(icon("Globe"), `:${port}`);
-    b.title = `Abrir ${url}`;
-    b.onclick = () => void openUrl(url).catch(toast);
-    return b;
-  });
+  if (!ports.length) return [];
+  const b = el("button", "devserver") as HTMLButtonElement;
+  if (ports.length === 1) {
+    b.append(icon("Globe"), `:${ports[0]}`);
+    b.title = `Abrir http://localhost:${ports[0]}`;
+    b.onclick = () => openServer(ports[0]);
+    return [b];
+  }
+  const menu = $("servers-menu");
+  b.append(icon("Globe"), `${ports.length} servidores ▾`);
+  b.title = ports.map((p) => `localhost:${p}`).join("\n");
+  b.popoverTargetElement = menu;
+  b.onclick = () => {
+    menu.replaceChildren(...ports.map((port) => {
+      const item = el("button", "", `localhost:${port}`);
+      item.onclick = () => { menu.hidePopover(); openServer(port); };
+      return item;
+    }));
+    const r = b.getBoundingClientRect();
+    const top = r.bottom + 4;
+    // Junto al borde se corre hacia dentro; si no cabe entero, se desplaza.
+    menu.style.inset = `${top}px auto auto ${Math.max(8, Math.min(r.left, innerWidth - 208))}px`;
+    menu.style.maxHeight = `${Math.max(120, innerHeight - top - 8)}px`;
+  };
+  return [b];
 }
 
 let serverSig = "";
