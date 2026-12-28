@@ -276,6 +276,8 @@ main { container-type: inline-size; }
 .sheet footer { display: flex; flex-direction: row-reverse; gap: 8px; margin-top: 18px; }
 .sheet button, #diff-dialog button { padding: 6px 14px; border: 1px solid var(--line); }
 .sheet button:hover, #diff-dialog button:hover { background: var(--hover); }
+/* Los botones de solo icono no llevan el relleno de los de texto: descentraría el dibujo. */
+.sheet .ib { padding: 0; border: 0; }
 .sheet .primary { border-color: transparent; background: var(--claude); color: #1a1b1e; font-weight: 600; }
 .sheet .primary:hover { background: #e58a6c; }
 #diff-dialog { width: min(980px, 94vw); max-height: 90vh; }
