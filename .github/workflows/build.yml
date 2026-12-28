@@ -1,0 +1,63 @@
+name: Build
+
+# Las etiquetas v* crean además una release en borrador, con los instaladores firmados para la actualización automática.
+on:
+  push:
+    branches: [main, mejoras-0.6]
+    tags: ["v*"]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux x64, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { name: Windows x64, os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { name: Windows ARM64, os: windows-latest, target: aarch64-pc-windows-msvc }
+          - { name: macOS Apple Silicon, os: macos-latest, target: aarch64-apple-darwin }
+          - { name: macOS Intel, os: macos-latest, target: x86_64-apple-darwin }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: ${{ startsWith(github.ref, 'refs/tags/v') && 'write' || 'read' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri, key: "${{ matrix.target }}" }
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev patchelf
+      - run: npm ci
+      - run: npm run check:i18n
+      - run: npm run build
+      # La versión ARM64 se compila cruzada: sus pruebas no se pueden ejecutar aquí.
+      - if: matrix.target != 'aarch64-pc-windows-msvc' && matrix.target != 'x86_64-apple-darwin'
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - if: "!startsWith(github.ref, 'refs/tags/v')"
+        run: npx tauri build --target ${{ matrix.target }}
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: tauri-apps/tauri-action@action-v1.0.1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: Telar ${{ github.ref_name }}
+          releaseBody: See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md).
+          releaseDraft: true
+          args: --target ${{ matrix.target }} --config '{"bundle":{"createUpdaterArtifacts":true}}'
