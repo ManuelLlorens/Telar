@@ -24,6 +24,7 @@
       <button id="usage" hidden></button>
       <button id="mcp" data-icon="Plug">MCP y conectores</button>
       <button id="spend" data-icon="ChartColumn">Consumo por proyecto</button>
+      <button id="update" data-icon="Download" hidden><span></span></button>
       <button id="prefs" data-icon="Settings" title="Ctrl+,">Ajustes <span id="version"></span></button>
     </aside>
     <div id="clean-menu" popover></div>
@@ -78,6 +79,12 @@
           <dt>Ctrl+Mayús+W</dt><dd>Cerrar terminal</dd>
           <dt>Ctrl+,</dt><dd>Ajustes</dd>
         </dl>
+        <nav class="links">
+            <a data-url="https://github.com/ManuelLlorens/Telar" href="#">Repositorio</a>
+            <a data-url="https://github.com/ManuelLlorens/Telar/issues" href="#">Informar de un error</a>
+            <a data-url="https://github.com/ManuelLlorens/Telar/releases" href="#">Versiones</a>
+            <a data-url="https://github.com/ManuelLlorens/Telar/blob/main/LICENSE" href="#">Licencia MIT</a>
+        </nav>
       </section>
       <section id="board" aria-labelledby="board-title" hidden>
         <header><h2 id="board-title">Planes de las sesiones activas</h2><button id="board-close">Volver al terminal</button></header>
@@ -166,6 +173,17 @@
             <h3>Energía</h3>
             <label title="La pantalla puede apagarse. Cerrar la tapa sigue suspendiendo.">No suspender el PC <select id="s-keepAwake"><option value="never">Nunca</option><option value="busy">Si trabajan o te esperan</option><option value="open">Con terminales abiertos</option></select></label>
             <label class="windows-only">Sin enchufar <select id="s-minBattery"><option value="0">Tampoco suspender</option><option value="30">Solo con más del 30 %</option><option value="101">Dejar que se suspenda</option></select></label>
+            <h3>Actualizaciones</h3>
+            <label>Buscar versiones nuevas automáticamente <input id="s-autoUpdate" type="checkbox" /></label>
+            <button type="button" id="s-update-check">Buscar ahora</button>
+            <p id="s-update-note" class="hint" role="status"></p>
+            <h3>Acerca de Telar</h3>
+            <nav class="links">
+            <a data-url="https://github.com/ManuelLlorens/Telar" href="#">Repositorio</a>
+            <a data-url="https://github.com/ManuelLlorens/Telar/issues" href="#">Informar de un error</a>
+            <a data-url="https://github.com/ManuelLlorens/Telar/releases" href="#">Versiones</a>
+            <a data-url="https://github.com/ManuelLlorens/Telar/blob/main/LICENSE" href="#">Licencia MIT</a>
+            </nav>
           </section>
           <section role="tabpanel" id="p-mobile" aria-labelledby="t-mobile" hidden>
             <label title="Se aplica a los terminales que abras después.">Control remoto en las sesiones <input id="s-remoteControl" type="checkbox" /></label>

@@ -456,3 +456,10 @@ main { container-type: inline-size; }
 
 /* Ajustes que solo hacen algo en Windows. */
 :root:not([data-os="windows"]) .windows-only { display: none; }
+
+/* Enlaces al proyecto, en la portada y en Ajustes. */
+.links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; }
+.links a { color: var(--dim); text-decoration: none; }
+.links a:hover, .links a:focus-visible { color: var(--text); text-decoration: underline; }
+#empty .links { margin-top: 20px; }
+#settings .links { justify-content: flex-start; }

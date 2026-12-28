@@ -13,6 +13,7 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { LANG, tr, translateDom } from "./i18n";
 import { OS, WINDOWS } from "./platform";
+import { checkUpdate, initUpdate } from "./update";
 import { refreshUsage } from "./usage";
 import { contextParts, type Detail, initPanel, loadDetail, planSection, progress, refreshPanel, showOutput } from "./panel";
 import { initMcp, openMcp } from "./mcp";
@@ -21,7 +22,7 @@ import { askName, askNewSession, type NewOptions } from "./dialogs";
 import { initSpend } from "./spend";
 import { claudeTheme, initSettings, joinLigatures, lightTerminal, openSettings, settings, termOptions, update } from "./settings";
 import {
-  MessageSquare, SquareTerminal, Star, Play, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, createElement, FolderOpen,
+  Download, MessageSquare, SquareTerminal, Star, Play, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, createElement, FolderOpen,
   FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ChartColumn, Globe, History,
 } from "lucide";
 
@@ -625,7 +626,7 @@ function toggleBoard() {
 
 // ---------- lateral ----------
 
-const ICONS = { MessageSquare, SquareTerminal, Star, ChartColumn, Globe, History, Play, FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X };
+const ICONS = { Download, MessageSquare, SquareTerminal, Star, ChartColumn, Globe, History, Play, FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X };
 const icon = (name: keyof typeof ICONS) => {
   const svg = createElement(ICONS[name]);
   svg.setAttribute("aria-hidden", "true");
@@ -1547,6 +1548,10 @@ initPanel({
   },
 });
 initSpend({ el, toast, root, folder });
+initUpdate({ toast, announce, confirm: confirmQuit });
+for (const a of document.querySelectorAll<HTMLElement>("[data-url]")) a.onclick = (e) => { e.preventDefault(); void openUrl(a.dataset.url!).catch(toast); };
+// Al rato de arrancar, para no competir con la reapertura de sesiones, y luego cada seis horas.
+setTimeout(() => every(6 * 3_600_000, async () => { if (settings.autoUpdate) await checkUpdate(); }), 15_000);
 initMcp({ el, toast });
 let shortcut: string | undefined;
 function applySystem() {

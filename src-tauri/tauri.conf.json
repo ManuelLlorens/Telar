@@ -15,6 +15,13 @@
     ],
     "security": { "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src ipc: http://ipc.localhost" }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDRERjJFM0ZCM0JBMUY3ODkKUldTSjk2RTcrK1B5VFo1TUk0eWNtV2Jjd0x6RDgrcEU2RjBjaUJ4U3ZkRFgxVVBpbHQ0L3NLSlUK",
+      "endpoints": ["https://github.com/ManuelLlorens/Telar/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
+  },
   "bundle": {
     "active": true,
     "targets": ["nsis", "deb", "appimage", "app", "dmg"],
