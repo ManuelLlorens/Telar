@@ -55,12 +55,18 @@ pub struct Background {
     id: String,
     label: String,
     at: String,
+    /// Archivo donde Claude Code va guardando la salida de la orden.
+    output: Option<String>,
+    /// Último porcentaje que ha escrito, si escribe alguno.
+    progress: Option<u8>,
 }
 
 #[derive(Default)]
 struct Scan {
     links: Vec<String>,
     background: Vec<Background>,
+    /// Salida de cada tarea lanzada, también cuando ya ha terminado.
+    outputs: HashMap<String, String>,
     offset: u64,
     pending: HashMap<String, (String, Value)>,
     seen: HashSet<String>,
@@ -80,6 +86,88 @@ fn text(v: &Value) -> String {
         Value::Array(a) => a.iter().filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("\n"),
         _ => String::new(),
     }
+}
+
+/// «Output is being written to: C:\…\tasks\x.output. …»
+fn output_path(result: &str) -> Option<String> {
+    let rest = result.split_once("Output is being written to: ")?.1;
+    let end = rest.find(".output")? + ".output".len();
+    Some(rest[..end].to_string())
+}
+
+/// Lo que cabe leer en pantalla: el final de la salida.
+const TAIL: u64 = 64 * 1024;
+
+/// Final de un archivo, como texto sin códigos de consola.
+fn tail(file: &str, max: u64) -> std::io::Result<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = fs::File::open(file)?;
+    let len = f.metadata()?.len();
+    f.seek(SeekFrom::Start(len.saturating_sub(max)))?;
+    let mut bytes = Vec::new();
+    f.read_to_end(&mut bytes)?;
+    Ok(plain(&String::from_utf8_lossy(&bytes)))
+}
+
+/// El avance más reciente: «45 %», «45.3%», «[3/12]» o «(3/12)».
+fn progress(text: &str) -> Option<u8> {
+    text.rsplit(['\n', '\r']).take(40).find_map(|line| {
+        line.char_indices().rev().find_map(|(i, c)| match c {
+            '%' if !line[i + 1..].starts_with(|c: char| c.is_alphanumeric()) => {
+                let head = line[..i].trim_end();
+                let start = head.rfind(|c: char| !c.is_ascii_digit() && c != '.').map_or(0, |p| p + head[p..].chars().next().map_or(1, char::len_utf8));
+                head[start..].parse::<f32>().ok().filter(|n| (0.0..=100.0).contains(n)).map(|n| n as u8)
+            }
+            ']' | ')' => {
+                let open = line[..i].rfind(['[', '('])?;
+                let (n, m) = line[open + 1..i].split_once('/')?;
+                let (n, m) = (n.trim().parse::<u64>().ok()?, m.trim().parse::<u64>().ok()?);
+                (m > 0 && n <= m).then(|| (n * 100 / m) as u8)
+            }
+            _ => None,
+        })
+    })
+}
+
+/// Quita los códigos de color y de cursor de la consola.
+fn plain(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            if chars.next() == Some('[') {
+                chars.find(|c| c.is_ascii_alphabetic() || *c == '~');
+            }
+        } else if c == '\r' {
+            // Un retorno suelto redibuja la línea: se muestra como otra.
+            if chars.clone().next() != Some('\n') {
+                out.push('\n');
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+#[derive(Serialize)]
+pub struct Output {
+    text: String,
+    running: bool,
+    progress: Option<u8>,
+}
+
+pub fn output(scans: &Scans, path: &Path, task: &str) -> Result<Output, String> {
+    let (file, running) = {
+        let mut scans = scans.0.lock().unwrap();
+        let s = scans.entry(path.into()).or_default();
+        s.read(path).map_err(|e| e.to_string())?;
+        (s.outputs.get(task).cloned(), s.background.iter().any(|b| b.id == task))
+    };
+    let file = file.ok_or("No se conoce la salida de esta tarea.")?;
+    let text = tail(&file, TAIL).map_err(|_| "Claude Code ya ha borrado el archivo de salida.")?;
+    let progress = progress(&text);
+    Ok(Output { text, running, progress })
 }
 
 /// Las direcciones web de un texto, sin la puntuación ni las marcas que las rodean.
@@ -277,7 +365,11 @@ impl Scan {
         if let Some(id) = launched {
             let label = input["description"].as_str().or(input["command"].as_str()).unwrap_or(name);
             self.background.retain(|b| b.id != id);
-            self.background.push(Background { id: id.into(), label: label.chars().take(120).collect(), at: at.into() });
+            let output = output_path(out);
+            if let Some(o) = &output {
+                self.outputs.insert(id.into(), o.clone());
+            }
+            self.background.push(Background { id: id.into(), label: label.chars().take(120).collect(), at: at.into(), output, progress: None });
         }
         match name {
             "TaskStop" => {
@@ -355,6 +447,9 @@ pub fn detail(scans: &Scans, path: &Path) -> Result<Detail, String> {
                 files.entry(k.clone()).or_insert_with(|| f.clone());
             }
         }
+    }
+    for b in &mut d.background {
+        b.progress = b.output.as_deref().and_then(|f| tail(f, 4096).ok()).and_then(|t| progress(&t));
     }
     d.files = files.into_values().collect();
     d.files.sort_by(|a, b| b.at.cmp(&a.at));
@@ -467,5 +562,15 @@ mod background_tests {
         assert_eq!(s.background[0].label, "Leer la web");
         s.ended("<task-notification><task-id>a1</task-id><status>completed</status>");
         assert!(s.background.is_empty());
+    }
+
+    #[test]
+    fn finds_the_output_file_and_strips_colors() {
+        let r = r"Command running in background with ID: b1. Output is being written to: C:\Temp\tasks\b1.output. You will be notified.";
+        assert_eq!(output_path(r).as_deref(), Some(r"C:\Temp\tasks\b1.output"));
+        assert_eq!(plain("\x1b[32mlisto\x1b[0m\r\n"), "listo\n");
+        assert_eq!(progress("10%\r 45.3 %\nsin datos"), Some(45));
+        assert_eq!(progress("Compilando [3/12] modulo"), Some(25));
+        assert_eq!(progress("ver http://x/a%20b y 12/2026"), None);
     }
 }

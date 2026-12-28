@@ -7,6 +7,7 @@ mod git;
 mod mcp;
 mod net;
 mod notify;
+mod pets;
 mod search;
 mod servers;
 mod sessions;
@@ -66,8 +67,12 @@ struct Options {
     plan: String,
     remote: bool,
     phone_push: bool,
+    /// "", "clawd" u "openpets".
     #[serde(default)]
-    clawd: bool,
+    mascot: String,
+    /// Node y guion de OpenPets; lo pone `term_open`.
+    #[serde(skip)]
+    pet: Option<(String, String)>,
     model: Option<String>,
     permission: Option<String>,
     /// Vacío: Claude elige el nombre.
@@ -114,7 +119,11 @@ fn arguments(o: &Options) -> Res<Vec<String>> {
     if o.focus {
         settings.insert("viewMode".into(), "focus".into());
     }
-    if let Some(hooks) = ask::hooks() {
+    let mut hooks = ask::hooks();
+    if let Some(pet) = &o.pet {
+        pets::add_hooks(hooks.get_or_insert_with(|| serde_json::json!({})), pet);
+    }
+    if let Some(hooks) = hooks {
         settings.insert("hooks".into(), hooks);
     }
     if !settings.is_empty() {
@@ -134,7 +143,7 @@ fn term_open(
     key: String,
     session_id: String,
     resume: bool,
-    options: Options,
+    mut options: Options,
     cwd: String,
     cols: u16,
     rows: u16,
@@ -157,7 +166,10 @@ fn term_open(
     if options.fullscreen || options.focus {
         cmd.env("CLAUDE_CODE_NO_FLICKER", "1");
     }
-    if let Some(dir) = options.clawd.then(|| clawd::plugin_dir(&app)).flatten() {
+    if options.mascot == "openpets" {
+        options.pet = pets::command(&app);
+    }
+    if let Some(dir) = (options.mascot == "clawd").then(|| clawd::plugin_dir(&app)).flatten() {
         cmd.arg("--plugin-dir");
         cmd.arg(dir);
     }
@@ -289,6 +301,12 @@ fn session_detail(
 }
 
 #[tauri::command(async)]
+fn task_output(cache: State<sessions::Cache>, scans: State<detail::Scans>, id: String, task: String) -> Res<detail::Output> {
+    let path = sessions::path_of(&cache, &id).ok_or("No se encuentra la sesión.")?;
+    detail::output(&scans, &path, &task)
+}
+
+#[tauri::command(async)]
 fn session_image(cache: State<sessions::Cache>, id: String, offset: u64, index: usize) -> Res<Response> {
     sessions::path_of(&cache, &id)
         .and_then(|p| detail::image(&p, offset, index))
@@ -386,9 +404,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             term_open, term_write, term_resize, term_kill, list_sessions, list_live,
             delete_session, open_folder, list_fonts,
-            session_detail, session_image, open_file, usage, usage_refresh,
+            session_detail, task_output, session_image, open_file, usage, usage_refresh,
             session_diff, is_repo, compact_windows, search::search, notify::notify, system::tray_state,
-            ask::question, git::git_status, servers::servers, servers::stop_servers, clawd::clawd_install, spend::spend, net::online, system::set_offline, system::set_shortcut, system::system_apply, system::system_ready, system::autostart_get, system::autostart_set,
+            ask::question, git::git_status, servers::servers, servers::stop_servers, clawd::clawd_install, pets::openpets_install, spend::spend, net::online, system::set_offline, system::set_shortcut, system::system_apply, system::system_ready, system::autostart_get, system::autostart_set,
             mcp::mcp_list, mcp::mcp_add, mcp::mcp_remove, mcp::mcp_login
         ])
         .run(tauri::generate_context!())
@@ -402,7 +420,7 @@ mod tests {
     #[test]
     fn builds_session_arguments() {
         let mut o = Options {
-            plan: "approve".into(), remote: true, phone_push: false, clawd: false,
+            plan: "approve".into(), remote: true, phone_push: false, mascot: String::new(), pet: None,
             model: Some("opus".into()), permission: Some(String::new()), worktree: Some(String::new()),
             fullscreen: false, focus: true,
         };

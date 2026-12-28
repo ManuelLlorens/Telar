@@ -27,7 +27,8 @@
       <button id="prefs" data-icon="Settings" title="Ctrl+,">Ajustes <span id="version"></span></button>
     </aside>
     <div id="clean-menu" popover></div>
-    <div id="servers-menu" popover></div>
+    <div id="servers-menu" popover></div>
+    <div id="btw-box" popover><form id="btw-form"><input id="btw-text" autocomplete="off" autofocus placeholder="Pregunta rápida y pulsa Intro" aria-label="Pregunta rápida" /></form><p class="hint">La respuesta sale en el terminal y no queda en la conversación. Esc la cierra.</p></div>
     <div id="grip" aria-hidden="true"></div>
     <main>
       <header id="bar" hidden>
@@ -37,6 +38,7 @@
         <button id="status" data-icon="PanelBottom" title="Mostrar u ocultar la barra de estado" aria-label="Barra de estado"></button>
         <button id="continue" data-icon="Play" title="El último turno se cortó por un error: pedir a Claude que continúe" hidden>Continuar</button>
         <span id="servers"></span>
+        <button id="btw" data-icon="MessageSquare" popovertarget="btw-box" title="Pregunta aparte, sin interrumpir ni añadirla a la conversación (/btw)">Pregunta rápida</button>
         <button id="rewind" data-icon="History" title="Volver a un punto anterior de la conversación o del código (/rewind)">Restaurar</button>
         <button id="remote" data-icon="Smartphone" title="Control remoto: seguir esta sesión y aprobar permisos desde el móvil">Control remoto</button>
         <button id="split" data-icon="LayoutGrid" title="Ver todos o solo uno (Ctrl+Mayús+D)">Ver todos</button>
@@ -110,8 +112,8 @@
           <section role="tabpanel" id="p-sessions" aria-labelledby="t-sessions" hidden>
             <h3>Al trabajar</h3>
             <label title="Se aplica a los terminales que abras después.">Plan de trabajo <select id="s-plan"><option value="free">Cuando Claude quiera</option><option value="always">Pedirlo siempre</option><option value="approve">Aprobarlo antes de actuar</option></select></label>
-            <label title="Mod de terceros (github.com/samyin999/busy-clawd): se descarga al activarlo y se ejecuta con tus permisos.">Clawd animado junto a la caja de escribir <input id="s-clawd" type="checkbox" /></label>
-            <p id="s-clawd-note" class="hint" role="status"></p>
+            <label title="Se aplica a los terminales que abras después. Las dos son proyectos de terceros que se descargan al elegirlos.">Mascota <select id="s-mascot"><option value="">Ninguna</option><option value="clawd">Clawd, junto a la caja de escribir</option><option value="openpets">OpenPets, en el escritorio</option></select></label>
+            <p id="s-mascot-note" class="hint" role="status"></p>
             <label>Líneas de historial <input id="s-scrollback" type="number" min="500" max="100000" step="500" /></label>
             <h3>Al arrancar y cerrar</h3>
             <label>Reabrir las sesiones al arrancar <input id="s-restore" type="checkbox" /></label>
@@ -161,6 +163,10 @@
       </form>
     </dialog>
     <dialog id="diff-dialog" aria-labelledby="d-title"><h2 id="d-title"></h2><pre id="d-text"></pre><p id="d-hint" class="hint">Pulsa una línea para comentarla.</p><form method="dialog"><button>Cerrar</button><button id="d-send" type="button" class="primary" disabled>Enviar a Claude</button></form></dialog>
+    <dialog id="output-dialog" class="sheet" aria-labelledby="o-title">
+      <header><h2 id="o-title"></h2><span id="o-state" role="status"></span><form method="dialog"><button class="ib" data-icon="X" title="Cerrar (Esc)" aria-label="Cerrar"></button></form></header>
+      <pre id="o-text"></pre>
+    </dialog>
     <dialog id="spend-dialog" class="sheet" aria-labelledby="g-title">
       <header><h2 id="g-title">Consumo por proyecto</h2><select id="g-days" aria-label="Periodo"><option value="7">7 días</option><option value="30">30 días</option></select><form method="dialog"><button class="ib" data-icon="X" title="Cerrar (Esc)" aria-label="Cerrar"></button></form></header>
       <div id="g-table" aria-live="polite"></div>

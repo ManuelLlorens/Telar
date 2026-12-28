@@ -19,7 +19,7 @@ import { askName, askNewSession, type NewOptions } from "./dialogs";
 import { initSpend } from "./spend";
 import { initSettings, openSettings, settings, termOptions, update } from "./settings";
 import {
-  Star, Play, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, createElement, FolderOpen,
+  MessageSquare, SquareTerminal, Star, Play, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, createElement, FolderOpen,
   FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ChartColumn, Globe, History,
 } from "lucide";
 
@@ -96,7 +96,7 @@ function ago(ms: number) {
 let windows: { all: number | null; models: Record<string, number> } = { all: null, models: {} };
 
 /** Qué parte de la ventana de contexto ocupa la sesión, como lo calcula Claude Code. */
-function memory(t: Tab) {
+function memory(t: { context?: number | null; model?: string | null }) {
   if (!t.context) return undefined;
   const id = t.model ?? "";
   // Los modelos anteriores a la ventana de 1M compactan al llegar a 200k; el resto, por defecto, a 400k.
@@ -264,7 +264,7 @@ async function openTab(
   try {
     tab.pid = await invoke<number>("term_open", {
       key, sessionId: s.id, resume, cwd: s.cwd,
-      options: { plan: settings.plan, remote: settings.remoteControl, phonePush: settings.phonePush, clawd: settings.clawd, ...views[s.id], ...chosen }, cols: term.cols, rows: term.rows, output,
+      options: { plan: settings.plan, remote: settings.remoteControl, phonePush: settings.phonePush, mascot: settings.mascot, ...views[s.id], ...chosen }, cols: term.cols, rows: term.rows, output,
     });
     // El tamaño pudo cambiar mientras arrancaba el proceso.
     void invoke("term_resize", { key, cols: term.cols, rows: term.rows });
@@ -304,6 +304,7 @@ function toggleSplit() {
 }
 
 function fitShown() {
+  if (board) return;
   for (const t of shown) t.fit.fit();
 }
 
@@ -317,9 +318,12 @@ function layout() {
   const n = shown.length;
   const cols = n <= 3 ? n : Math.ceil(n / 2);
   $("terms").classList.toggle("split", n > 1);
+  // Ocultos del todo con los planes delante; con `visibility` xterm seguiría dibujando.
+  $("terms").style.display = board ? "none" : "";
   $("terms").style.gridTemplateColumns = `repeat(${Math.max(1, cols)}, minmax(0, 1fr))`;
   for (const t of tabs) {
-    const on = shown.includes(t);
+    // Con los planes delante no se dibuja ningún terminal ni ocupa la aceleración gráfica.
+    const on = !board && shown.includes(t);
     t.el.classList.toggle("on", on);
     t.el.classList.toggle("focused", t === current);
     t.el.style.order = String(shown.indexOf(t));
@@ -425,7 +429,7 @@ function running(id: string, d = plans.get(id)) {
 
 function contextOf(id: string, d?: Detail) {
   const s = sessions.find((s) => s.id === id);
-  return { recap: s?.recap, last: s?.last, running: running(id, d) };
+  return { id, recap: s?.recap, last: s?.last, running: running(id, d) };
 }
 
 const MODES: Record<string, string> = {
@@ -516,12 +520,18 @@ async function refreshPlans() {
 
 let boardSig = "";
 
+/** Modelo y ocupación del contexto de una sesión, esté abierta aquí o en otra ventana. */
+function sessionFacts(id: string) {
+  const s = tabs.find((t) => t.id === id) ?? sessions.find((s) => s.id === id);
+  return { model: modelName(s?.model), memory: s ? memory(s) : undefined };
+}
+
 function renderBoard() {
   $("board").hidden = !board;
   $("plans").setAttribute("aria-pressed", String(board));
   if (!board) return void (boardSig = "");
   const list = activeSessions();
-  const sig = JSON.stringify(list.map((a) => [a.id, a.title, a.state, situation(a).text, plans.get(a.id)?.tasks, plans.get(a.id)?.planDoc, contextOf(a.id), pending(tabs.find((t) => t.id === a.id)), modes(a.id), gits.get(a.cwd), tabs.find((t) => t.id === a.id)?.ports]));
+  const sig = JSON.stringify(list.map((a) => [a.id, sessionFacts(a.id), a.title, a.state, situation(a).text, plans.get(a.id)?.tasks, plans.get(a.id)?.planDoc, contextOf(a.id), pending(tabs.find((t) => t.id === a.id)), modes(a.id), gits.get(a.cwd), tabs.find((t) => t.id === a.id)?.ports]));
   if (sig === boardSig) return;
   boardSig = sig;
   const cards = list.map((a) => {
@@ -529,7 +539,17 @@ function renderBoard() {
     const card = el("article", `card ${now.kind}`);
     const head = el("button", "card-head");
     head.title = `${a.cwd}\nIr al terminal`;
-    head.append(el("span", `dot ${a.state}`), el("strong", "", a.title), el("span", `badge ${now.kind}`, now.text), el("span", "when", folder(root(a.cwd))));
+    const facts = sessionFacts(a.id);
+    head.append(el("span", `dot ${a.state}`), el("strong", "", a.title), el("span", `badge ${now.kind}`, now.text), el("span", "when", [folder(root(a.cwd)), facts.model].filter(Boolean).join(" · ")));
+    if (facts.memory) {
+      const meter = el("div", `meter ${facts.memory.level}`);
+      const track = el("b");
+      track.append(el("i"));
+      (track.firstChild as HTMLElement).style.width = `${facts.memory.pct}%`;
+      meter.append("Contexto", track, el("span", "", `${facts.memory.pct} %`));
+      meter.title = facts.memory.detail;
+      head.append(meter);
+    }
     head.onclick = () => { board = false; a.open(); layout(); };
     const d = plans.get(a.id) ?? { tasks: [], appPlan: false, planDoc: null, files: [], images: [], background: [], links: [] };
     const about = el("div", "about");
@@ -537,14 +557,16 @@ function renderBoard() {
     const git = gitChip(a.cwd);
     how.append(...chips(a.id), ...(git ? [git] : []));
     about.append(...contextParts(contextOf(a.id)));
-    card.append(head, about);
+    const body = el("div", "card-body");
+    body.append(about);
+    card.append(head, body);
     const tab = tabs.find((t) => t.id === a.id);
     const ask = pending(tab);
-    if (ask) card.append(answers(tab!, ask, false));
+    if (ask) body.append(answers(tab!, ask, false));
     if (tab?.ports) {
       const row = el("div", "devservers");
       row.append(...serverButtons(tab.ports));
-      card.append(row);
+      body.append(row);
     }
     const plan = planSection(d, isBusy(a.state));
     const count = progress(d, isBusy(a.state));
@@ -554,8 +576,11 @@ function renderBoard() {
       (bar.firstChild as HTMLElement).style.width = `${(100 * count.done) / count.total}%`;
       plan.querySelector("h3")?.after(bar);
     }
-    card.append(plan);
-    if (how.childElementCount) card.append(how);
+    body.append(plan);
+    if (how.childElementCount) {
+      how.classList.add("card-foot");
+      card.append(how);
+    }
     return card;
   });
   $("cards").replaceChildren(...(cards.length ? cards : [el("p", "hint", "No hay ninguna sesión activa.")]));
@@ -572,7 +597,7 @@ function toggleBoard() {
 
 // ---------- lateral ----------
 
-const ICONS = { Star, ChartColumn, Globe, History, Play, FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X };
+const ICONS = { MessageSquare, SquareTerminal, Star, ChartColumn, Globe, History, Play, FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X };
 const icon = (name: keyof typeof ICONS) => {
   const svg = createElement(ICONS[name]);
   svg.setAttribute("aria-hidden", "true");
@@ -706,6 +731,7 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
   const count = state && state !== "ended" ? progress(plans.get(s.id), isBusy(state)) : undefined;
   const tasks = count ? `${count.done}/${count.total}` : "";
   const k = tab ? tab.key : s.id;
+  const behind = tab ? running(s.id).length : 0;
   const tree = WORKTREE.exec(s.cwd)?.[1];
   const found = hits.get(s.id);
   const make = () => {
@@ -718,6 +744,12 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
       tag.append(icon("GitBranch"));
       tag.title = `Worktree ${tree}`;
       b.append(tag);
+    }
+    if (behind) {
+      const mark = el("span", "behind");
+      mark.append(icon("SquareTerminal"), behind > 1 ? String(behind) : "");
+      mark.title = behind === 1 ? "1 tarea en segundo plano" : `${behind} tareas en segundo plano`;
+      b.append(mark);
     }
     if (tasks) b.append(el("span", "count", tasks));
     // En las abiertas importa el avance; el modelo queda en la ayuda y en la barra.
@@ -754,7 +786,7 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
     }
     return row;
   };
-  return { k, sig: JSON.stringify([s.title, s.cwd, found, model, tasks, settings.showModel, state, label, !!tab?.unread, isCurrent, isShown, !!current, isArchived]), make };
+  return { k, sig: JSON.stringify([s.title, s.cwd, found, model, tasks, settings.showModel, behind, state, label, !!tab?.unread, isCurrent, isShown, !!current, isArchived]), make };
 }
 
 /** Proyectos favoritos: clave de grupo → carpeta, para mostrarlos aunque no quede ninguna sesión. */
@@ -828,6 +860,8 @@ function render() {
     drawServers(current);
     const git = gitChip(current.cwd);
     $("modes").replaceChildren(...chips(current.id), ...(git ? [git] : []));
+    // Sirve también mientras trabaja; con un permiso o un menú delante, lo contestaría.
+    $<HTMLButtonElement>("btw").disabled = !(current.ready && (current.state === "idle" || current.state === "busy"));
     $<HTMLButtonElement>("rewind").disabled = !(current.ready && current.state === "idle");
     // Escribir la orden durante un permiso o un trabajo podría contestarlo sin querer.
     $<HTMLButtonElement>("remote").disabled = !(current.ready && current.state === "idle");
@@ -877,8 +911,9 @@ function render() {
       if (!groups.has(k) && (!q || match({ id: "", title: "", cwd }))) groups.set(k, { cwd, items: [] });
     }
   }
-  // Sin nada que desplegar no hay línea, salvo en los favoritos.
-  const byRank = [...groups].filter(([k, g]) => g.items.length || favorites.has(k)).sort(([a], [b]) => byProject(a, b));
+  // Sin nada que desplegar no hay línea; un favorito solo se queda vacío si no tiene ninguna sesión.
+  const used = new Set([...sessions, ...tabs].map((s) => groupKey(s.cwd)));
+  const byRank = [...groups].filter(([k, g]) => g.items.length || (favorites.has(k) && !used.has(k))).sort(([a], [b]) => byProject(a, b));
   if (open.length && byRank.length) text("h:rest", "heading", "Otras sesiones");
   for (const [k, { cwd, items }] of byRank) {
     const isOpen = !!q || showArchived || unfolded.has(k);
@@ -1251,6 +1286,25 @@ $("rewind").onclick = () => {
   if (current?.state !== "idle") return;
   void invoke("term_write", { key: current.key, data: "/rewind\r" }).catch(toast);
   current.term.focus();
+};
+$("btw").onclick = () => {
+  const r = $("btw").getBoundingClientRect();
+  $("btw-box").style.inset = `${r.bottom + 4}px auto auto ${Math.max(8, Math.min(r.left, innerWidth - 368))}px`;
+};
+$("btw-form").onsubmit = (e) => {
+  e.preventDefault();
+  const t = current;
+  const input = $<HTMLInputElement>("btw-text");
+  const q = input.value.trim();
+  if (!q || !t?.ready || (t.state !== "idle" && t.state !== "busy")) return;
+  // Ctrl+E y Ctrl+U apartan lo que hubiera a medio escribir (Ctrl+Y lo recupera).
+  void invoke("term_write", { key: t.key, data: "\x05\x15" }).then(() => {
+    t.term.paste(`/btw ${q}`);
+    setTimeout(() => void invoke("term_write", { key: t.key, data: "\r" }).catch(toast), 200);
+  }).catch(toast);
+  input.value = "";
+  $("btw-box").hidePopover();
+  t.term.focus();
 };
 $("mcp").onclick = () => void openMcp(current?.cwd).catch(toast);
 $("remote").onclick = () => {

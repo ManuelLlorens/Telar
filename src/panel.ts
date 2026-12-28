@@ -5,9 +5,9 @@ interface Task { id: string; text: string; status: string }
 interface Touched { path: string; created: boolean; edits: number; exists: boolean }
 interface Image { offset: number; index: number; label: string }
 export interface Detail { tasks: Task[]; appPlan: boolean; planDoc: string | null; files: Touched[]; images: Image[]; background: Background[]; links: string[] }
-export interface Background { id: string; label: string; at: string }
+export interface Background { id: string; label: string; at: string; output?: string | null; progress?: number | null }
 /** Dónde iba la sesión y qué tiene en marcha por detrás. */
-export interface Context { recap?: string | null; last?: string | null; running: Background[] }
+export interface Context { id: string; recap?: string | null; last?: string | null; running: Background[] }
 
 interface Deps {
   el: (tag: string, cls?: string, text?: string) => HTMLElement;
@@ -121,6 +121,46 @@ export function planSection(d: Detail, busy: boolean) {
   return section("Plan", count ? `${count.done} de ${count.total}` : "", ...body);
 }
 
+function progressBar(pct: number) {
+  const box = deps.el("div", "meter");
+  const track = deps.el("b");
+  const fill = deps.el("i");
+  fill.style.width = `${pct}%`;
+  track.append(fill);
+  box.append(track, deps.el("span", "", `${pct} %`));
+  box.title = "Último avance que ha escrito la orden";
+  return box;
+}
+
+/** La salida de una orden en segundo plano, al día mientras la ventana esté abierta. */
+function showOutput(id: string, b: Background) {
+  const dialog = get<HTMLDialogElement>("output-dialog");
+  const pre = get("o-text");
+  let timer = 0;
+  get("o-title").textContent = b.label;
+  get("o-state").textContent = "";
+  pre.textContent = "";
+  const read = async () => {
+    try {
+      const out = await invoke<{ text: string; running: boolean; progress: number | null }>("task_output", { id, task: b.id });
+      // Si estabas al final, se sigue lo nuevo; si subiste a leer, no se mueve.
+      const atEnd = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 20;
+      const text = out.text || "Todavía no ha escrito nada.";
+      if (pre.textContent !== text) {
+        pre.textContent = text;
+        if (atEnd) pre.scrollTop = pre.scrollHeight;
+      }
+      get("o-state").textContent = [out.running ? "En marcha" : "Terminada", out.progress != null && `${out.progress} %`].filter(Boolean).join(" · ");
+    } catch (e) {
+      get("o-state").textContent = String(e);
+    }
+    if (dialog.open) timer = window.setTimeout(read, 1000);
+  };
+  dialog.onclose = () => clearTimeout(timer);
+  dialog.showModal();
+  void read();
+}
+
 export function contextParts(c: Context) {
   const parts: HTMLElement[] = [];
   if (c.recap) parts.push(deps.el("p", "recap", c.recap));
@@ -132,7 +172,17 @@ export function contextParts(c: Context) {
   if (c.running.length) {
     const list = deps.el("ul", "running");
     list.setAttribute("aria-label", "En segundo plano");
-    for (const b of c.running) list.append(deps.el("li", "", b.label));
+    for (const b of c.running) {
+      const li = deps.el("li", "", b.output ? "" : b.label);
+      if (b.output) {
+        const open = deps.el("button", "link", b.label);
+        open.title = "Ver su salida";
+        open.onclick = () => showOutput(c.id, b);
+        li.append(open);
+      }
+      if (b.progress != null) li.append(progressBar(b.progress));
+      list.append(li);
+    }
     parts.push(deps.el("p", "hint", "En segundo plano:"), list);
   }
   return parts;

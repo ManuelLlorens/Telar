@@ -10,7 +10,7 @@ const DEFAULTS = {
   theme: "Telar", colors: {} as Partial<Record<Color, string>>,
   cursorStyle: "block" as "block" | "bar" | "underline", cursorBlink: true,
   scrollback: 10000, showModel: true, plan: "always" as "free" | "always" | "approve",
-  shortcut: "Ctrl+Alt+T", deleteArchived: 0, closeIdle: 0, minBattery: "30" as "0" | "30" | "101", notify: true, restore: true, closeToTray: false, keepAwake: "busy" as "never" | "busy" | "open", remoteControl: false, phonePush: false, clawd: false,
+  shortcut: "Ctrl+Alt+T", deleteArchived: 0, closeIdle: 0, minBattery: "30" as "0" | "30" | "101", notify: true, restore: true, closeToTray: false, keepAwake: "busy" as "never" | "busy" | "open", remoteControl: false, phonePush: false, mascot: "" as "" | "clawd" | "openpets",
 };
 export type Settings = typeof DEFAULTS;
 
@@ -23,6 +23,11 @@ export const settings: Settings = {
   ...JSON.parse(localStorage.getItem("settings") ?? "{}"),
 };
 if (!THEMES[settings.theme]) settings.theme = DEFAULTS.theme;
+// Hasta la 0.6.16 solo existía Clawd, como casilla.
+if ((settings as { clawd?: boolean }).clawd) {
+  settings.mascot = "clawd";
+  delete (settings as { clawd?: boolean }).clawd;
+}
 
 export function currentTheme(): ITheme {
   const t: ITheme = { ...THEMES[settings.theme], ...settings.colors };
@@ -77,7 +82,8 @@ function fill() {
   const t = currentTheme();
   for (const k of ["font", "theme", "cursorStyle", "keepAwake", "plan", "minBattery", "shortcut"] as const) get<HTMLSelectElement>(`s-${k}`).value = settings[k];
   for (const k of ["size", "lineHeight", "letterSpacing", "scrollback", "deleteArchived", "closeIdle"] as const) get<HTMLInputElement>(`s-${k}`).value = String(settings[k]);
-  for (const k of ["cursorBlink", "showModel", "notify", "restore", "closeToTray", "remoteControl", "phonePush", "clawd"] as const) get<HTMLInputElement>(`s-${k}`).checked = settings[k];
+  for (const k of ["cursorBlink", "showModel", "notify", "restore", "closeToTray", "remoteControl", "phonePush"] as const) get<HTMLInputElement>(`s-${k}`).checked = settings[k];
+  get<HTMLSelectElement>("s-mascot").value = settings.mascot;
   for (const k of COLORS) get<HTMLInputElement>(`s-${k}`).value = t[k]!;
 }
 
@@ -128,22 +134,27 @@ export function initSettings(onChange: () => void) {
     get<HTMLInputElement>(`s-${k}`).oninput = (e) =>
       update({ colors: { ...settings.colors, [k]: (e.target as HTMLInputElement).value } });
   }
-  // Al activarlo se descarga; si falla, la casilla vuelve a quedar sin marcar.
-  const clawd = get<HTMLInputElement>("s-clawd");
-  clawd.onchange = async () => {
-    const note = get("s-clawd-note");
-    if (!clawd.checked) { note.textContent = ""; return update({ clawd: false }); }
-    clawd.disabled = true;
+  // Al elegirla se descarga; si falla, vuelve a la que había.
+  const mascot = get<HTMLSelectElement>("s-mascot");
+  mascot.onchange = async () => {
+    const note = get("s-mascot-note");
+    const choice = mascot.value as Settings["mascot"];
+    if (!choice) { note.textContent = ""; return update({ mascot: "" }); }
+    mascot.disabled = true;
     note.textContent = "Descargando…";
     try {
-      await invoke("clawd_install");
-      update({ clawd: true });
-      note.textContent = "Listo: saldrá en los terminales que abras desde ahora.";
+      let text = "Listo: saldrá en los terminales que abras desde ahora.";
+      if (choice === "clawd") await invoke("clawd_install");
+      else if (!await invoke<boolean>("openpets_install")) {
+        text = "Falta la aplicación OpenPets: instálala desde github.com/OpenPetsHQ/openpets/releases (Windows x64, unos 184 MB; en ARM64 va emulada) y déjala abierta.";
+      } else text = "Listo: abre OpenPets y reaccionará a los terminales que abras desde ahora.";
+      update({ mascot: choice });
+      note.textContent = text;
     } catch (e) {
-      clawd.checked = false;
+      mascot.value = settings.mascot;
       note.textContent = String(e);
     }
-    clawd.disabled = false;
+    mascot.disabled = false;
   };
   const autostart = get<HTMLInputElement>("s-autostart");
   autostart.onchange = () => void invoke("autostart_set", { on: autostart.checked })
