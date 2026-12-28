@@ -19,7 +19,7 @@ import { askName, askNewSession, type NewOptions } from "./dialogs";
 import { initSpend } from "./spend";
 import { initSettings, openSettings, settings, termOptions, update } from "./settings";
 import {
-  Play, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, createElement, FolderOpen,
+  Star, Play, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, createElement, FolderOpen,
   FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ChartColumn, Globe, History,
 } from "lucide";
 
@@ -561,7 +561,7 @@ function toggleBoard() {
 
 // ---------- lateral ----------
 
-const ICONS = { ChartColumn, Globe, History, Play, FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X };
+const ICONS = { Star, ChartColumn, Globe, History, Play, FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X };
 const icon = (name: keyof typeof ICONS) => {
   const svg = createElement(ICONS[name]);
   svg.setAttribute("aria-hidden", "true");
@@ -726,10 +726,20 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
   return { k, sig: JSON.stringify([s.title, s.cwd, found, model, tasks, settings.showModel, state, label, !!tab?.unread, isCurrent, isShown, !!current, isArchived]), make };
 }
 
+/** Proyectos favoritos: clave de grupo → carpeta, para mostrarlos aunque no quede ninguna sesión. */
+const favorites = new Map<string, string>(Object.entries(JSON.parse(localStorage.getItem("favorites") ?? "{}") as Record<string, string>));
+
+function toggleFavorite(k: string, cwd: string) {
+  if (!favorites.delete(k)) favorites.set(k, cwd);
+  localStorage.setItem("favorites", JSON.stringify(Object.fromEntries(favorites)));
+  render();
+}
+
 /** `empty`: todas sus sesiones están arriba, en «Abiertas»; no hay nada que desplegar. */
 function groupRow(k: string, cwd: string, isOpen: boolean, empty: boolean): Row {
+  const fav = favorites.has(k);
   const make = () => {
-    const h = el("div", "group");
+    const h = el("div", fav ? "group fav" : "group");
     const name = el("button", "name");
     name.append(empty ? el("i") : icon("ChevronRight"), el("span", "", folder(cwd)));
     name.title = cwd;
@@ -743,12 +753,13 @@ function groupRow(k: string, cwd: string, isOpen: boolean, empty: boolean): Row 
     }
     h.append(
       name,
+      iconButton("Star", fav ? "Quitar de favoritos" : "Marcar como favorito", () => toggleFavorite(k, cwd), "ib star"),
       iconButton("FolderOpen", `Abrir la carpeta ${cwd}`, () => openFolder(cwd)),
       iconButton("Plus", `Nueva sesión en ${cwd}`, () => void newSession(cwd)),
     );
     return h;
   };
-  return { k: `g:${k}`, sig: JSON.stringify([cwd, isOpen, empty]), make };
+  return { k: `g:${k}`, sig: JSON.stringify([cwd, isOpen, empty, fav]), make };
 }
 
 const drawn = new Map<string, { sig: string; node: HTMLElement }>();
@@ -823,7 +834,15 @@ function render() {
     if (!groups.has(k)) groups.set(k, { cwd: root(s.cwd), items: [] });
     if (!opened.has(s.id)) groups.get(k)!.items.push(s);
   }
-  const byRank = [...groups].filter(([, g]) => !q || g.items.length).sort(([a], [b]) => groupRank.get(a)! - groupRank.get(b)!);
+  // Los favoritos van primero y siguen ahí sin sesiones; buscando, también por el nombre de la carpeta.
+  if (!showArchived) {
+    for (const [k, cwd] of favorites) {
+      if (!groups.has(k) && (!q || match({ id: "", title: "", cwd }))) groups.set(k, { cwd, items: [] });
+    }
+  }
+  const order = (k: string) => groupRank.get(k) ?? Number.MAX_SAFE_INTEGER;
+  const byRank = [...groups].filter(([k, g]) => !q || g.items.length || favorites.has(k))
+    .sort(([a], [b]) => Number(favorites.has(b)) - Number(favorites.has(a)) || order(a) - order(b));
   for (const [k, { cwd, items }] of byRank) {
     const isOpen = !!q || showArchived || unfolded.has(k);
     rows.push(groupRow(k, cwd, isOpen, !items.length));

@@ -44,6 +44,11 @@ button svg, .search svg { width: 16px; height: 16px; flex: none; }
 .heading { margin: 10px 0 2px; padding: 4px 8px; color: var(--dim); font-weight: 600; }
 .group { display: flex; align-items: center; margin-top: 4px; border-radius: 6px; color: var(--dim); }
 .group:hover { background: var(--hover); }
+/* Como en las sesiones, los botones asoman al pasar por encima o con el teclado; la estrella de un favorito se queda. */
+.group:not(:hover):not(:has(:focus-visible)) .ib:not(.star),
+.group:not(.fav):not(:hover):not(:has(:focus-visible)) .star { width: 0; min-width: 0; padding-inline: 0; overflow: hidden; opacity: 0; }
+.group.fav .star { color: var(--wait); }
+.group.fav .star svg { fill: currentColor; }
 .group .name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 5px 4px; text-align: left; font-weight: 600; }
 .group .name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group .name[aria-expanded="true"] svg { transform: rotate(90deg); }
