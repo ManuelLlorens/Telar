@@ -71,6 +71,12 @@ struct Options {
     mascot: String,
     #[serde(default)]
     skins: bool,
+    /// La conversación como un chat (mod telar-chat, incluido en Telar).
+    #[serde(default)]
+    chat: bool,
+    /// El terminal tiene el fondo claro.
+    #[serde(default)]
+    light: bool,
     model: Option<String>,
     permission: Option<String>,
     /// Vacío: Claude elige el nombre.
@@ -164,6 +170,15 @@ fn term_open(
     for dir in wanted.into_iter().flatten().filter_map(|p| plugins::plugin_dir(&app, p)) {
         cmd.arg("--plugin-dir");
         cmd.arg(dir);
+    }
+    if options.chat {
+        if let Some(dir) = plugins::chat_dir(&app) {
+            cmd.arg("--plugin-dir");
+            cmd.arg(dir);
+            if options.light {
+                cmd.env("TELAR_LIGHT", "1");
+            }
+        }
     }
     for arg in arguments(&options)? {
         cmd.arg(arg);
@@ -412,7 +427,7 @@ mod tests {
     #[test]
     fn builds_session_arguments() {
         let mut o = Options {
-            plan: "approve".into(), remote: true, phone_push: false, mascot: String::new(), skins: false,
+            plan: "approve".into(), remote: true, phone_push: false, mascot: String::new(), skins: false, chat: false, light: false,
             model: Some("opus".into()), permission: Some(String::new()), worktree: Some(String::new()),
             fullscreen: false, focus: true,
         };

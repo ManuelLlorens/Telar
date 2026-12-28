@@ -27,8 +27,8 @@
       <button id="prefs" data-icon="Settings" title="Ctrl+,">Ajustes <span id="version"></span></button>
     </aside>
     <div id="clean-menu" popover></div>
-    <div id="servers-menu" popover></div>
-    <div id="shells-menu" popover></div>
+    <div id="servers-menu" popover></div>
+    <div id="shells-menu" popover></div>
     <div id="btw-box" popover><form id="btw-form"><input id="btw-text" autocomplete="off" autofocus placeholder="Pregunta rápida y pulsa Intro" aria-label="Pregunta rápida" /></form><p class="hint">La respuesta sale en el terminal y no queda en la conversación. Esc la cierra.</p></div>
     <div id="grip" aria-hidden="true"></div>
     <main>
@@ -37,7 +37,7 @@
         <div id="memory" role="meter" aria-label="Contexto de la sesión" aria-valuemin="0" aria-valuemax="100" hidden>Contexto <b><i></i></b> <span></span></div>
         <span class="bar-group" role="group" aria-label="Actividad">
           <button id="shells" class="devserver" data-icon="SquareTerminal" popovertarget="shells-menu" hidden></button>
-          <span id="chrome-mark" class="devserver" data-icon="Globe" title="Claude está usando Chrome en esta sesión" role="status" hidden>Chrome</span>
+          <span id="chrome-mark" class="devserver" data-icon="Globe" title="Claude está usando Chrome en esta sesión" role="status" hidden>Chrome</span>
           <span id="servers"></span>
         </span>
         <span class="bar-group" role="group" aria-label="Conversación">
@@ -111,7 +111,7 @@
             <h3>Interfaz</h3>
             <label>Tema de la aplicación <select id="s-ui"><option value="">Oscuro</option><option value="oled">Negro puro (OLED)</option></select></label>
             <h3>Claude Code</h3>
-            <label title="Proyecto de terceros (hellosverre/claude-skins, MIT). Se descarga al activarlo y se aplica a los terminales que abras después. Consulta en GitHub una vez al día si hay versión nueva.">Usar claude-skins <input id="s-skins" type="checkbox" /></label>
+            <label title="Chat de Telar: tus mensajes a la derecha; los mensajes breves y las preguntas de Claude, en burbujas. claude-skins es un proyecto de terceros (hellosverre, MIT): se descarga al elegirlo y consulta en GitHub una vez al día si hay versión nueva. Se aplica a los terminales que abras después.">Conversación <select id="s-conv"><option value="">Original</option><option value="chat">Chat de Telar</option><option value="skins">claude-skins</option></select></label>
             <label id="skin-row">Aspecto <select id="s-skin"></select></label>
             <p id="s-skins-note" class="hint" role="status"></p>
             <h3>Colores del terminal</h3>

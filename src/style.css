@@ -340,6 +340,8 @@ main { container-type: inline-size; }
 #servers { display: flex; gap: 6px; }
 .devserver { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--ready) !important; color: var(--ready); }
 .devserver svg { width: 15px; height: 15px; }
+/* Alto y línea fijos: así el texto queda centrado con el icono en botones y avisos. */
+.devserver { box-sizing: border-box; height: 28px; padding: 0 9px; font-size: 13px; line-height: 16px; white-space: nowrap; }
 .devservers { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; }
 .url { display: block; width: 100%; padding: 4px 6px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; color: var(--work); }
 .url:hover { background: var(--hover); }
@@ -427,12 +429,13 @@ main { container-type: inline-size; }
 #shells-menu button { display: block; width: 100%; padding: 6px 8px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #shells-menu button:hover:not(:disabled) { background: var(--hover); }
 #shells-menu button:disabled { color: var(--dim); cursor: default; }
-.card-head .shells { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border: 1px solid var(--ready); border-radius: 6px; color: var(--ready); font-size: 12px; }
+.card-head .shells { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border: 1px solid var(--ready); border-radius: 6px; color: var(--ready); font-size: 12px; line-height: 14px; }
 .card-head .shells svg { width: 13px; height: 13px; }
-.card-head .when .shells { margin-right: 8px; vertical-align: middle; }
+.card-head .when { display: flex; align-items: center; }
+.card-head .when .shells { margin-right: 8px; }
 /* Grupos de la barra, separados por una línea; uno sin botones a la vista no ocupa sitio. */
 #bar .bar-group { display: flex; flex: none; align-items: center; gap: 6px; }
 #bar .bar-group::before { content: ""; width: 1px; height: 20px; margin-right: 2px; background: var(--line); }
 #bar .bar-group:not(:has(:is(button, .devserver):not([hidden]))) { display: none; }
 #servers:empty { display: none; }
-#chrome-mark { padding: 4px 9px; border-radius: 6px; }
+#chrome-mark { border-radius: 6px; }

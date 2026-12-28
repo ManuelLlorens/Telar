@@ -91,6 +91,26 @@ pub fn plugin_dir(app: &AppHandle, p: &Plugin) -> Option<PathBuf> {
     folder(app, p).filter(|d| d.join(".claude-plugin/plugin.json").is_file() && !installed_in_claude(p))
 }
 
+/// El chat es de Telar y va dentro del programa: se escribe en disco para pasárselo a Claude Code.
+pub fn chat_dir(app: &AppHandle) -> Option<PathBuf> {
+    let dir = app.path().app_local_data_dir().ok()?.join("telar-chat");
+    let files = [
+        (".claude-plugin/plugin.json", include_str!("../../mods/telar-chat/.claude-plugin/plugin.json")),
+        ("hooks/hooks.json", include_str!("../../mods/telar-chat/hooks/hooks.json")),
+        ("hooks/register.tsx", include_str!("../../mods/telar-chat/hooks/register.tsx")),
+    ];
+    for (name, text) in files {
+        let path = dir.join(name);
+        // Solo si cambia: reescribirlo recargaría el mod en los terminales abiertos.
+        if std::fs::read_to_string(&path).is_ok_and(|old| old == text) {
+            continue;
+        }
+        std::fs::create_dir_all(path.parent()?).ok()?;
+        std::fs::write(&path, text).ok()?;
+    }
+    Some(dir)
+}
+
 fn git(dir: &Path, args: &[&str]) -> Result<(), String> {
     let mut cmd = std::process::Command::new("git");
     cmd.arg("-C").arg(dir).args(args);

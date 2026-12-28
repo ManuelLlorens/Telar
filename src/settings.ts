@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type ITerminalOptions, type ITheme, Terminal } from "@xterm/xterm";
-import { SKINS, skinSample } from "./skins";
+import { SKINS, skinSample } from "./skins";
 import { THEMES } from "./themes";
 
 const COLORS = ["background", "foreground", "cursor", "selectionBackground"] as const;
@@ -8,7 +8,7 @@ type Color = (typeof COLORS)[number];
 
 const DEFAULTS = {
   font: "Cascadia Mono", size: 14, lineHeight: 1, letterSpacing: 0,
-  ui: "" as "" | "oled", skins: false, skin: "noir", skinSent: "noir", theme: "Telar", colors: {} as Partial<Record<Color, string>>,
+  ui: "" as "" | "oled", skins: false, chat: false, skin: "noir", skinSent: "noir", theme: "Telar", colors: {} as Partial<Record<Color, string>>,
   cursorStyle: "block" as "block" | "bar" | "underline", cursorBlink: true,
   scrollback: 10000, showModel: true, plan: "always" as "free" | "always" | "approve",
   shortcut: "Ctrl+Alt+T", deleteArchived: 0, closeIdle: 0, minBattery: "30" as "0" | "30" | "101", notify: true, restore: true, closeToTray: false, keepAwake: "busy" as "never" | "busy" | "open", remoteControl: false, phonePush: false, mascot: "", petQuiet: false,
@@ -39,6 +39,11 @@ export function currentTheme(): ITheme {
   return { ...t, cursorAccent: t.background };
 }
 
+export function lightTerminal() {
+  const hex = currentTheme().background!.slice(1);
+  return [0, 2, 4].reduce((sum, i) => sum + parseInt(hex.slice(i, i + 2), 16), 0) > 382;
+}
+
 export const termOptions = (): ITerminalOptions => ({
   fontFamily: `"${settings.font.replace(/"/g, "")}", "Cascadia Mono", Consolas, monospace`,
   fontSize: settings.size,
@@ -67,7 +72,7 @@ function apply() {
   document.documentElement.classList.toggle("oled", settings.ui === "oled");
   if (preview) {
     // La muestra no tiene el foco: su cursor «inactivo» es el que se ve.
-    preview.options = { ...termOptions(), cursorInactiveStyle: settings.cursorStyle };
+    preview.options = { ...termOptions(), cursorInactiveStyle: settings.cursorStyle };
     drawPreview();
   }
   notify();
@@ -82,30 +87,43 @@ const SAMPLE = [
   "0Oo 1lI {}[] => != ñáü €", "", "> ",
 ].join("\r\n");
 
-/** Con claude-skins se enseña el aspecto elegido sobre el fondo del terminal. */
-function drawPreview() {
-  if (!preview) return;
-  const hex = currentTheme().background!.slice(1);
-  const light = [0, 2, 4].reduce((sum, i) => sum + parseInt(hex.slice(i, i + 2), 16), 0) > 382;
-  preview.reset();
-  preview.write(settings.skins && SKINS.includes(settings.skin) ? skinSample(settings.skin, light) : SAMPLE);
-}
-
-/** Las que usan un modelo, con cargo a tu cuota. Las demás solo dibujan. */
-const MASCOT_COST: Record<string, string> = {
-  "clawd-buddy": "Gasta tokens solo si hablas con Clawd (/clawd chat): cada respuesta envía a un modelo (haiku, salvo que lo cambies) parte de tu conversación.",
-  "clawd-pet": "Gasta tokens al pedir ideas (/clawd ideas). Por defecto también las pide solo tras las respuestas: Telar lo desactiva la primera vez; /clawd ideas on lo reactiva.",
-};
-const mascotCost = (m: string) => MASCOT_COST[m] ?? (m ? "No gasta tokens: solo dibuja." : "");
-
+/** Lo mismo que dibuja el mod telar-chat, con sus colores. */
+function chatSample(light: boolean) {
+  const [mine, theirs, ink, name] = light
+    ? ["217;253;211", "233;237;239", "17;27;33", "2;126;181"]
+    : ["0;92;75", "32;44;51", "233;237;239", "83;189;235"];
+  const bubble = (bg: string, fg: string, text: string) => `\x1b[48;2;${bg}m\x1b[38;2;${fg}m  ${text.padEnd(26)}\x1b[0m`;
+  return [
+    "", "        " + bubble(mine, ink, "¿Arreglas la suma?"), "",
+    bubble(theirs, name, "Claude"), bubble(theirs, ink, "Hecho. ¿Paso las pruebas?"), "",
+    "\x1b[2m  Read 1 file\x1b[0m", "", "> ",
+  ].join("\r\n");
+}
+
+/** Se enseña la conversación como se verá, sobre el fondo del terminal. */
+function drawPreview() {
+  if (!preview) return;
+  const light = lightTerminal();
+  preview.reset();
+  preview.write(settings.chat ? chatSample(light) : settings.skins && SKINS.includes(settings.skin) ? skinSample(settings.skin, light) : SAMPLE);
+}
+
+/** Las que usan un modelo, con cargo a tu cuota. Las demás solo dibujan. */
+const MASCOT_COST: Record<string, string> = {
+  "clawd-buddy": "Gasta tokens solo si hablas con Clawd (/clawd chat): cada respuesta envía a un modelo (haiku, salvo que lo cambies) parte de tu conversación.",
+  "clawd-pet": "Gasta tokens al pedir ideas (/clawd ideas). Por defecto también las pide solo tras las respuestas: Telar lo desactiva la primera vez; /clawd ideas on lo reactiva.",
+};
+const mascotCost = (m: string) => MASCOT_COST[m] ?? (m ? "No gasta tokens: solo dibuja." : "");
+
 /** Rellena los controles con los valores actuales. */
 function fill() {
   const t = currentTheme();
   get("skin-row").hidden = !settings.skins;
+  get<HTMLSelectElement>("s-conv").value = settings.chat ? "chat" : settings.skins ? "skins" : "";
   for (const k of ["ui", "skin", "font", "theme", "cursorStyle", "keepAwake", "plan", "minBattery", "shortcut"] as const) get<HTMLSelectElement>(`s-${k}`).value = settings[k];
   for (const k of ["size", "lineHeight", "letterSpacing", "scrollback", "deleteArchived", "closeIdle"] as const) get<HTMLInputElement>(`s-${k}`).value = String(settings[k]);
-  for (const k of ["cursorBlink", "showModel", "notify", "restore", "closeToTray", "remoteControl", "phonePush", "skins"] as const) get<HTMLInputElement>(`s-${k}`).checked = settings[k];
-  get<HTMLSelectElement>("s-mascot").value = settings.mascot;
+  for (const k of ["cursorBlink", "showModel", "notify", "restore", "closeToTray", "remoteControl", "phonePush"] as const) get<HTMLInputElement>(`s-${k}`).checked = settings[k];
+  get<HTMLSelectElement>("s-mascot").value = settings.mascot;
   get("s-mascot-note").textContent = mascotCost(settings.mascot);
   for (const k of COLORS) get<HTMLInputElement>(`s-${k}`).value = t[k]!;
 }
@@ -176,23 +194,24 @@ export function initSettings(onChange: () => void) {
     }
     mascot.disabled = false;
   };
-  const skins = get<HTMLInputElement>("s-skins");
-  skins.onchange = async () => {
+  const conv = get<HTMLSelectElement>("s-conv");
+  conv.onchange = async () => {
     const note = get("s-skins-note");
-    note.textContent = "";
-    if (skins.checked) {
-      skins.disabled = true;
+    let choice = conv.value;
+    note.textContent = choice === "chat" ? "Se verá en los terminales que abras desde ahora. Los botones de copiar necesitan «Pantalla completa»." : "";
+    if (choice === "skins") {
+      conv.disabled = true;
       note.textContent = "Descargando…";
       try {
         await invoke("plugin_install", { name: "claude-skins" });
         note.textContent = "Listo: se verá en los terminales que abras desde ahora.";
       } catch (e) {
-        skins.checked = false;
+        choice = settings.chat ? "chat" : "";
         note.textContent = String(e);
       }
-      skins.disabled = false;
+      conv.disabled = false;
     }
-    update({ skins: skins.checked });
+    update({ skins: choice === "skins", chat: choice === "chat" });
     fill();
   };
   const autostart = get<HTMLInputElement>("s-autostart");

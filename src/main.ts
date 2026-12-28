@@ -17,7 +17,7 @@ import { initMcp, openMcp } from "./mcp";
 import { type Ask, answerBox, loadMenu } from "./ask";
 import { askName, askNewSession, type NewOptions } from "./dialogs";
 import { initSpend } from "./spend";
-import { initSettings, openSettings, settings, termOptions, update } from "./settings";
+import { initSettings, lightTerminal, openSettings, settings, termOptions, update } from "./settings";
 import {
   MessageSquare, SquareTerminal, Star, Play, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, createElement, FolderOpen,
   FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ChartColumn, Globe, History,
@@ -267,7 +267,7 @@ async function openTab(
   try {
     tab.pid = await invoke<number>("term_open", {
       key, sessionId: s.id, resume, cwd: s.cwd,
-      options: { plan: settings.plan, remote: settings.remoteControl, phonePush: settings.phonePush, mascot: settings.mascot, skins: settings.skins, ...views[s.id], ...chosen }, cols: term.cols, rows: term.rows, output,
+      options: { plan: settings.plan, remote: settings.remoteControl, phonePush: settings.phonePush, mascot: settings.mascot, skins: settings.skins, chat: settings.chat, light: lightTerminal(), ...views[s.id], ...chosen }, cols: term.cols, rows: term.rows, output,
     });
     // El tamaño pudo cambiar mientras arrancaba el proceso.
     void invoke("term_resize", { key, cols: term.cols, rows: term.rows });
@@ -1318,7 +1318,7 @@ function renderShells(id: string) {
   const sig = JSON.stringify([id, list.map((b) => [b.id, b.progress])]);
   if (sig === shellsSig) return;
   shellsSig = sig;
-  button.lastChild!.textContent = String(list.length);
+  button.replaceChildren(icon("SquareTerminal"), String(list.length));
   button.title = list.length === 1 ? "1 orden en marcha" : `${list.length} órdenes en marcha`;
   $("shells-menu").replaceChildren(...list.map((b) => {
     const item = el("button", "", b.progress == null ? b.label : `${b.label} · ${b.progress} %`);
