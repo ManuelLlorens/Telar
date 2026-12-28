@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type ITerminalOptions, type ITheme, Terminal } from "@xterm/xterm";
+import { SKINS, skinSample } from "./skins";
 import { THEMES } from "./themes";
 
 const COLORS = ["background", "foreground", "cursor", "selectionBackground"] as const;
@@ -26,7 +27,6 @@ if (!THEMES[settings.theme]) settings.theme = DEFAULTS.theme;
 // Antes el tema «OLED (negro)» cambiaba también la interfaz; ahora son dos ajustes.
 if (!("ui" in JSON.parse(localStorage.getItem("settings") ?? "{}")) && settings.theme.startsWith("OLED")) settings.ui = "oled";
 
-export const SKINS = ["noir", "tokyo-night", "dracula", "nord", "gruvbox", "catppuccin", "rose-pine", "everforest", "one-dark", "solarized", "github", "kanagawa", "ayu", "night-owl", "mono", "terminal"];
 // Hasta la 0.6.16 solo existía Clawd, como casilla.
 if (settings.mascot === "openpets") settings.mascot = "";
 if ((settings as { clawd?: boolean }).clawd) {
@@ -67,7 +67,8 @@ function apply() {
   document.documentElement.classList.toggle("oled", settings.ui === "oled");
   if (preview) {
     // La muestra no tiene el foco: su cursor «inactivo» es el que se ve.
-    preview.options = { ...termOptions(), cursorInactiveStyle: settings.cursorStyle };
+    preview.options = { ...termOptions(), cursorInactiveStyle: settings.cursorStyle };
+    drawPreview();
   }
   notify();
 }
@@ -81,6 +82,22 @@ const SAMPLE = [
   "0Oo 1lI {}[] => != ñáü €", "", "> ",
 ].join("\r\n");
 
+/** Con claude-skins se enseña el aspecto elegido sobre el fondo del terminal. */
+function drawPreview() {
+  if (!preview) return;
+  const hex = currentTheme().background!.slice(1);
+  const light = [0, 2, 4].reduce((sum, i) => sum + parseInt(hex.slice(i, i + 2), 16), 0) > 382;
+  preview.reset();
+  preview.write(settings.skins && SKINS.includes(settings.skin) ? skinSample(settings.skin, light) : SAMPLE);
+}
+
+/** Las que usan un modelo, con cargo a tu cuota. Las demás solo dibujan. */
+const MASCOT_COST: Record<string, string> = {
+  "clawd-buddy": "Gasta tokens solo si hablas con Clawd (/clawd chat): cada respuesta envía a un modelo (haiku, salvo que lo cambies) parte de tu conversación.",
+  "clawd-pet": "Gasta tokens al pedir ideas (/clawd ideas). Por defecto también las pide solo tras las respuestas: Telar lo desactiva la primera vez; /clawd ideas on lo reactiva.",
+};
+const mascotCost = (m: string) => MASCOT_COST[m] ?? (m ? "No gasta tokens: solo dibuja." : "");
+
 /** Rellena los controles con los valores actuales. */
 function fill() {
   const t = currentTheme();
@@ -88,7 +105,8 @@ function fill() {
   for (const k of ["ui", "skin", "font", "theme", "cursorStyle", "keepAwake", "plan", "minBattery", "shortcut"] as const) get<HTMLSelectElement>(`s-${k}`).value = settings[k];
   for (const k of ["size", "lineHeight", "letterSpacing", "scrollback", "deleteArchived", "closeIdle"] as const) get<HTMLInputElement>(`s-${k}`).value = String(settings[k]);
   for (const k of ["cursorBlink", "showModel", "notify", "restore", "closeToTray", "remoteControl", "phonePush", "skins"] as const) get<HTMLInputElement>(`s-${k}`).checked = settings[k];
-  get<HTMLSelectElement>("s-mascot").value = settings.mascot;
+  get<HTMLSelectElement>("s-mascot").value = settings.mascot;
+  get("s-mascot-note").textContent = mascotCost(settings.mascot);
   for (const k of COLORS) get<HTMLInputElement>(`s-${k}`).value = t[k]!;
 }
 
@@ -151,7 +169,7 @@ export function initSettings(onChange: () => void) {
     try {
       await invoke("plugin_install", { name: choice === "clawd" ? "busy-clawd" : choice });
       update({ mascot: choice });
-      note.textContent = "Listo: saldrá en los terminales que abras desde ahora.";
+      note.textContent = `Listo: saldrá en los terminales que abras desde ahora. ${mascotCost(choice)}`;
     } catch (e) {
       mascot.value = settings.mascot;
       note.textContent = String(e);
@@ -194,7 +212,7 @@ export async function openSettings() {
   dialog.showModal();
   preview = new Terminal({ ...termOptions(), cols: 38, rows: 14, disableStdin: true, cursorInactiveStyle: settings.cursorStyle });
   preview.open(get("s-preview"));
-  preview.write(SAMPLE);
+  drawPreview();
   // xterm no dibuja el cursor hasta que recibe el foco por primera vez.
   preview.focus();
   get("s-font").focus();
