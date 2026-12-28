@@ -1,10 +1,10 @@
 :root {
   color-scheme: dark;
-  --bg: #1a1b1e;
-  --side: #222428;
-  --hover: #2b2e33;
-  --active: #363a41;
-  --line: #34373d;
+  --bg: #101114;
+  --side: #16171a;
+  --hover: #1f2125;
+  --active: #2a2c31;
+  --line: #27292e;
   --text: #e3e4e6;
   --dim: #9a9ea6;
   --work: #8fb4e8;

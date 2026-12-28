@@ -27,7 +27,7 @@ function app(name: string, light: boolean, colors: string): AppTheme {
 }
 
 export const APP_THEMES: Record<string, AppTheme> = {
-  "": app("Oscuro", false, "1a1b1e 222428 2b2e33 363a41 34373d e3e4e6 9a9ea6"),
+  "": app("Oscuro", false, "101114 16171a 1f2125 2a2c31 27292e e3e4e6 9a9ea6"),
   oled: app("Negro OLED", false, "000000 000000 141416 202024 242428 e3e4e6 9a9ea6"),
   midnight: app("Medianoche", false, "0f1524 151d30 1e2942 2a3756 27324d dbe3f4 8e9ab8"),
   nord: app("Nórdico", false, "2e3440 353c4a 3f4758 4b5468 454e60 e5e9f0 a3adbf"),
@@ -40,7 +40,7 @@ export const APP_THEMES: Record<string, AppTheme> = {
 };
 
 export const THEMES: Record<string, ITheme> = {
-  "Telar": theme("1a1b1e e3e4e6 e3e4e6 46505f", "2b2e33 ec8f84 7fc8a9 e8b65a 8fb4e8 c9a3dc 7cc5d0 d0d2d6 6d727b f5aaa1 9fdcc0 f2cb80 b0cbf2 dcbdea a0dbe4 ffffff"),
+  "Telar": theme("101114 e3e4e6 e3e4e6 3d4654", "222428 ec8f84 7fc8a9 e8b65a 8fb4e8 c9a3dc 7cc5d0 d0d2d6 6d727b f5aaa1 9fdcc0 f2cb80 b0cbf2 dcbdea a0dbe4 ffffff"),
   "OLED (negro)": theme("000000 e3e4e6 e3e4e6 33415c", "1c1c1c ec8f84 7fc8a9 e8b65a 8fb4e8 c9a3dc 7cc5d0 d0d2d6 6d727b f5aaa1 9fdcc0 f2cb80 b0cbf2 dcbdea a0dbe4 ffffff"),
   "Campbell (Windows)": theme("0c0c0c cccccc ffffff 3a4a5e", "0c0c0c c50f1f 13a10e c19c00 0037da 881798 3a96dd cccccc 767676 e74856 16c60c f9f1a5 3b78ff b4009e 61d6d6 f2f2f2"),
   "Catppuccin Mocha": theme("1e1e2e cdd6f4 f5e0dc 585b70", "45475a f38ba8 a6e3a1 f9e2af 89b4fa f5c2e7 94e2d5 bac2de 585b70 f38ba8 a6e3a1 f9e2af 89b4fa f5c2e7 94e2d5 a6adc8"),

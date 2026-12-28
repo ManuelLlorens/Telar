@@ -171,6 +171,11 @@ pub fn show(app: &AppHandle) {
 }
 
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
+    // La versión de desarrollo no toca el arranque de Windows.
+    if !cfg!(debug_assertions) {
+        let handle = app.clone();
+        std::thread::spawn(move || keep_autostart(&handle));
+    }
     let mut tray = TrayIconBuilder::with_id("main")
         .tooltip("Telar")
         .menu(&menu(app, &[])?)
@@ -265,6 +270,44 @@ pub fn system_ready(app: AppHandle, close_to_tray: bool) {
     }
 }
 
+/// Fichero que recuerda que se quiso abrir con Windows: al reinstalar, el desinstalador borra la entrada del registro.
+fn autostart_mark(app: &AppHandle) -> Option<std::path::PathBuf> {
+    Some(app.path().app_local_data_dir().ok()?.join("autostart"))
+}
+
+/// La entrada está aunque se haya desactivado desde el Administrador de tareas, y eso se respeta.
+#[cfg(windows)]
+fn autostart_entry(app: &AppHandle) -> bool {
+    let mut cmd = std::process::Command::new("reg");
+    cmd.args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", &app.package_info().name]);
+    std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000); // sin ventana de consola
+    cmd.output().is_ok_and(|o| o.status.success())
+}
+
+#[cfg(not(windows))]
+fn autostart_entry(app: &AppHandle) -> bool {
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+fn remember_autostart(app: &AppHandle, on: bool) {
+    let Some(mark) = autostart_mark(app) else { return };
+    if on {
+        let _ = mark.parent().map(std::fs::create_dir_all);
+        let _ = std::fs::write(mark, "");
+    } else {
+        let _ = std::fs::remove_file(mark);
+    }
+}
+
+/// Al arrancar: apunta lo que hay y repone la entrada si una reinstalación se la llevó.
+fn keep_autostart(app: &AppHandle) {
+    if autostart_entry(app) {
+        remember_autostart(app, true);
+    } else if autostart_mark(app).is_some_and(|m| m.exists()) {
+        let _ = app.autolaunch().enable();
+    }
+}
+
 #[tauri::command(async)]
 pub fn autostart_get(app: AppHandle) -> Res<bool> {
     app.autolaunch().is_enabled().map_err(err)
@@ -276,7 +319,9 @@ pub fn autostart_set(app: AppHandle, on: bool) -> Res<()> {
         return Err("Abrir con Windows solo se puede cambiar en la app instalada.".into());
     }
     let launcher = app.autolaunch();
-    if on { launcher.enable() } else { launcher.disable() }.map_err(err)
+    if on { launcher.enable() } else { launcher.disable() }.map_err(err)?;
+    remember_autostart(&app, on);
+    Ok(())
 }
 
 #[cfg(test)]
