@@ -467,6 +467,4 @@ export const EN: Record<string, string> = {
   "Razonamiento": "Thinking",
   "Razonamiento: {n}": "Thinking: {n}",
   "Esfuerzo": "Effort",
-  "Respuestas": "Answers",
-  "Salida por respuesta": "Output per answer",
 };

@@ -465,7 +465,7 @@ main { container-type: inline-size; }
 #settings .links { justify-content: flex-start; }
 
 /* Cronología. Las series usan colores propios, distinguibles también con daltonismo. */
-#timeline-dialog { --session: light-dark(#257de0, #338ced); --agent: light-dark(#f47230, #e76624); --shell: light-dark(#00b894, #00a888); --thinking: light-dark(#6a4ce2, #9887ef); width: 96vw; max-width: 1600px; height: 92vh; max-height: 92vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#timeline-dialog { --session: light-dark(#257de0, #338ced); --agent: light-dark(#f47230, #e76624); --shell: light-dark(#00b894, #00a888); --thinking: light-dark(#c4005f, #d6006c); width: 96vw; max-width: 1600px; height: 92vh; max-height: 92vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 #timeline-dialog header { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 #timeline-dialog h2 { flex: 1; margin: 0; }
 #timeline-dialog .filters, #timeline-dialog .legend, #c-tiles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 10px; }
@@ -485,7 +485,7 @@ main { container-type: inline-size; }
 #c-chart text.name { fill: var(--text); font-size: 12px; }
 #c-chart [data-session] { cursor: pointer; }
 #c-chart .rule { stroke: var(--line); }
-#c-chart .tokens { fill: var(--dim); }
+#c-chart .tokens { fill: light-dark(#c2c5cb, #b8bbc2); }
 #c-chart .commit { fill: var(--text); }
 #c-chart rect.thinking { fill: var(--thinking); }
 #c-chart rect.work { fill: var(--session); }
@@ -496,8 +496,23 @@ main { container-type: inline-size; }
 #c-tip { position: fixed; z-index: 1; max-width: 360px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); box-shadow: 0 4px 16px #0005; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; }
 #timeline-dialog details { margin-top: 16px; }
 #timeline-dialog summary { cursor: pointer; font-weight: 600; }
-:is(#c-table, #c-effort) table { width: 100%; margin-top: 8px; border-collapse: collapse; }
-:is(#c-table, #c-effort) th, :is(#c-table, #c-effort) td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
-:is(#c-table, #c-effort) th:first-child, :is(#c-table, #c-effort) td:first-child { text-align: left; overflow-wrap: anywhere; }
-:is(#c-table, #c-effort) th { font-weight: 600; color: var(--dim); }
-:is(#c-table, #c-effort) td button { padding: 0; border: 0; text-align: left; text-decoration: underline; }
+#c-table table { width: 100%; margin-top: 8px; border-collapse: collapse; }
+#c-table th, #c-table td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+#c-table th:first-child, #c-table td:first-child { text-align: left; overflow-wrap: anywhere; }
+#c-table th { font-weight: 600; color: var(--dim); }
+#c-table td button { padding: 0; border: 0; text-align: left; text-decoration: underline; }
+
+/* Niveles de esfuerzo: un solo tono, más oscuro cuanto más alto; gris si no consta. */
+#c-effort { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 32px; margin-top: 10px; }
+#c-effort svg { width: 180px; height: 180px; flex: none; }
+#c-effort svg > * { stroke: var(--side); stroke-width: 0.02; }
+#c-effort ul { margin: 0; padding: 0; list-style: none; font-size: 15px; }
+#c-effort li { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+#c-effort li i { width: 14px; height: 14px; border-radius: 3px; }
+#c-effort li span { min-width: 80px; }
+.level-0 { fill: var(--line); background: var(--line); }
+.level-1 { fill: #cfc6f7; background: #cfc6f7; }
+.level-2 { fill: #a795f0; background: #a795f0; }
+.level-3 { fill: #7f64e8; background: #7f64e8; }
+.level-4 { fill: #5c3fd0; background: #5c3fd0; }
+.level-5 { fill: #3d2796; background: #3d2796; }

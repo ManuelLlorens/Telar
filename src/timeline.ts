@@ -269,23 +269,36 @@ function summary(sessions: Session[]) {
   byEffort(answers);
 }
 
-/** Cuánto se lleva cada nivel de esfuerzo, subagentes incluidos. */
+/** Tarta de la salida que se lleva cada nivel de esfuerzo, subagentes incluidos. */
 function byEffort(answers: Answer[]) {
-  const table = document.createElement("table");
-  const head = table.createTHead().insertRow();
-  for (const h of [tr("Esfuerzo"), tr("Respuestas"), tr("Salida"), tr("Razonamiento"), tr("Salida por respuesta")]) {
-    head.append(deps.el("th", "", h));
-  }
-  const body = table.createTBody();
-  EFFORTS.forEach((name, level) => {
+  const levels = EFFORTS.map((name, level) => {
     const own = answers.filter((a) => a[5] === level);
-    if (!own.length) return;
-    const row = body.insertRow();
-    for (const cell of [name, own.length, number.format(sum(own, 1)), thinking(own), number.format(Math.round(sum(own, 1) / own.length))]) {
-      row.insertCell().textContent = String(cell);
-    }
-  });
-  get("c-effort").replaceChildren(table);
+    return { name, level, own, output: sum(own, 1) };
+  }).filter((l) => l.output);
+  const all = levels.reduce((n, l) => n + l.output, 0);
+  if (!all) return void get("c-effort").replaceChildren();
+  const pie = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  pie.setAttribute("viewBox", "-1 -1 2 2");
+  pie.setAttribute("role", "img");
+  pie.setAttribute("aria-label", tr("Consumo por nivel de esfuerzo"));
+  const legend = deps.el("ul");
+  let turn = 0;
+  for (const l of levels) {
+    const share = l.output / all;
+    const tip = `${l.name}\n${tr("{n} tokens de salida", { n: number.format(l.output) })}\n${tr("Razonamiento: {n}", { n: thinking(l.own) })}`;
+    const at = (t: number) => `${Math.sin(2 * Math.PI * t)} ${-Math.cos(2 * Math.PI * t)}`;
+    // Un arco que empieza donde acaba no se dibuja: la tarta entera es un círculo.
+    const slice = share > 0.9999
+      ? svg(pie, "circle", { r: 1, class: `level-${l.level}` })
+      : svg(pie, "path", { d: `M0 0L${at(turn)}A1 1 0 ${share > 0.5 ? 1 : 0} 1 ${at(turn + share)}Z`, class: `level-${l.level}` });
+    svg(slice, "title").textContent = tip;
+    turn += share;
+    const item = deps.el("li");
+    item.title = tip;
+    item.append(deps.el("i", `level-${l.level}`), deps.el("span", "", l.name), deps.el("b", "", `${Math.round(share * 100) || "<1"} %`));
+    legend.append(item);
+  }
+  get("c-effort").replaceChildren(pie, legend);
 }
 
 function move(from: number, to: number) {
