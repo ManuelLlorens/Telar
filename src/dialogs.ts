@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
+import { tr } from "./i18n";
 
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -17,7 +18,7 @@ function accepted(dialog: HTMLDialogElement) {
 export async function askNewSession(cwd: string | undefined) {
   const dialog = get<HTMLDialogElement>("new-dialog");
   if (dialog.open) return;
-  cwd ??= (await pickFolder({ directory: true, title: "Carpeta de la nueva sesión" })) ?? undefined;
+  cwd ??= (await pickFolder({ directory: true, title: tr("Carpeta de la nueva sesión") })) ?? undefined;
   if (!cwd) return;
   let folder = cwd;
   const worktree = get<HTMLInputElement>("n-worktree");
@@ -32,7 +33,7 @@ export async function askNewSession(cwd: string | undefined) {
   get<HTMLFormElement>("n-form").reset();
   worktree.onchange = () => void show();
   get("n-pick").onclick = async () => {
-    const picked = await pickFolder({ directory: true, title: "Carpeta de la nueva sesión", defaultPath: folder });
+    const picked = await pickFolder({ directory: true, title: tr("Carpeta de la nueva sesión"), defaultPath: folder });
     if (picked) { folder = picked; await show(); }
   };
   const full = get<HTMLInputElement>("n-fullscreen");

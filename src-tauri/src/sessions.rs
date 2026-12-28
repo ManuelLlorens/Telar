@@ -1,4 +1,5 @@
 //! Lectura (solo lectura) de lo que Claude Code guarda en ~/.claude.
+use crate::i18n::tr;
 use rayon::prelude::*;
 use serde::Serialize;
 use serde_json::Value;
@@ -373,7 +374,7 @@ pub fn path_of(cache: &Cache, id: &str) -> Option<PathBuf> {
 /// Manda a la papelera la transcripción y su carpeta de datos auxiliares.
 pub fn delete(cache: &Cache, id: &str) -> Result<(), String> {
     if live().iter().any(|l| l.session_id == id) {
-        return Err("La sesión está en marcha. Ciérrala antes de borrarla.".into());
+        return Err(tr("La sesión está en marcha. Ciérrala antes de borrarla.", "The session is running. Close it before deleting it.").into());
     }
     // Solo rutas encontradas al listar: el id nunca se usa para construir una ruta.
     let files: Vec<PathBuf> = cache
@@ -385,13 +386,13 @@ pub fn delete(cache: &Cache, id: &str) -> Result<(), String> {
         .cloned()
         .collect();
     if files.is_empty() {
-        return Err("No se encuentra la sesión.".into());
+        return Err(tr("No se encuentra la sesión.", "Session not found.").into());
     }
     for f in files {
         let extra = f.with_extension("");
-        trash::delete(&f).map_err(|e| format!("No se pudo borrar la sesión: {e}"))?;
+        trash::delete(&f).map_err(|e| format!("{}: {e}", tr("No se pudo borrar la sesión", "Couldn't delete the session")))?;
         if extra.is_dir() {
-            trash::delete(&extra).map_err(|e| format!("No se pudieron borrar los datos auxiliares: {e}"))?;
+            trash::delete(&extra).map_err(|e| format!("{}: {e}", tr("No se pudieron borrar los datos auxiliares", "Couldn't delete the auxiliary data")))?;
         }
     }
     Ok(())

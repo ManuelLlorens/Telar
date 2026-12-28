@@ -22,6 +22,8 @@ const PALETTES: Record<string, [string, string]> = {
 
 export const SKINS = Object.keys(PALETTES);
 
+import { tr } from "./i18n";
+
 /** Una pantalla de ejemplo con los colores del aspecto; es una aproximación, no lo dibuja el mod. */
 export function skinSample(name: string, light: boolean) {
   const [user, fg, muted, read, write, run, surface, zebra, ok, err] = PALETTES[name][light ? 1 : 0].split(" ");
@@ -32,18 +34,18 @@ export function skinSample(name: string, light: boolean) {
   const on = (v: string, text: string) => `\x1b[${code(v, 48)}m${text}\x1b[49m`;
   return [
     c(user, "╭──────────────────────────────────╮"),
-    `${c(user, "│")} ${c(fg, "Corrige la suma".padEnd(32))} ${c(user, "│")}`,
+    `${c(user, "│")} ${c(fg, tr("Corrige la suma").padEnd(32))} ${c(user, "│")}`,
     c(user, "╰──────────────────────────────────╯"),
     `${c(read, "● Read")}  ${c(muted, "src/suma.ts")}`,
     `${c(write, "● Edit")}  ${c(muted, "src/suma.ts")}`,
     `  ${c(err, "- return a - b")}`,
     `  ${c(ok, "+ return a + b")}`,
     `${c(run, "● Run")}   ${c(muted, "npm test")}`,
-    on(surface, c(fg, "\x1b[1m Prueba          Resultado        \x1b[22m")),
-    c(fg, " suma            bien             "),
-    on(zebra, c(fg, " resta           bien             ")),
-    `${c(user, "◆")} ${c(muted, "Hecho en 5s · 3 herramientas")}`,
+    on(surface, c(fg, `\x1b[1m ${tr("Prueba").padEnd(16)}${tr("Resultado").padEnd(17)}\x1b[22m`)),
+    c(fg, ` ${tr("suma").padEnd(16)}${tr("bien").padEnd(17)}`),
+    on(zebra, c(fg, ` ${tr("resta").padEnd(16)}${tr("bien").padEnd(17)}`)),
+    `${c(user, "◆")} ${c(muted, tr("Hecho en 5s · 3 herramientas"))}`,
     "",
-    `${c(read, "▰▰▱▱▱▱▱▱")} ${c(muted, "24 % contexto")}`,
+    `${c(read, "▰▰▱▱▱▱▱▱")} ${c(muted, tr("24 % contexto"))}`,
   ].join("\r\n") + "\x1b[?25l";
 }

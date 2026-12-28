@@ -1,0 +1,23 @@
+Proyecto
+Nuevos
+Salida
+De caché
+Peso estimado
+Inactiva · hace {since}
+Inactiva · desde {since}
+Oscuro
+Negro OLED
+Medianoche
+Nórdico
+Bosque
+Carbón cálido
+Claro
+Crema
+Niebla
+Salvia
+Telar claro
+Gruvbox claro
+OLED (negro)
+Solarized oscuro
+GitHub claro
+Solarized claro

@@ -59,6 +59,10 @@ export const blocks = (text: string): { kind: 'código' | 'tabla'; text: string 
   return found
 }
 
+// En inglés si Telar lo está; los tipos de bloque se siguen llamando en español.
+const EN: Record<string, string> = { código: 'code', tabla: 'table', copiar: 'copy', Copiado: 'Copied', 'No se ha podido copiar': 'Couldn’t copy' }
+const say = (text: string, english: boolean): string => (english ? EN[text] ?? text : text)
+
 // Solo se numeran cuando hay varios del mismo tipo.
 const numbered = (all: { kind: string }[], i: number): string => {
   const same = all.filter(b => b.kind === all[i]?.kind)
@@ -93,9 +97,12 @@ export const register: Register = on => {
     if (bubble === '' && copyable.length === 0) return next(e)
     const paint = (await $.env.get('TELAR_LIGHT')) === '1' ? LIGHT : DARK
 
+    // Telar lo pone al abrir un terminal con la interfaz en inglés.
+    const english = (await $.env.get('TELAR_LANG')) === 'en'
+
     const copy = async (value: string) => {
       const { isCopied } = await $.ui.copy({ text: value, surface: e.surface })
-      $.ui.toast(isCopied ? 'Copiado' : 'No se ha podido copiar')
+      $.ui.toast(say(isCopied ? 'Copiado' : 'No se ha podido copiar', english))
     }
 
     return (
@@ -108,7 +115,7 @@ export const register: Register = on => {
             {copyable.map((block, i) => (
               <Button
                 key={`copy-${i}`}
-                label={`⧉ copiar ${block.kind}${numbered(copyable, i)}`}
+                label={`⧉ ${say('copiar', english)} ${say(block.kind, english)}${numbered(copyable, i)}`}
                 onPress={() => void copy(block.text)}
               />
             ))}

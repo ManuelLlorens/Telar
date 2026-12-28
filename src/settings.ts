@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { LANG, type LangChoice, tr } from "./i18n";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { type ITerminalOptions, type ITheme, Terminal } from "@xterm/xterm";
 import { SKINS, skinSample } from "./skins";
@@ -9,7 +10,7 @@ const COLORS = ["background", "foreground", "cursor", "selectionBackground"] as 
 type Color = (typeof COLORS)[number];
 
 const DEFAULTS = {
-  font: "Cascadia Mono", size: 14, ligatures: true, lineHeight: 1, letterSpacing: 0,
+  lang: "auto" as LangChoice, font: "Cascadia Mono", size: 14, ligatures: true, lineHeight: 1, letterSpacing: 0,
   mode: "fixed" as "fixed" | "system", ui: "", uiLight: "light", uiDark: "", themeLight: "Telar claro", themeDark: "Telar", border: "auto" as "auto" | "always" | "never", skins: false, chat: false, skin: "noir", skinSent: "noir", theme: "Telar", colors: {} as Record<string, Partial<Record<Color, string>>>,
   cursorStyle: "block" as "block" | "bar" | "underline", cursorBlink: true,
   scrollback: 10000, showModel: true, plan: "always" as "free" | "always" | "approve",
@@ -115,8 +116,8 @@ function apply() {
 }
 
 const SAMPLE = [
-  "\x1b[1mClaude Code\x1b[0m  \x1b[2m~\\proyecto\x1b[0m", "",
-  "\x1b[32m●\x1b[0m He corregido la función:", "",
+  `\x1b[1mClaude Code\x1b[0m  \x1b[2m~\\${tr("proyecto")}\x1b[0m`, "",
+  `\x1b[32m●\x1b[0m ${tr("He corregido la función:")}`, "",
   "  \x1b[31m- return a - b\x1b[0m", "  \x1b[32m+ return a + b\x1b[0m", "",
   "\x1b[30m███\x1b[31m███\x1b[32m███\x1b[33m███\x1b[34m███\x1b[35m███\x1b[36m███\x1b[37m███\x1b[0m",
   "\x1b[90m███\x1b[91m███\x1b[92m███\x1b[93m███\x1b[94m███\x1b[95m███\x1b[96m███\x1b[97m███\x1b[0m", "",
@@ -135,8 +136,8 @@ function chatSample(light: boolean) {
     pad + color(edge, `╰${"─".repeat(28)}╯`),
   ];
   return [
-    ...bubble("        ", mine, ["¿Arreglas la suma?".padEnd(26)]), "",
-    ...bubble("", theirs, [color(name, "Claude".padEnd(26)), "Hecho. ¿Paso las pruebas?".padEnd(26)]), "",
+    ...bubble("        ", mine, [tr("¿Arreglas la suma?").padEnd(26)]), "",
+    ...bubble("", theirs, [color(name, "Claude".padEnd(26)), tr("Hecho. ¿Paso las pruebas?").padEnd(26)]), "",
     "\x1b[2m  Read 1 file\x1b[0m", "> ",
   ].join("\r\n");
 }
@@ -169,7 +170,7 @@ function swatches(id: string, list: [value: string, name: string, bg: string, fg
     sample.style.background = bg;
     sample.style.color = fg;
     sample.append("Aa", ...dots.map((c) => Object.assign(document.createElement("i"), { style: `background:${c}` })));
-    b.append(sample, name);
+    b.append(sample, tr(name));
     b.onclick = () => pick(value);
     return b;
   }));
@@ -194,10 +195,10 @@ function fillThemes() {
 
 /** Las que usan un modelo, con cargo a tu cuota. Las demás solo dibujan. */
 const MASCOT_COST: Record<string, string> = {
-  "clawd-buddy": "Gasta tokens solo si hablas con Clawd (/clawd chat): cada respuesta envía a un modelo (haiku, salvo que lo cambies) parte de tu conversación.",
-  "clawd-pet": "Gasta tokens al pedir ideas (/clawd ideas). Por defecto también las pide solo tras las respuestas: Telar lo desactiva la primera vez; /clawd ideas on lo reactiva.",
+  "clawd-buddy": tr("Gasta tokens solo si hablas con Clawd (/clawd chat): cada respuesta envía a un modelo (haiku, salvo que lo cambies) parte de tu conversación."),
+  "clawd-pet": tr("Gasta tokens al pedir ideas (/clawd ideas). Por defecto también las pide solo tras las respuestas: Telar lo desactiva la primera vez; /clawd ideas on lo reactiva."),
 };
-const mascotCost = (m: string) => MASCOT_COST[m] ?? (m ? "No gasta tokens: solo dibuja." : "");
+const mascotCost = (m: string) => MASCOT_COST[m] ?? (m ? tr("No gasta tokens: solo dibuja.") : "");
 
 /** Rellena los controles con los valores actuales. */
 function fill() {
@@ -205,7 +206,9 @@ function fill() {
   fillThemes();
   get("skin-row").hidden = !settings.skins;
   get<HTMLSelectElement>("s-conv").value = settings.chat ? "chat" : settings.skins ? "skins" : "";
-  for (const k of ["border", "skin", "font", "cursorStyle", "keepAwake", "plan", "minBattery", "shortcut"] as const) get<HTMLSelectElement>(`s-${k}`).value = settings[k];
+  for (const k of ["lang", "border", "skin", "font", "cursorStyle", "keepAwake", "plan", "minBattery", "shortcut"] as const) get<HTMLSelectElement>(`s-${k}`).value = settings[k];
+  // El idioma se aplica al arrancar.
+  get("s-lang-note").hidden = settings.lang === "auto" || settings.lang === LANG;
   for (const k of ["size", "lineHeight", "letterSpacing", "scrollback", "deleteArchived", "closeIdle"] as const) get<HTMLInputElement>(`s-${k}`).value = String(settings[k]);
   for (const k of ["ligatures", "cursorBlink", "showModel", "notify", "restore", "closeToTray", "remoteControl", "phonePush"] as const) get<HTMLInputElement>(`s-${k}`).checked = settings[k];
   get<HTMLSelectElement>("s-mascot").value = settings.mascot;
@@ -241,8 +244,8 @@ export function initSettings(onChange: () => void) {
   options("s-skin", SKINS);
   options("s-font", [settings.font]);
 
-  for (const k of ["border", "skin", "font", "cursorStyle", "keepAwake", "plan", "minBattery", "shortcut"] as const) {
-    get<HTMLSelectElement>(`s-${k}`).onchange = (e) => update({ [k]: (e.target as HTMLSelectElement).value });
+  for (const k of ["lang", "border", "skin", "font", "cursorStyle", "keepAwake", "plan", "minBattery", "shortcut"] as const) {
+    get<HTMLSelectElement>(`s-${k}`).onchange = (e) => { update({ [k]: (e.target as HTMLSelectElement).value }); if (k === "lang") fill(); };
   }
   for (const b of get("s-mode").children as HTMLCollectionOf<HTMLElement>) b.onclick = () => {
     editing = slot();
@@ -278,11 +281,11 @@ export function initSettings(onChange: () => void) {
     const choice = mascot.value;
     if (!choice) { note.textContent = ""; return update({ mascot: "" }); }
     mascot.disabled = true;
-    note.textContent = "Descargando…";
+    note.textContent = tr("Descargando…");
     try {
       await invoke("plugin_install", { name: choice === "clawd" ? "busy-clawd" : choice });
       update({ mascot: choice });
-      note.textContent = `Listo: saldrá en los terminales que abras desde ahora. ${mascotCost(choice)}`;
+      note.textContent = `${tr("Listo: saldrá en los terminales que abras desde ahora.")} ${mascotCost(choice)}`;
     } catch (e) {
       mascot.value = settings.mascot;
       note.textContent = String(e);
@@ -293,13 +296,13 @@ export function initSettings(onChange: () => void) {
   conv.onchange = async () => {
     const note = get("s-skins-note");
     let choice = conv.value;
-    note.textContent = choice === "chat" ? "Se verá en los terminales que abras desde ahora. Los botones de copiar necesitan «Pantalla completa»." : "";
+    note.textContent = choice === "chat" ? tr("Se verá en los terminales que abras desde ahora. Los botones de copiar necesitan «Pantalla completa».") : "";
     if (choice === "skins") {
       conv.disabled = true;
-      note.textContent = "Descargando…";
+      note.textContent = tr("Descargando…");
       try {
         await invoke("plugin_install", { name: "claude-skins" });
-        note.textContent = "Listo: se verá en los terminales que abras desde ahora.";
+        note.textContent = tr("Listo: se verá en los terminales que abras desde ahora.");
       } catch (e) {
         choice = settings.chat ? "chat" : "";
         note.textContent = String(e);

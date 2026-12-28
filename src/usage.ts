@@ -1,10 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
+import { tr } from "./i18n";
 
 interface Limit { kind: string; percent: number; resets_at: string | null; severity?: string; scope?: unknown }
 interface Usage { fetchedAt: number; limits: Limit[] }
 
 const STALE = 5 * 60_000;
-const NAMES: Record<string, string> = { session: "5 horas", weekly_all: "Semana" };
+const NAMES: Record<string, string> = { session: tr("5 horas"), weekly_all: tr("Semana") };
 let asking = false;
 let lastAsk = 0;
 let sig = "";
@@ -22,7 +23,7 @@ function nameOf(l: Limit) {
   if (NAMES[l.kind]) return NAMES[l.kind];
   const s = l.scope as { model?: { display_name?: string }; display_name?: string } | string | null | undefined;
   const scope = typeof s === "string" ? s : s?.model?.display_name ?? s?.display_name;
-  return scope ? `Semana ${scope}` : l.kind.replace(/_/g, " ");
+  return scope ? tr("Semana {scope}", { scope }) : l.kind.replace(/_/g, " ");
 }
 
 function draw(u: Usage) {
@@ -37,9 +38,9 @@ function draw(u: Usage) {
   box.hidden = !rows.length;
   box.classList.toggle("asking", asking);
   box.title = [
-    "Uso de tu plan de Claude",
-    ...rows.map((r) => `${r.name}: ${r.pct} %${r.left ? `, se reinicia en ${r.left}` : ""}`),
-    `Actualizado ${age < 1 ? "ahora" : `hace ${age} min`}. Clic para actualizar.`,
+    tr("Uso de tu plan de Claude"),
+    ...rows.map((r) => `${r.name}: ${r.pct} %${r.left ? tr(", se reinicia en {left}", { left: r.left }) : ""}`),
+    age < 1 ? tr("Actualizado ahora. Clic para actualizar.") : tr("Actualizado hace {age} min. Clic para actualizar.", { age }),
   ].join("\n");
   box.replaceChildren(...rows.map((r) => {
     const row = document.createElement("span");

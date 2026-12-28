@@ -1,5 +1,5 @@
 //! Servidores MCP y conectores. Todo pasa por `claude mcp`: no se tocan sus archivos.
-use crate::{claude_command, err, spawn_terminal, Res, Terms};
+use crate::{claude_command, err, i18n::tr, spawn_terminal, Res, Terms};
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, process::Command};
 use tauri::{
@@ -32,7 +32,7 @@ fn folder(cwd: Option<String>) -> Res<PathBuf> {
     cwd.map(PathBuf::from)
         .filter(|p| p.is_dir())
         .or_else(std::env::home_dir)
-        .ok_or_else(|| "No se encuentra la carpeta.".into())
+        .ok_or_else(|| tr("No se encuentra la carpeta.", "Folder not found.").into())
 }
 
 fn run(cwd: Option<String>, args: &[&str]) -> Res<String> {
@@ -45,7 +45,7 @@ fn run(cwd: Option<String>, args: &[&str]) -> Res<String> {
     }
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000); // sin ventana de consola
-    let out = cmd.output().map_err(|e| format!("No se pudo ejecutar «claude»: {e}"))?;
+    let out = cmd.output().map_err(|e| format!("{}: {e}", tr("No se pudo ejecutar «claude»", "Couldn't run “claude”")))?;
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
     if out.status.success() {
         return Ok(stdout);
@@ -81,7 +81,7 @@ fn parse(line: &str) -> Option<Server> {
 /// Ni los nombres ni los valores pueden colarse como opciones de la orden.
 fn check(value: &str) -> Res<&str> {
     if value.trim().is_empty() || value.starts_with('-') {
-        return Err(format!("Valor no válido: «{value}»"));
+        return Err(format!("{}: «{value}»", tr("Valor no válido", "Invalid value")));
     }
     Ok(value)
 }
@@ -96,7 +96,7 @@ pub fn mcp_add(cwd: Option<String>, server: NewServer) -> Res<()> {
     let name = check(&server.name)?;
     let stdio = server.transport == "stdio";
     let mut args = vec!["add", "--transport", &server.transport, "--scope", &server.scope, name];
-    let (first, rest) = server.target.split_first().ok_or("Falta la URL o el comando.")?;
+    let (first, rest) = server.target.split_first().ok_or_else(|| tr("Falta la URL o el comando.", "Missing URL or command."))?;
     if !stdio {
         args.push(check(first)?);
     }

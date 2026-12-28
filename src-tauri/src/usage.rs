@@ -1,5 +1,5 @@
 //! Consumo del plan, tal como lo guarda Claude Code en su caché. No se leen credenciales.
-use crate::sessions::claude_dir;
+use crate::{i18n::tr, sessions::claude_dir};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{path::PathBuf, process::Command};
@@ -47,6 +47,6 @@ pub fn refresh() -> Result<(), String> {
         .stdin(std::process::Stdio::null());
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000); // sin ventana de consola
-    let out = cmd.output().map_err(|e| format!("No se pudo consultar el uso: {e}"))?;
-    if out.status.success() { Ok(()) } else { Err("Claude Code no devolvió el uso.".into()) }
+    let out = cmd.output().map_err(|e| format!("{}: {e}", tr("No se pudo consultar el uso", "Couldn't check usage")))?;
+    if out.status.success() { Ok(()) } else { Err(tr("Claude Code no devolvió el uso.", "Claude Code didn't return the usage.").into()) }
 }

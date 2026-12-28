@@ -2,6 +2,10 @@
 
 Gestor de sesiones de Claude Code: todas en el lateral, cada una en su terminal.
 
+> **Proyecto *vibe coded* con Claude.** El código, las pruebas y la documentación los ha escrito Claude
+> (con Claude Code) a partir de las indicaciones de su autor, sin una revisión del código línea a línea.
+> Tenlo en cuenta antes de usarlo. No es un producto de Anthropic.
+
 - `npm install`: dependencias
 - `npm run tauri dev`: desarrollo
 - `cargo test` (en `src-tauri`): pruebas

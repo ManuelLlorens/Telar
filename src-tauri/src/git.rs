@@ -18,7 +18,7 @@ fn parse(out: &str) -> Status {
     let mut s = Status::default();
     for line in out.lines() {
         if let Some(head) = line.strip_prefix("# branch.head ") {
-            s.branch = head.replace("(detached)", "sin rama");
+            s.branch = head.replace("(detached)", crate::i18n::tr("sin rama", "no branch"));
         } else if let Some(ab) = line.strip_prefix("# branch.ab ") {
             let mut n = ab.split(' ').map(|n| n.trim_start_matches(['+', '-']).parse().ok());
             (s.ahead, s.behind) = (n.next().flatten(), n.next().flatten());

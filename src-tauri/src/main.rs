@@ -3,6 +3,7 @@
 mod ask;
 mod detail;
 mod git;
+mod i18n;
 mod mcp;
 mod net;
 mod notify;
@@ -14,6 +15,7 @@ mod spend;
 mod system;
 mod usage;
 
+use i18n::tr;
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use std::{
     collections::HashMap,
@@ -45,6 +47,11 @@ impl Terms {
 }
 
 type Res<T> = Result<T, String>;
+
+const PLAN_PROMPT_EN: &str = "Before starting work that needs modifying files, running commands or several steps, \
+create a task list with the task tools and keep it up to date: mark each task in_progress before working on it and \
+completed as soon as you finish it, before starting the next one, without leaving the marks for the end; and add the \
+ones that come up. Questions answered without acting don't need it.";
 
 const PLAN_PROMPT: &str = "Antes de empezar un trabajo que requiera modificar archivos, ejecutar órdenes \
 o dar varios pasos, crea una lista de tareas con las herramientas de tareas y mantenla al día: marca cada \
@@ -98,7 +105,8 @@ fn arguments(o: &Options) -> Res<Vec<String>> {
     let safe = |v: &str| !v.starts_with('-') && v.chars().all(|c| c.is_ascii_alphanumeric() || "-_.[]".contains(c));
     for v in [&o.model, &o.permission, &o.worktree].into_iter().flatten() {
         if !safe(v) {
-            return Err(format!("Valor no válido: «{v}» (solo letras sin acentos, números, guiones y puntos)."));
+            let why = tr("solo letras sin acentos, números, guiones y puntos", "only unaccented letters, numbers, hyphens and dots");
+            return Err(format!("{}: «{v}» ({why}).", tr("Valor no válido", "Invalid value")));
         }
     }
     // El nombre es opcional: detrás va siempre otra opción o nada.
@@ -116,7 +124,7 @@ fn arguments(o: &Options) -> Res<Vec<String>> {
         add(&["--permission-mode", mode]);
     }
     if o.plan != "free" {
-        add(&["--append-system-prompt", PLAN_PROMPT]);
+        add(&["--append-system-prompt", tr(PLAN_PROMPT, PLAN_PROMPT_EN)]);
     }
     // Solo para las sesiones de Telar: no se cambia ~/.claude/settings.json.
     let mut settings = serde_json::Map::new();
@@ -156,7 +164,7 @@ fn term_open(
     output: Channel<InvokeResponseBody>,
 ) -> Res<u32> {
     if !Path::new(&cwd).is_dir() {
-        return Err(format!("La carpeta ya no existe: {cwd}"));
+        return Err(format!("{}: {cwd}", tr("La carpeta ya no existe", "The folder no longer exists")));
     }
     let mut cmd = claude_command(&cwd);
     cmd.arg(if resume { "--resume" } else { "--session-id" });
@@ -183,6 +191,9 @@ fn term_open(
             cmd.arg(dir);
             if options.light {
                 cmd.env("TELAR_LIGHT", "1");
+            }
+            if i18n::english() {
+                cmd.env("TELAR_LANG", "en");
             }
         }
     }
@@ -226,7 +237,7 @@ fn spawn_terminal(
     let mut child: Box<dyn Child + Send + Sync> = pair
         .slave
         .spawn_command(cmd)
-        .map_err(|e| format!("No se pudo ejecutar «claude»: {e}"))?;
+        .map_err(|e| format!("{}: {e}", tr("No se pudo ejecutar «claude»", "Couldn't run “claude”")))?;
     drop(pair.slave);
     let pid = child.process_id().unwrap_or(0);
     let mut reader = pair.master.try_clone_reader().map_err(err)?;
@@ -298,7 +309,7 @@ fn delete_session(cache: State<sessions::Cache>, id: String) -> Res<()> {
 #[tauri::command(async)]
 fn open_folder(app: AppHandle, path: String) -> Res<()> {
     if !Path::new(&path).is_dir() {
-        return Err(format!("La carpeta ya no existe: {path}"));
+        return Err(format!("{}: {path}", tr("La carpeta ya no existe", "The folder no longer exists")));
     }
     app.opener().open_path(path, None::<&str>).map_err(err)
 }
@@ -315,7 +326,7 @@ fn session_detail(
 
 #[tauri::command(async)]
 fn task_output(cache: State<sessions::Cache>, scans: State<detail::Scans>, id: String, task: String) -> Res<detail::Output> {
-    let path = sessions::path_of(&cache, &id).ok_or("No se encuentra la sesión.")?;
+    let path = sessions::path_of(&cache, &id).ok_or_else(|| tr("No se encuentra la sesión.", "Session not found."))?;
     detail::output(&scans, &path, &task)
 }
 
@@ -324,7 +335,7 @@ fn session_image(cache: State<sessions::Cache>, id: String, offset: u64, index: 
     sessions::path_of(&cache, &id)
         .and_then(|p| detail::image(&p, offset, index))
         .map(Response::new)
-        .ok_or_else(|| "No se pudo leer la imagen.".into())
+        .ok_or_else(|| tr("No se pudo leer la imagen.", "Couldn't read the image.").into())
 }
 
 #[tauri::command(async)]
@@ -348,7 +359,7 @@ const VIEWABLE: &[&str] = &[
 fn open_file(app: AppHandle, path: String, reveal: bool) -> Res<()> {
     let p = Path::new(&path);
     if !p.is_file() {
-        return Err(format!("El archivo ya no existe: {path}"));
+        return Err(format!("{}: {path}", tr("El archivo ya no existe", "The file no longer exists")));
     }
     let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     if !reveal && VIEWABLE.contains(&ext.as_str()) {
@@ -419,7 +430,7 @@ fn main() {
             delete_session, open_folder, list_fonts,
             session_detail, task_output, session_image, open_file, usage, usage_refresh,
             session_diff, is_repo, compact_windows, search::search, notify::notify, system::tray_state,
-            ask::question, git::git_status, servers::servers, servers::stop_servers, plugins::plugin_install, spend::spend, net::online, system::set_offline, system::set_shortcut, system::system_apply, system::system_ready, system::autostart_get, system::autostart_set, system::window_colors,
+            ask::question, git::git_status, servers::servers, servers::stop_servers, plugins::plugin_install, spend::spend, net::online, system::set_offline, system::set_shortcut, system::system_apply, system::system_ready, system::autostart_get, system::autostart_set, system::window_colors, system::set_language,
             mcp::mcp_list, mcp::mcp_add, mcp::mcp_remove, mcp::mcp_login
         ])
         .run(tauri::generate_context!())

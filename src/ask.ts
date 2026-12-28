@@ -1,5 +1,6 @@
 // Respuestas rápidas: botones para las preguntas de Claude, sin ir al terminal.
 import { invoke } from "@tauri-apps/api/core";
+import { tr } from "./i18n";
 
 export interface Question { question: string; header?: string; multiSelect?: boolean; options: { label: string; description?: string }[] }
 /** `menu`: las opciones que Claude Code presenta en el terminal. `text`: acabó el turno preguntando. */
@@ -62,13 +63,13 @@ export function answerBox(t: Target, ask: Ask, typing: boolean) {
 
   if (ask.kind === "text") {
     const row = el("div", "choices");
-    for (const word of ["Sí", "No"]) row.append(button(word, () => send(() => answerText(t, word))));
+    for (const word of [tr("Sí"), tr("No")]) row.append(button(word, () => send(() => answerText(t, word))));
     if (typing) {
       const form = el("form");
       const input = el("input");
-      input.placeholder = "Otra respuesta";
-      input.setAttribute("aria-label", "Otra respuesta");
-      form.append(input, el("button", "", "Enviar"));
+      input.placeholder = tr("Otra respuesta");
+      input.setAttribute("aria-label", tr("Otra respuesta"));
+      form.append(input, el("button", "", tr("Enviar")));
       form.onsubmit = (e) => {
         e.preventDefault();
         if (input.value.trim()) send(() => answerText(t, input.value.trim()));
@@ -83,7 +84,7 @@ export function answerBox(t: Target, ask: Ask, typing: boolean) {
   const direct = questions.length === 1 && !questions[0].multiSelect;
   let chosen = picks.get(t.key);
   if (chosen?.length !== questions.length) picks.set(t.key, (chosen = questions.map(() => new Set())));
-  const submit = button("Enviar", () => send(() => answerMenu(t, questions, chosen)));
+  const submit = button(tr("Enviar"), () => send(() => answerMenu(t, questions, chosen)));
   submit.className = "primary";
   const ready = () => (submit.disabled = chosen.some((c) => !c.size));
   questions.forEach((q, i) => {

@@ -1,5 +1,5 @@
 //! Integración con Windows: icono junto al reloj, arranque con el sistema y suspensión.
-use crate::{err, sessions, Res, Terms};
+use crate::{err, i18n::{self, tr}, sessions, Res, Terms};
 use std::{
     sync::atomic::{AtomicBool, AtomicU8, Ordering},
     time::Duration,
@@ -45,7 +45,7 @@ pub fn set_shortcut(app: AppHandle, shortcut: String) -> Res<()> {
             toggle(app);
         }
     })
-    .map_err(|_| format!("Otro programa ya usa el atajo {shortcut}."))
+    .map_err(|_| format!("{} {shortcut}.", tr("Otro programa ya usa el atajo", "Another program already uses the shortcut")))
 }
 
 /// Muestra la ventana en la sesión indicada (desde el icono o un aviso).
@@ -70,8 +70,8 @@ fn menu(app: &AppHandle, waiting: &[Waiting]) -> tauri::Result<Menu<tauri::Wry>>
     if !waiting.is_empty() {
         menu.append(&PredefinedMenuItem::separator(app)?)?;
     }
-    menu.append(&MenuItem::with_id(app, "open", "Abrir Telar", true, None::<&str>)?)?;
-    menu.append(&MenuItem::with_id(app, "quit", "Salir", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "open", tr("Abrir Telar", "Open Telar"), true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "quit", tr("Salir", "Quit"), true, None::<&str>)?)?;
     Ok(menu)
 }
 
@@ -110,10 +110,15 @@ pub fn tray_state(app: AppHandle, waiting: Vec<Waiting>, running: usize) -> Res<
     let Some(tray) = app.tray_by_id("main") else { return Ok(()) };
     let mut tip = vec![];
     if n > 0 {
-        tip.push(if n == 1 { "1 sesión te espera".to_string() } else { format!("{n} sesiones te esperan") });
+        tip.push(match (n, i18n::english()) {
+            (1, false) => "1 sesión te espera".to_string(),
+            (_, false) => format!("{n} sesiones te esperan"),
+            (1, true) => "1 session is waiting for you".to_string(),
+            (_, true) => format!("{n} sessions are waiting for you"),
+        });
     }
     if running > 0 {
-        tip.push(format!("{running} trabajando"));
+        tip.push(format!("{running} {}", tr("trabajando", "working")));
     }
     let tip = if tip.is_empty() { "Telar".to_string() } else { format!("Telar: {}", tip.join(", ")) };
     tray.set_tooltip(Some(tip)).map_err(err)?;
@@ -288,6 +293,16 @@ pub fn system_apply(app: AppHandle, awake: State<KeepAwake>, close_to_tray: bool
     }
 }
 
+/// Lo que dibuja el lado nativo pasa al idioma de la interfaz.
+#[tauri::command]
+pub fn set_language(app: AppHandle, lang: String) -> Res<()> {
+    i18n::set_english(lang == "en");
+    match app.tray_by_id("main") {
+        Some(t) => t.set_menu(Some(menu(&app, &[]).map_err(err)?)).map_err(err),
+        None => Ok(()),
+    }
+}
+
 #[tauri::command]
 pub fn set_offline(awake: State<KeepAwake>, offline: bool) {
     awake.offline.store(offline, Ordering::Relaxed);
@@ -347,7 +362,7 @@ pub fn autostart_get(app: AppHandle) -> Res<bool> {
 #[tauri::command(async)]
 pub fn autostart_set(app: AppHandle, on: bool) -> Res<()> {
     if cfg!(debug_assertions) {
-        return Err("Abrir con Windows solo se puede cambiar en la app instalada.".into());
+        return Err(tr("Esto solo se puede cambiar en la app instalada.", "This can only be changed in the installed app.").into());
     }
     let launcher = app.autolaunch();
     if on { launcher.enable() } else { launcher.disable() }.map_err(err)?;

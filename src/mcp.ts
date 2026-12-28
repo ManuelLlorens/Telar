@@ -5,6 +5,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal } from "@xterm/xterm";
+import { tr } from "./i18n";
 import { termOptions } from "./settings";
 
 interface Server { name: string; target: string; state: "ok" | "auth" | "error" | "other"; detail: string }
@@ -14,7 +15,7 @@ interface Deps {
 }
 
 const WEB = "https://claude.ai/customize/connectors";
-const DETAIL = { ok: "Conectado", auth: "Falta autenticar", error: "No conecta", other: "" };
+const DETAIL = { ok: tr("Conectado"), auth: tr("Falta autenticar"), error: tr("No conecta"), other: "" };
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 let deps: Deps;
 /** Carpeta de la sesión actual: de ella dependen los servidores de ámbito local y de proyecto. */
@@ -25,11 +26,11 @@ let login: { key: string; term: Terminal } | undefined;
 async function load() {
   const mine = ++request;
   const list = get("m-list");
-  list.replaceChildren(deps.el("p", "hint", "Comprobando los servidores… puede tardar unos segundos."));
+  list.replaceChildren(deps.el("p", "hint", tr("Comprobando los servidores… puede tardar unos segundos.")));
   try {
     const servers = await invoke<Server[]>("mcp_list", { cwd });
     if (mine !== request) return;
-    list.replaceChildren(...(servers.length ? servers.map(row) : [deps.el("p", "hint", "No hay servidores configurados.")]));
+    list.replaceChildren(...(servers.length ? servers.map(row) : [deps.el("p", "hint", tr("No hay servidores configurados."))]));
   } catch (e) {
     if (mine === request) list.replaceChildren(deps.el("p", "hint", String(e)));
   }
@@ -38,7 +39,7 @@ async function load() {
 function row(s: Server) {
   const connector = s.name.startsWith("claude.ai ");
   const plugin = s.name.startsWith("plugin:");
-  const origin = connector ? "Conector de claude.ai" : plugin ? "De un plugin" : "";
+  const origin = connector ? tr("Conector de claude.ai") : plugin ? tr("De un plugin") : "";
   const line = deps.el("div", "server");
   const info = deps.el("div", "info");
   info.append(
@@ -48,13 +49,13 @@ function row(s: Server) {
   info.title = `${s.name}\n${s.target}\n${s.detail}`;
   line.append(deps.el("span", `dot ${s.state}`), info);
   if (s.state === "auth") {
-    const b = deps.el("button", "", "Autenticar");
+    const b = deps.el("button", "", tr("Autenticar"));
     b.onclick = () => void authenticate(s.name).catch(deps.toast);
     line.append(b);
   }
   // Los conectores se quitan en claude.ai y los de un plugin, con el plugin.
   if (!connector && !plugin) {
-    const b = deps.el("button", "", "Quitar");
+    const b = deps.el("button", "", tr("Quitar"));
     b.onclick = () => void remove(s.name).catch(deps.toast);
     line.append(b);
   }
@@ -62,8 +63,8 @@ function row(s: Server) {
 }
 
 async function remove(name: string) {
-  const ok = await ask(`Se quitará «${name}» de la configuración de Claude Code.`, {
-    title: "Quitar servidor MCP", kind: "warning", okLabel: "Quitar", cancelLabel: "Cancelar",
+  const ok = await ask(tr("Se quitará «{name}» de la configuración de Claude Code.", { name }), {
+    title: tr("Quitar servidor MCP"), kind: "warning", okLabel: tr("Quitar"), cancelLabel: tr("Cancelar"),
   });
   if (!ok) return;
   await invoke("mcp_remove", { cwd, name });
@@ -108,10 +109,10 @@ const words = (s: string) => [...s.matchAll(/(?:"[^"]*"|[^\s"])+/g)].map((m) => 
 
 function transportChanged() {
   const stdio = get<HTMLSelectElement>("m-transport").value === "stdio";
-  get("m-target-label").textContent = stdio ? "Comando" : "URL";
-  get("m-extra-label").textContent = stdio ? "Variables" : "Cabeceras";
-  get<HTMLInputElement>("m-target").placeholder = stdio ? "cmd /c npx -y nombre-del-paquete" : "https://ejemplo.com/mcp";
-  get<HTMLTextAreaElement>("m-extra").placeholder = stdio ? "CLAVE=valor (una por línea)" : "Authorization: Bearer … (una por línea)";
+  get("m-target-label").textContent = stdio ? tr("Comando") : "URL";
+  get("m-extra-label").textContent = stdio ? tr("Variables") : tr("Cabeceras");
+  get<HTMLInputElement>("m-target").placeholder = stdio ? (navigator.userAgent.includes("Windows") ? "cmd /c " : "") + tr("npx -y nombre-del-paquete") : tr("https://ejemplo.com/mcp");
+  get<HTMLTextAreaElement>("m-extra").placeholder = stdio ? tr("CLAVE=valor (una por línea)") : tr("Authorization: Bearer … (una por línea)");
 }
 
 async function add(form: HTMLFormElement) {
@@ -152,7 +153,7 @@ export function initMcp(d: Deps) {
   transportChanged();
   void listen<[string, number]>("term-exit", ({ payload: [key, code] }) => {
     if (login?.key !== key) return;
-    login.term.write(`\r\n\x1b[2mTerminado${code ? ` (código ${code})` : ""}.\x1b[0m\r\n`);
+    login.term.write(`\r\n\x1b[2m${code ? tr("Terminado (código {code}).", { code }) : tr("Terminado.")}\x1b[0m\r\n`);
     if (!code) void load();
   });
 }
@@ -162,8 +163,8 @@ export async function openMcp(folder: string | undefined) {
   if (dialog.open) return;
   cwd = folder;
   get("m-folder").textContent = folder
-    ? `Proyecto: ${folder}. Los cambios se aplican a las sesiones que abras después.`
-    : "Sin sesión abierta: solo se gestionan los servidores de todos tus proyectos.";
+    ? tr("Proyecto: {folder}. Los cambios se aplican a las sesiones que abras después.", { folder })
+    : tr("Sin sesión abierta: solo se gestionan los servidores de todos tus proyectos.");
   for (const o of get<HTMLSelectElement>("m-scope").options) o.disabled = !folder && o.value !== "user";
   dialog.showModal();
   await load();

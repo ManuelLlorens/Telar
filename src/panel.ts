@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { tr } from "./i18n";
 
 interface Task { id: string; text: string; status: string }
 interface Touched { path: string; created: boolean; edits: number; exists: boolean }
@@ -68,7 +69,7 @@ async function view(n: number) {
     URL.revokeObjectURL(viewUrl);
     viewUrl = url;
     get<HTMLImageElement>("v-img").src = url;
-    get("v-label").textContent = `${i.label} · ${images.length - n} de ${images.length}`;
+    get("v-label").textContent = `${i.label} · ${tr("{n} de {total}", { n: images.length - n, total: images.length })}`;
     if (!get<HTMLDialogElement>("viewer").open) get<HTMLDialogElement>("viewer").showModal();
   } catch (e) {
     deps.toast(e);
@@ -104,21 +105,21 @@ export function planSection(d: Detail, busy: boolean) {
   const list = deps.el("ul", "plan");
   for (const t of d.tasks) {
     const li = deps.el("li", status(t), t.text);
-    li.setAttribute("aria-label", `${t.text} (${{ completed: "hecha", in_progress: "en curso" }[status(t)] ?? "pendiente"})`);
+    li.setAttribute("aria-label", `${t.text} (${tr({ completed: "hecha", in_progress: "en curso" }[status(t)] ?? "pendiente")})`);
     list.append(li);
   }
   const body: HTMLElement[] = d.tasks.length ? [list] : [];
   if (d.planDoc) {
-    const b = deps.el("button", "link", "Ver el plan completo");
+    const b = deps.el("button", "link", tr("Ver el plan completo"));
     b.onclick = () => {
       get("p-text").textContent = d.planDoc;
       get<HTMLDialogElement>("plan-doc").showModal();
     };
     body.push(b);
   }
-  if (!body.length) body.push(deps.el("p", "hint", "Aparecerá cuando Claude organice el trabajo en tareas."));
+  if (!body.length) body.push(deps.el("p", "hint", tr("Aparecerá cuando Claude organice el trabajo en tareas.")));
   const count = progress(d, busy);
-  return section("Plan", count ? `${count.done} de ${count.total}` : "", ...body);
+  return section(tr("Plan"), count ? tr("{n} de {total}", { n: count.done, total: count.total }) : "", ...body);
 }
 
 function progressBar(pct: number) {
@@ -128,7 +129,7 @@ function progressBar(pct: number) {
   fill.style.width = `${pct}%`;
   track.append(fill);
   box.append(track, deps.el("span", "", `${pct} %`));
-  box.title = "Último avance que ha escrito la orden";
+  box.title = tr("Último avance que ha escrito la orden");
   return box;
 }
 
@@ -145,12 +146,12 @@ export function showOutput(id: string, b: Background) {
       const out = await invoke<{ text: string; running: boolean; progress: number | null }>("task_output", { id, task: b.id });
       // Si estabas al final, se sigue lo nuevo; si subiste a leer, no se mueve.
       const atEnd = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 20;
-      const text = out.text || "Todavía no ha escrito nada.";
+      const text = out.text || tr("Todavía no ha escrito nada.");
       if (pre.textContent !== text) {
         pre.textContent = text;
         if (atEnd) pre.scrollTop = pre.scrollHeight;
       }
-      get("o-state").textContent = [out.running ? "En marcha" : "Terminada", out.progress != null && `${out.progress} %`].filter(Boolean).join(" · ");
+      get("o-state").textContent = [out.running ? tr("En marcha") : tr("Terminada"), out.progress != null && `${out.progress} %`].filter(Boolean).join(" · ");
     } catch (e) {
       get("o-state").textContent = String(e);
     }
@@ -166,24 +167,24 @@ export function contextParts(c: Context) {
   if (c.recap) parts.push(deps.el("p", "recap", c.recap));
   if (c.last) {
     const p = deps.el("p", "last", c.last);
-    p.prepend(deps.el("b", "", "Tú: "));
+    p.prepend(deps.el("b", "", tr("Tú: ")));
     parts.push(p);
   }
   if (c.running.length) {
     const list = deps.el("ul", "running");
-    list.setAttribute("aria-label", "Órdenes en marcha");
+    list.setAttribute("aria-label", tr("Órdenes en marcha"));
     for (const b of c.running) {
       const li = deps.el("li", "", b.output ? "" : b.label);
       if (b.output) {
         const open = deps.el("button", "link", b.label);
-        open.title = "Ver su salida";
+        open.title = tr("Ver su salida");
         open.onclick = () => showOutput(c.id, b);
         li.append(open);
       }
       if (b.progress != null) li.append(progressBar(b.progress));
       list.append(li);
     }
-    parts.push(deps.el("p", "hint", "Órdenes en marcha:"), list);
+    parts.push(deps.el("p", "hint", tr("Órdenes en marcha:")), list);
   }
   return parts;
 }
@@ -202,8 +203,8 @@ function imageSection(d: Detail) {
     grid.append(b);
     lazy.observe(img);
   }
-  return section("Imágenes", d.images.length ? String(d.images.length) : "",
-    d.images.length ? grid : deps.el("p", "hint", "Las que Claude lea o capture, y las que tú le envíes."));
+  return section(tr("Imágenes"), d.images.length ? String(d.images.length) : "",
+    d.images.length ? grid : deps.el("p", "hint", tr("Las que Claude lea o capture, y las que tú le envíes.")));
 }
 
 /** Las líneas del diff que se pueden comentar, con su caja si la tienen abierta. */
@@ -226,8 +227,8 @@ function diffLine(text: string) {
       input = undefined;
     } else {
       input = document.createElement("input");
-      input.placeholder = "Qué quieres que cambie aquí";
-      input.setAttribute("aria-label", `Comentario sobre ${text}`);
+      input.placeholder = tr("Qué quieres que cambie aquí");
+      input.setAttribute("aria-label", tr("Comentario sobre {line}", { line: text }));
       input.oninput = updateSend;
       line.after(input);
       notes.set(text, input);
@@ -249,13 +250,13 @@ async function showDiff(id: string, path: string) {
   notes.clear();
   updateSend();
   get("d-text").replaceChildren(...(lines.length ? lines.map(diffLine) : [
-    deps.el("span", "", "Sin cambios registrados: lo que se modifica con órdenes de consola no guarda el detalle."),
+    deps.el("span", "", tr("Sin cambios registrados: lo que se modifica con órdenes de consola no guarda el detalle.")),
   ]));
   get("d-hint").hidden = !lines.length;
   const dialog = get<HTMLDialogElement>("diff-dialog");
   get("d-send").onclick = () => {
-    const comments = [...notes].filter(([, i]) => i.value.trim()).map(([line, i]) => `- En «${line.trim()}»: ${i.value.trim()}`);
-    if (deps.send(id, `Comentarios sobre tus cambios en ${path}:\n${comments.join("\n")}`)) dialog.close();
+    const comments = [...notes].filter(([, i]) => i.value.trim()).map(([line, i]) => tr("- En «{line}»: {note}", { line: line.trim(), note: i.value.trim() }));
+    if (deps.send(id, `${tr("Comentarios sobre tus cambios en {path}:", { path })}\n${comments.join("\n")}`)) dialog.close();
   };
   dialog.showModal();
 }
@@ -270,17 +271,17 @@ function fileSection(d: Detail, cwd: string, id: string) {
     if (flat(`${dir}/`).startsWith(flat(`${cwd}/`))) dir = dir.slice(cwd.length).replace(/^[\\/]/, "");
     const b = deps.el("button", "main") as HTMLButtonElement;
     b.append(deps.el("span", "t", f.path.slice(cut + 1)), deps.el("span", "dir", dir));
-    b.append(deps.el("span", "kind", !f.exists ? "borrado" : f.created ? "nuevo" : "editado"));
+    b.append(deps.el("span", "kind", tr(!f.exists ? "borrado" : f.created ? "nuevo" : "editado")));
     b.title = f.path;
     b.disabled = !f.exists;
     b.onclick = () => open(f.path, false);
     row.append(b);
-    if (f.edits) row.append(deps.iconButton("FileDiff", "Ver los cambios", () => void showDiff(id, f.path).catch(deps.toast)));
-    if (f.exists) row.append(deps.iconButton("FolderOpen", "Mostrar en su carpeta", () => open(f.path, true)));
+    if (f.edits) row.append(deps.iconButton("FileDiff", tr("Ver los cambios"), () => void showDiff(id, f.path).catch(deps.toast)));
+    if (f.exists) row.append(deps.iconButton("FolderOpen", tr("Mostrar en su carpeta"), () => open(f.path, true)));
     return row;
   });
-  return section("Archivos", rows.length ? String(rows.length) : "",
-    ...(rows.length ? rows : [deps.el("p", "hint", "Los que Claude cree o edite en esta sesión.")]));
+  return section(tr("Archivos"), rows.length ? String(rows.length) : "",
+    ...(rows.length ? rows : [deps.el("p", "hint", tr("Los que Claude cree o edite en esta sesión."))]));
 }
 
 function linkSection(d: Detail) {
@@ -290,8 +291,8 @@ function linkSection(d: Detail) {
     b.onclick = () => void openUrl(url).catch(deps.toast);
     return b;
   });
-  return section("Enlaces", rows.length ? String(rows.length) : "",
-    ...(rows.length ? rows : [deps.el("p", "hint", "Los que Claude escriba en sus respuestas.")]));
+  return section(tr("Enlaces"), rows.length ? String(rows.length) : "",
+    ...(rows.length ? rows : [deps.el("p", "hint", tr("Los que Claude escriba en sus respuestas."))]));
 }
 
 export function initPanel(d: Deps) {
@@ -331,6 +332,6 @@ export async function refreshPanel(tab: { id: string; cwd: string; state: string
   images = d.images;
   lazy.disconnect();
   const parts = contextParts(about);
-  box.replaceChildren(...(parts.length ? [section("Dónde iba", "", ...parts)] : []), planSection(d, busy), linkSection(d), imageSection(d), fileSection(d, cwd, id));
+  box.replaceChildren(...(parts.length ? [section(tr("Dónde iba"), "", ...parts)] : []), planSection(d, busy), linkSection(d), imageSection(d), fileSection(d, cwd, id));
   box.scrollTop = scroll;
 }

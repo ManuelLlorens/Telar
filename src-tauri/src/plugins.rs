@@ -2,6 +2,7 @@
 //! en una versión fija y revisada, y los carga solo en sus terminales. Cambiar un commit exige
 //! volver a revisar el código: se ejecuta con los permisos del usuario.
 
+use crate::i18n::tr;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
@@ -116,7 +117,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<(), String> {
     cmd.arg("-C").arg(dir).args(args);
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000); // sin ventana de consola
-    let out = cmd.output().map_err(|e| format!("No se pudo ejecutar git: {e}"))?;
+    let out = cmd.output().map_err(|e| format!("{}: {e}", tr("No se pudo ejecutar git", "Couldn't run git")))?;
     if out.status.success() {
         return Ok(());
     }
@@ -125,8 +126,8 @@ fn git(dir: &Path, args: &[&str]) -> Result<(), String> {
 
 #[tauri::command(async)]
 pub fn plugin_install(app: AppHandle, name: String) -> Result<(), String> {
-    let p = by_name(&name).ok_or("Mod desconocido")?;
-    let dir = folder(&app, p).ok_or("No hay carpeta de datos")?;
+    let p = by_name(&name).ok_or_else(|| tr("Mod desconocido", "Unknown mod"))?;
+    let dir = folder(&app, p).ok_or_else(|| tr("No hay carpeta de datos", "No data folder"))?;
     if installed_in_claude(p) || dir.join(".claude-plugin/plugin.json").is_file() {
         return Ok(());
     }

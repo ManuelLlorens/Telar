@@ -98,12 +98,14 @@
         <button type="button" role="tab" id="t-look" aria-controls="p-look" aria-selected="true">Apariencia</button>
         <button type="button" role="tab" id="t-term" aria-controls="p-term" aria-selected="false">Terminal</button>
         <button type="button" role="tab" id="t-sessions" aria-controls="p-sessions" aria-selected="false">Sesiones</button>
-        <button type="button" role="tab" id="t-system" aria-controls="p-system" aria-selected="false">Windows</button>
+        <button type="button" role="tab" id="t-system" aria-controls="p-system" aria-selected="false">Sistema</button>
         <button type="button" role="tab" id="t-mobile" aria-controls="p-mobile" aria-selected="false">Móvil</button>
       </div>
       <form method="dialog" id="s-form">
           <section role="tabpanel" id="p-look" aria-labelledby="t-look" class="with-preview">
           <div>
+            <label>Idioma <select id="s-lang"><option value="auto">Según el sistema</option><option value="es">Español</option><option value="en">English</option></select></label>
+            <p id="s-lang-note" class="hint" role="status" hidden>Se aplicará al reiniciar Telar.</p>
             <div id="s-mode" class="seg" role="group" aria-label="Cómo elegir el tema"><button type="button" data-v="fixed">Un tema fijo</button><button type="button" data-v="system" title="Cambia solo cuando Windows pasa de claro a oscuro y al revés.">Seguir a Windows</button></div>
             <div id="s-slot" class="seg sub" role="group" aria-label="Qué temas estás eligiendo"><button type="button" data-v="Light">Cuando esté en claro</button><button type="button" data-v="Dark">Cuando esté en oscuro</button></div>
             <h3>Aplicación</h3>

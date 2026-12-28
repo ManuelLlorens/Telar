@@ -1,5 +1,6 @@
 //! Plan, archivos e imágenes de una sesión, leídos de su transcripción.
 //! Solo se leen los bytes añadidos desde la última vez: puede ocupar cientos de MB.
+use crate::i18n::tr;
 use base64::Engine;
 use serde::Serialize;
 use serde_json::Value;
@@ -168,8 +169,8 @@ pub fn output(scans: &Scans, path: &Path, task: &str) -> Result<Output, String> 
         s.read(path).map_err(|e| e.to_string())?;
         (s.outputs.get(task).cloned(), s.background.iter().any(|b| b.id == task))
     };
-    let file = file.ok_or("No se conoce la salida de esta tarea.")?;
-    let text = tail(&file, TAIL).map_err(|_| "Claude Code ya ha borrado el archivo de salida.")?;
+    let file = file.ok_or_else(|| tr("No se conoce la salida de esta tarea.", "This task's output is unknown."))?;
+    let text = tail(&file, TAIL).map_err(|_| tr("Claude Code ya ha borrado el archivo de salida.", "Claude Code has already deleted the output file."))?;
     let progress = progress(&text);
     Ok(Output { text, running, progress })
 }
@@ -253,7 +254,7 @@ impl Scan {
         }
         for (index, (_, tool)) in images_in(v).into_iter().enumerate() {
             let label = match tool.map(|id| self.pending.get(id)) {
-                None => "Enviada por ti".into(),
+                None => tr("Enviada por ti", "Sent by you").into(),
                 Some(Some((name, input))) => match input["file_path"].as_str() {
                     Some(p) => p.rsplit(['\\', '/']).next().unwrap_or(p).to_string(),
                     None => name.rsplit("__").next().unwrap_or(name).to_string(),
@@ -480,7 +481,8 @@ fn patch(result: &Value, file: &str, out: &mut Vec<String>) {
     }
     if result["type"] == "create" {
         let content = result["content"].as_str().unwrap_or_default();
-        out.push(format!("@@ archivo nuevo, {} líneas @@", content.lines().count()));
+        let n = content.lines().count();
+        out.push(if crate::i18n::english() { format!("@@ new file, {n} lines @@") } else { format!("@@ archivo nuevo, {n} líneas @@") });
         out.extend(content.lines().map(|l| format!("+{l}")));
         return;
     }

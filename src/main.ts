@@ -11,6 +11,7 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
+import { LANG, tr, translateDom } from "./i18n";
 import { refreshUsage } from "./usage";
 import { contextParts, type Detail, initPanel, loadDetail, planSection, progress, refreshPanel, showOutput } from "./panel";
 import { initMcp, openMcp } from "./mcp";
@@ -88,11 +89,11 @@ let searching = false;
 
 function ago(ms: number) {
   const min = Math.floor((Date.now() - ms) / 60000);
-  if (min < 1) return "ahora";
+  if (min < 1) return tr("ahora");
   if (min < 60) return `${min} min`;
   if (min < 1440) return `${Math.floor(min / 60)} h`;
   if (min < 43200) return `${Math.floor(min / 1440)} d`;
-  return new Date(ms).toLocaleDateString("es", { month: "short", year: "2-digit" });
+  return new Date(ms).toLocaleDateString(LANG, { month: "short", year: "2-digit" });
 }
 
 /** Ventanas de compactación fijadas en los ajustes de Claude Code. */
@@ -112,7 +113,7 @@ function memory(t: { context?: number | null; model?: string | null }) {
   return {
     pct,
     level: pct >= 85 ? "high" : pct >= 70 ? "mid" : "",
-    detail: `Contexto: ${k(t.context)} de ${k(size)} tokens (${pct} %).\nAl llenarse, Claude Code compacta la conversación.`,
+    detail: tr("Contexto: {used} de {size} tokens ({pct} %).\nAl llenarse, Claude Code compacta la conversación.", { used: k(t.context), size: k(size), pct }),
   };
 }
 
@@ -136,14 +137,14 @@ function modelName(id: string | null | undefined) {
 }
 
 const toState = (s: string): State => (s === "busy" ? "busy" : s === "idle" || s === "shell" ? "idle" : "wait");
-const LABEL: Record<State, string> = { busy: "trabajando", idle: "lista", wait: "te espera", ended: "cerrada" };
+const LABEL: Record<State, string> = { busy: tr("trabajando"), idle: tr("lista"), wait: tr("te espera"), ended: tr("cerrada") };
 
 let toastTimer = 0;
 function toast(msg: unknown, undo?: () => void) {
   $("toast").textContent = String(msg);
   $("toast").classList.toggle("info", !!undo);
   if (undo) {
-    const b = el("button", "", "Deshacer");
+    const b = el("button", "", tr("Deshacer"));
     b.onclick = () => { $("toast").hidden = true; undo(); };
     $("toast").append(b);
   }
@@ -239,8 +240,8 @@ async function openTab(
   if (existing && existing.state !== "ended") return select(existing, beside);
   if (resume && live.some((l) => l.sessionId === s.id)) {
     const ok = await ask(
-      "Esta sesión ya está en marcha fuera de Telar. Si la abres también aquí, las dos escribirán en la misma conversación.",
-      { title: "Sesión en uso", kind: "warning", okLabel: "Abrir igualmente", cancelLabel: "Cancelar" },
+      tr("Esta sesión ya está en marcha fuera de Telar. Si la abres también aquí, las dos escribirán en la misma conversación."),
+      { title: tr("Sesión en uso"), kind: "warning", okLabel: tr("Abrir igualmente"), cancelLabel: tr("Cancelar") },
     );
     if (!ok) return;
   }
@@ -259,7 +260,7 @@ async function openTab(
   const { term, fit, head, pane } = makeTerm(key);
   const tab: Tab = { failed: sessions.find((x) => x.id === s.id)?.failed, question: sessions.find((x) => x.id === s.id)?.question, key, id: s.id, cwd: s.cwd, title: s.title, model: s.model ?? null, pid: 0, used: Date.now(), since: Date.now(), state: "busy", mascot: settings.mascot, skin: settings.skins ? settings.skinSent : undefined, ready: false, unread: false, term, fit, head, el: pane };
   pane.addEventListener("focusin", () => { if (current !== tab) { current = tab; layout(); } });
-  head.append(el("span", "t"), el("span", "model"), iconButton("X", "Quitar de la vista (sigue abierto)", () => hide(tab)));
+  head.append(el("span", "t"), el("span", "model"), iconButton("X", tr("Quitar de la vista (sigue abierto)"), () => hide(tab)));
   tabs.push(tab);
   select(tab, beside);
 
@@ -381,23 +382,25 @@ async function askServers(open: Tab[], title: string, note: string) {
   const owners = live.filter((t) => found[t.pid]);
   if (!owners.length) return { owners, stop: false };
   const ports = owners.flatMap((t) => found[t.pid]).map((p) => `localhost:${p}`);
+  const [yes, no] = [tr("Detener"), tr("Dejar en marcha")];
+  const question = ports.length === 1 ? "Sigue en marcha un servidor: {ports}.\n¿Quieres detenerlo?" : "Siguen en marcha varios servidores: {ports}.\n¿Quieres detenerlos?";
   const answer = await message(
-    `${note}${ports.length === 1 ? "Sigue en marcha un servidor" : "Siguen en marcha varios servidores"}: ${ports.join(", ")}.\n¿Quieres detener${ports.length === 1 ? "lo" : "los"}?`,
-    { title, kind: "warning", buttons: { yes: "Detener", no: "Dejar en marcha", cancel: "Cancelar" } },
+    note + tr(question, { ports: ports.join(", ") }),
+    { title, kind: "warning", buttons: { yes, no, cancel: tr("Cancelar") } },
   );
-  return answer === "Detener" || answer === "Dejar en marcha" ? { owners, stop: answer === "Detener" } : undefined;
+  return answer === yes || answer === no ? { owners, stop: answer === yes } : undefined;
 }
 
 const stopServers = (owners: Tab[]) => Promise.all(owners.map((t) => invoke("stop_servers", { pid: t.pid }).catch(toast)));
 
 async function closeTab(tab: Tab) {
   const busy = tab.ready && tab.state === "busy";
-  const servers = await askServers([tab], "Cerrar terminal", busy ? `«${tab.title}» está trabajando y se detendrá. ` : "");
+  const servers = await askServers([tab], tr("Cerrar terminal"), busy ? tr("«{title}» está trabajando y se detendrá. ", { title: tab.title }) : "");
   if (!servers) return;
   // La pregunta de los servidores ya avisa y deja cancelar.
   if (busy && !servers.owners.length && !(await ask(
-    `«${tab.title}» está trabajando. Si cierras el terminal, se detendrá; podrás reanudarla después.`,
-    { title: "Cerrar terminal", kind: "warning", okLabel: "Cerrar terminal", cancelLabel: "Cancelar" },
+    tr("«{title}» está trabajando. Si cierras el terminal, se detendrá; podrás reanudarla después.", { title: tab.title }),
+    { title: tr("Cerrar terminal"), kind: "warning", okLabel: tr("Cerrar terminal"), cancelLabel: tr("Cancelar") },
   ))) return;
   if (servers.stop) await stopServers(servers.owners);
   if (tab.state !== "ended") await invoke("term_kill", { key: tab.key });
@@ -407,7 +410,7 @@ async function closeTab(tab: Tab) {
 
 async function newSession(cwd?: string) {
   const chosen = await askNewSession(cwd ?? (current && root(current.cwd)) ?? (sessions[0] && root(sessions[0].cwd)));
-  if (chosen) await openTab({ id: crypto.randomUUID(), cwd: chosen.cwd, title: "Sesión nueva" }, false, false, chosen.options);
+  if (chosen) await openTab({ id: crypto.randomUUID(), cwd: chosen.cwd, title: tr("Sesión nueva") }, false, false, chosen.options);
 }
 
 async function rename(id: string, title: string) {
@@ -438,10 +441,10 @@ function contextOf(id: string, d?: Detail) {
 }
 
 const MODES: Record<string, string> = {
-  default: "Pide permiso", acceptEdits: "Acepta ediciones", plan: "Planificando", auto: "Automático",
-  bypassPermissions: "Sin permisos", dontAsk: "No pregunta",
+  default: tr("Pide permiso"), acceptEdits: tr("Acepta ediciones"), plan: tr("Planificando"), auto: tr("Automático"),
+  bypassPermissions: tr("Sin permisos"), dontAsk: tr("No pregunta"),
 };
-const EFFORTS: Record<string, string> = { low: "bajo", medium: "medio", high: "alto", xhigh: "muy alto", max: "máximo" };
+const EFFORTS: Record<string, string> = { low: tr("bajo"), medium: tr("medio"), high: tr("alto"), xhigh: tr("muy alto"), max: tr("máximo") };
 
 /** Los modos con los que respondió por última vez, como etiquetas. */
 function modes(id: string) {
@@ -449,10 +452,10 @@ function modes(id: string) {
   // El uso del navegador solo cuenta mientras el turno sigue en marcha.
   const state = tabs.find((t) => t.id === id)?.state ?? toState(live.find((l) => l.sessionId === id)?.status ?? "idle");
   return [
-    s?.chrome && isBusy(state) && { kind: "chrome", text: "Usando Chrome" },
+    s?.chrome && isBusy(state) && { kind: "chrome", text: tr("Usando Chrome") },
     s?.mode && { kind: s.mode, text: MODES[s.mode] ?? s.mode },
-    s?.effort && { kind: "effort", text: `Esfuerzo ${EFFORTS[s.effort] ?? s.effort}` },
-    s?.fast && { kind: "fast", text: "Rápido" },
+    s?.effort && { kind: "effort", text: tr("Esfuerzo {level}", { level: EFFORTS[s.effort] ?? s.effort }) },
+    s?.fast && { kind: "fast", text: tr("Rápido") },
   ].filter((m) => !!m);
 }
 const usingChrome = (id: string) => modes(id).some((m) => m.kind === "chrome");
@@ -466,17 +469,17 @@ function gitChip(cwd: string) {
   const g = gits.get(cwd);
   if (!g) return undefined;
   const parts = [
-    g.conflicts && `${g.conflicts} en conflicto`,
-    g.changed && `${g.changed} sin guardar`,
+    g.conflicts && tr("{n} en conflicto", { n: g.conflicts }),
+    g.changed && tr("{n} sin guardar", { n: g.changed }),
     g.ahead && `↑${g.ahead}`,
     g.behind && `↓${g.behind}`,
   ].filter(Boolean);
   const chip = el("span", `chip git${g.conflicts ? " conflict" : ""}`);
   chip.append(icon("GitBranch"), [g.branch, ...parts].join(" · "));
   chip.title = [
-    `Rama ${g.branch}`,
-    g.changed ? `${g.changed} archivos con cambios sin commit` : "Sin cambios pendientes",
-    g.ahead === null ? "No sigue a ninguna rama remota" : `${g.ahead} commits por subir y ${g.behind} por bajar (según la última consulta al remoto)`,
+    tr("Rama {branch}", { branch: g.branch }),
+    g.changed ? tr("{n} archivos con cambios sin commit", { n: g.changed }) : tr("Sin cambios pendientes"),
+    g.ahead === null ? tr("No sigue a ninguna rama remota") : tr("{ahead} commits por subir y {behind} por bajar (según la última consulta al remoto)", { ahead: g.ahead, behind: g.behind }),
   ].join("\n");
   return chip;
 }
@@ -491,16 +494,20 @@ async function refreshGit() {
   render();
 }
 
+const commandCount = (n: number) => (n === 1 ? tr("1 orden en marcha") : tr("{n} órdenes en marcha", { n }));
+const sessionCount = (n: number) => (n === 1 ? tr("1 sesión") : tr("{n} sesiones", { n }));
+
 /** Qué hace o por qué está parada cada sesión de la vista de planes. */
 function situation(a: Active) {
-  if (a.state === "busy") return { kind: "busy", text: "Trabajando" };
-  if (a.state === "wait") return { kind: "wait", text: "En pausa · te espera" };
-  if (a.failed) return { kind: "wait", text: "En pausa · se cortó" };
+  if (a.state === "busy") return { kind: "busy", text: tr("Trabajando") };
+  if (a.state === "wait") return { kind: "wait", text: tr("En pausa · te espera") };
+  if (a.failed) return { kind: "wait", text: tr("En pausa · se cortó") };
   const behind = running(a.id).length;
-  if (behind) return { kind: "busy", text: `${behind} en segundo plano` };
+  if (behind) return { kind: "busy", text: tr("{n} en segundo plano", { n: behind }) };
   const last = sessions.find((s) => s.id === a.id)?.modified;
-  const since = last ? ago(last) : "ahora";
-  return { kind: "idle", text: since === "ahora" ? "Inactiva" : `Inactiva · ${/^\d+ (min|h|d)$/.test(since) ? "hace" : "desde"} ${since}` };
+  const since = last ? ago(last) : tr("ahora");
+  const phrase = /^\d+ (min|h|d)$/.test(since) ? "Inactiva · hace {since}" : "Inactiva · desde {since}";
+  return { kind: "idle", text: since === tr("ahora") ? tr("Inactiva") : tr(phrase, { since }) };
 }
 
 /** Los terminales de Telar y las sesiones en marcha en otras ventanas. */
@@ -544,20 +551,20 @@ function renderBoard() {
     const now = situation(a);
     const card = el("article", `card ${now.kind}`);
     const head = el("button", "card-head");
-    head.title = `${a.cwd}\nIr al terminal`;
+    head.title = `${a.cwd}\n${tr("Ir al terminal")}`;
     const facts = sessionFacts(a.id);
     head.append(el("span", `dot ${a.state}`), el("strong", "", a.title), el("span", `badge ${now.kind}`, now.text), el("span", "when", [folder(root(a.cwd)), facts.model].filter(Boolean).join(" · ")));
     const cmds = running(a.id).length;
     if (cmds) {
       const mark = el("span", "shells");
       mark.append(icon("SquareTerminal"), String(cmds));
-      mark.title = cmds === 1 ? "1 orden en marcha" : `${cmds} órdenes en marcha`;
+      mark.title = commandCount(cmds);
       head.querySelector(".when")!.prepend(mark);
     }
     if (usingChrome(a.id)) {
       const mark = el("span", "shells");
       mark.append(icon("Globe"), "Chrome");
-      mark.title = "Claude está usando Chrome en esta sesión";
+      mark.title = tr("Claude está usando Chrome en esta sesión");
       head.querySelector(".when")!.prepend(mark);
     }
     if (facts.memory) {
@@ -565,7 +572,7 @@ function renderBoard() {
       const track = el("b");
       track.append(el("i"));
       (track.firstChild as HTMLElement).style.width = `${facts.memory.pct}%`;
-      meter.append("Contexto", track, el("span", "", `${facts.memory.pct} %`));
+      meter.append(tr("Contexto"), track, el("span", "", `${facts.memory.pct} %`));
       meter.title = facts.memory.detail;
       head.append(meter);
     }
@@ -602,7 +609,7 @@ function renderBoard() {
     }
     return card;
   });
-  $("cards").replaceChildren(...(cards.length ? cards : [el("p", "hint", "No hay ninguna sesión activa.")]));
+  $("cards").replaceChildren(...(cards.length ? cards : [el("p", "hint", tr("No hay ninguna sesión activa."))]));
 }
 
 function toggleBoard() {
@@ -650,7 +657,7 @@ function setArchived(ids: string | string[], on: boolean) {
   render();
 }
 
-const AGES: [string, number][] = [["1 semana", 7], ["2 semanas", 14], ["1 mes", 30], ["3 meses", 90]];
+const AGES: [string, number][] = [[tr("1 semana"), 7], [tr("2 semanas"), 14], [tr("1 mes"), 30], [tr("3 meses"), 90]];
 
 /** Sin archivar, sin terminal abierto y sin actividad en ese número de días. */
 const olderThan = (days: number) => sessions.filter((s) =>
@@ -659,16 +666,16 @@ const olderThan = (days: number) => sessions.filter((s) =>
 
 function fillCleanMenu() {
   const menu = $("clean-menu");
-  menu.replaceChildren(el("p", "", "Archivar las que llevan sin usarse más de"), ...AGES.map(([label, days]) => {
+  menu.replaceChildren(el("p", "", tr("Archivar las que llevan sin usarse más de")), ...AGES.map(([label, days]) => {
     const n = olderThan(days).length;
     const b = el("button", "", label) as HTMLButtonElement;
-    b.append(el("span", "", n === 1 ? "1 sesión" : `${n} sesiones`));
+    b.append(el("span", "", sessionCount(n)));
     b.disabled = !n;
     b.onclick = () => {
       const ids = olderThan(days);
       menu.hidePopover();
       setArchived(ids, true);
-      toast(ids.length === 1 ? "1 sesión archivada." : `${ids.length} sesiones archivadas.`, () => setArchived(ids, false));
+      toast(ids.length === 1 ? tr("1 sesión archivada.") : tr("{n} sesiones archivadas.", { n: ids.length }), () => setArchived(ids, false));
     };
     return b;
   }));
@@ -677,8 +684,8 @@ function fillCleanMenu() {
 }
 
 async function deleteSession(s: Session) {
-  const ok = await ask(`«${s.title}» se moverá a la papelera y dejará de aparecer también en Claude Code.`, {
-    title: "Borrar sesión", kind: "warning", okLabel: "Borrar", cancelLabel: "Cancelar",
+  const ok = await ask(tr("«{title}» se moverá a la papelera y dejará de aparecer también en Claude Code.", { title: s.title }), {
+    title: tr("Borrar sesión"), kind: "warning", okLabel: tr("Borrar"), cancelLabel: tr("Cancelar"),
   });
   if (!ok) return;
   try {
@@ -701,7 +708,7 @@ async function purgeArchived() {
   for (const { id } of due) await invoke("delete_session", { id }).then(() => gone.push(id), console.error);
   if (!gone.length) return;
   setArchived(gone, false);
-  toast(gone.length === 1 ? "1 sesión archivada se ha movido a la papelera." : `${gone.length} sesiones archivadas se han movido a la papelera.`);
+  toast(gone.length === 1 ? tr("1 sesión archivada se ha movido a la papelera.") : tr("{n} sesiones archivadas se han movido a la papelera.", { n: gone.length }));
   await refresh();
 }
 
@@ -742,7 +749,8 @@ const folded = new Set<string>();
 function itemRow(s: Session | Tab, tab?: Tab): Row {
   const out = tab ? undefined : live.find((l) => l.sessionId === s.id);
   const state = tab?.state ?? (out && toState(out.status));
-  const label = tab ? (tab.failed && state === "idle" ? "cortada" : tab.ready || tab.state === "ended" ? LABEL[tab.state] : "abriendo") : out ? "fuera" : ago((s as Session).modified);
+  const cut = !!tab?.failed && state === "idle";
+  const label = tab ? (cut ? tr("cortada") : tab.ready || tab.state === "ended" ? LABEL[tab.state] : tr("abriendo")) : out ? tr("fuera") : ago((s as Session).modified);
   const model = modelName(s.model);
   const isCurrent = !!tab && tab === current;
   const isShown = !!tab && shown.length > 1 && shown.includes(tab);
@@ -767,36 +775,36 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
     if (behind) {
       const mark = el("span", "behind");
       mark.append(icon("SquareTerminal"), behind > 1 ? String(behind) : "");
-      mark.title = behind === 1 ? "1 orden en marcha" : `${behind} órdenes en marcha`;
+      mark.title = commandCount(behind);
       b.append(mark);
     }
     if (tasks) b.append(el("span", "count", tasks));
     // En las abiertas importa el avance; el modelo queda en la ayuda y en la barra.
     if (!tab && model && settings.showModel) b.append(el("span", "model", model));
-    b.append(el("span", `when ${label === "cortada" ? "wait" : tab ? tab.state : ""}`, label));
+    b.append(el("span", `when ${cut ? "wait" : tab ? tab.state : ""}`, label));
     const about = contextOf(s.id);
     const how = modes(s.id).map((m) => m.text).join(" · ");
-    b.title = [s.title, s.cwd, found && `«…${found}…»`, about.recap, about.last && `Tú: ${about.last.slice(0, 200)}`, model && `Modelo: ${model}`, tasks && `Tareas: ${tasks}`, ...(plans.get(s.id)?.tasks.filter((t) => t.status === "in_progress").map((t) => `En marcha: ${t.text}`) ?? []), how, out && "Abierta en otra ventana"].filter(Boolean).join("\n");
+    b.title = [s.title, s.cwd, found && `«…${found}…»`, about.recap, about.last && tr("Tú: {text}", { text: about.last.slice(0, 200) }), model && tr("Modelo: {model}", { model }), tasks && tr("Tareas: {tasks}", { tasks }), ...(plans.get(s.id)?.tasks.filter((t) => t.status === "in_progress").map((t) => tr("En marcha: {text}", { text: t.text })) ?? []), how, out && tr("Abierta en otra ventana")].filter(Boolean).join("\n");
     b.dataset.k = k;
     b.onclick = (e) => (tab ? select(tab, e.ctrlKey) : void openTab(s, true, e.ctrlKey));
     row.classList.toggle("shown", isShown);
     row.classList.toggle("unread", !!tab?.unread);
     if (isCurrent) b.setAttribute("aria-current", "true");
     const actions = el("div", "actions");
-    if (isShown) actions.append(iconButton("Minus", "Quitar de la vista (sigue abierto)", () => hide(tab!)));
+    if (isShown) actions.append(iconButton("Minus", tr("Quitar de la vista (sigue abierto)"), () => hide(tab!)));
     else if (current && !isCurrent && !isArchived) {
-      actions.append(iconButton("Columns2", "Ver al lado (Ctrl+clic)", () => (tab ? select(tab, true) : void openTab(s, true, true))));
+      actions.append(iconButton("Columns2", tr("Ver al lado (Ctrl+clic)"), () => (tab ? select(tab, true) : void openTab(s, true, true))));
     }
-    actions.append(iconButton("Pencil", "Renombrar (F2)", () => void rename(s.id, s.title)));
+    actions.append(iconButton("Pencil", tr("Renombrar (F2)"), () => void rename(s.id, s.title)));
     b.onkeydown = (e) => { if (e.key === "F2") void rename(s.id, s.title); };
     if (tab) {
-      actions.append(iconButton("X", "Cerrar terminal", () => void closeTab(tab)));
+      actions.append(iconButton("X", tr("Cerrar terminal"), () => void closeTab(tab)));
       b.onauxclick = (e) => { if (e.button === 1) void closeTab(tab); };
     } else {
       actions.append(isArchived
-        ? iconButton("ArchiveRestore", "Sacar del archivo", () => setArchived(s.id, false))
-        : iconButton("Archive", "Archivar", () => setArchived(s.id, true)));
-      if (!out) actions.append(iconButton("Trash2", "Borrar", () => void deleteSession(s as Session)));
+        ? iconButton("ArchiveRestore", tr("Sacar del archivo"), () => setArchived(s.id, false))
+        : iconButton("Archive", tr("Archivar"), () => setArchived(s.id, true)));
+      if (!out) actions.append(iconButton("Trash2", tr("Borrar"), () => void deleteSession(s as Session)));
     }
     row.append(b, actions);
     if (found) {
@@ -837,9 +845,9 @@ function groupRow(k: string, cwd: string, isOpen: boolean, empty: boolean, above
     }
     h.append(
       name,
-      iconButton("Star", fav ? "Quitar de favoritos" : "Marcar como favorito", () => toggleFavorite(k, cwd), "ib star"),
-      iconButton("FolderOpen", `Abrir la carpeta ${cwd}`, () => openFolder(cwd)),
-      iconButton("Plus", `Nueva sesión en ${cwd}`, () => void newSession(cwd)),
+      iconButton("Star", fav ? tr("Quitar de favoritos") : tr("Marcar como favorito"), () => toggleFavorite(k, cwd), "ib star"),
+      iconButton("FolderOpen", tr("Abrir la carpeta {folder}", { folder: cwd }), () => openFolder(cwd)),
+      iconButton("Plus", tr("Nueva sesión en {folder}", { folder: cwd }), () => void newSession(cwd)),
     );
     return h;
   };
@@ -887,7 +895,7 @@ function render() {
     // Escribir la orden durante un permiso o un trabajo podría contestarlo sin querer.
     $<HTMLButtonElement>("remote").disabled = !(current.ready && current.state === "idle");
     $("split").hidden = tabs.length < 2;
-    $("split").lastChild!.textContent = shown.length > 1 ? "Ver solo este" : "Ver todos";
+    $("split").lastChild!.textContent = shown.length > 1 ? tr("Ver solo este") : tr("Ver todos");
     for (const t of shown) {
       t.head.children[0].textContent = t.title;
       const m = memory(t);
@@ -909,14 +917,14 @@ function render() {
   const text = (k: string, cls: string, t: string) => rows.push({ k, sig: t, make: () => el("p", cls, t) });
 
   const open = showArchived ? [] : tabs.filter(match);
-  if (searching) text("h:search", "none", "Buscando en las conversaciones…");
-  if (open.length) text("h:open", "heading", "Abiertas");
+  if (searching) text("h:search", "none", tr("Buscando en las conversaciones…"));
+  if (open.length) text("h:open", "heading", tr("Abiertas"));
   for (const [k, list] of openGroups(open)) {
     const isOpen = !!q || !folded.has(k);
     rows.push(groupRow(k, root(list[0].cwd), isOpen, false, true));
     if (isOpen) rows.push(...list.map((t) => itemRow(t, t)));
   }
-  if (showArchived) text("h:arch", "heading", "Archivadas");
+  if (showArchived) text("h:arch", "heading", tr("Archivadas"));
 
   const opened = new Set(tabs.map((t) => t.id));
   const groups = new Map<string, { cwd: string; items: Session[] }>();
@@ -935,7 +943,7 @@ function render() {
   // Sin nada que desplegar no hay línea; un favorito solo se queda vacío si no tiene ninguna sesión.
   const used = new Set([...sessions, ...tabs].map((s) => groupKey(s.cwd)));
   const byRank = [...groups].filter(([k, g]) => g.items.length || (favorites.has(k) && !used.has(k))).sort(([a], [b]) => byProject(a, b));
-  if (open.length && byRank.length) text("h:rest", "heading", "Otras sesiones");
+  if (open.length && byRank.length) text("h:rest", "heading", tr("Otras sesiones"));
   for (const [k, { cwd, items }] of byRank) {
     const isOpen = !!q || showArchived || unfolded.has(k);
     rows.push(groupRow(k, cwd, isOpen, !items.length));
@@ -946,7 +954,7 @@ function render() {
     if (!all && rest > 0) {
       rows.push({
         k: `m:${k}`, sig: String(rest), make: () => {
-          const more = el("button", "more", `Ver ${rest} más`);
+          const more = el("button", "more", tr("Ver {n} más", { n: rest }));
           more.onclick = () => { expanded.add(k); render(); };
           return more;
         },
@@ -954,7 +962,7 @@ function render() {
     }
   }
   if (!byRank.length && !open.length) {
-    text("none", "none", !loaded ? "Leyendo sesiones…" : q ? "Ninguna sesión coincide con la búsqueda." : "Todavía no hay sesiones. Crea la primera con «Nueva sesión».");
+    text("none", "none", tr(!loaded ? "Leyendo sesiones…" : q ? "Ninguna sesión coincide con la búsqueda." : "Todavía no hay sesiones. Crea la primera con «Nueva sesión»."));
   }
   reconcile($("list"), rows);
   saveOpen();
@@ -1029,12 +1037,12 @@ function serverButtons(ports: number[]) {
   const b = el("button", "devserver") as HTMLButtonElement;
   if (ports.length === 1) {
     b.append(icon("Globe"), `:${ports[0]}`);
-    b.title = `Abrir http://localhost:${ports[0]}`;
+    b.title = tr("Abrir {url}", { url: `http://localhost:${ports[0]}` });
     b.onclick = () => openServer(ports[0]);
     return [b];
   }
   const menu = $("servers-menu");
-  b.append(icon("Globe"), `${ports.length} servidores ▾`);
+  b.append(icon("Globe"), tr("{n} servidores ▾", { n: ports.length }));
   b.title = ports.map((p) => `localhost:${p}`).join("\n");
   b.popoverTargetElement = menu;
   b.onclick = () => {
@@ -1088,7 +1096,7 @@ function renderAsk() {
   const bar = $("ask");
   bar.hidden = !ask;
   if (!ask) bar.replaceChildren();
-  else bar.replaceChildren(answers(t!, ask, true), iconButton("X", "Ocultar", () => { bar.hidden = true; requestAnimationFrame(fitShown); }));
+  else bar.replaceChildren(answers(t!, ask, true), iconButton("X", tr("Ocultar"), () => { bar.hidden = true; requestAnimationFrame(fitShown); }));
   requestAnimationFrame(fitShown);
 }
 
@@ -1098,7 +1106,7 @@ function notify(t: Tab) {
   t.unread = true;
   if (!focused) void win.requestUserAttention(UserAttentionType.Informational);
   if (settings.notify) {
-    const body = t.state === "wait" ? "Te está esperando." : "Ha terminado.";
+    const body = t.state === "wait" ? tr("Te está esperando.") : tr("Ha terminado.");
     void invoke("notify", { key: t.key, title: t.title, body }).catch(console.error);
   }
 }
@@ -1209,12 +1217,12 @@ async function checkNetwork() {
     await invoke("set_offline", { offline: false });
     await refresh();
     const cut = tabs.filter((t) => t.failed && t.state === "idle").length;
-    announce(!cut ? "Ha vuelto la conexión." : `Ha vuelto la conexión. ${cut === 1 ? "1 sesión se quedó" : `${cut} sesiones se quedaron`} a medias.`);
+    announce(!cut ? tr("Ha vuelto la conexión.") : cut === 1 ? tr("Ha vuelto la conexión. 1 sesión se quedó a medias.") : tr("Ha vuelto la conexión. {n} sesiones se quedaron a medias.", { n: cut }));
   } else if (++failures >= 2 && connected) {
     connected = false;
     lostAt = Date.now();
     $("offline").hidden = false;
-    announce("Se ha perdido la conexión a Internet.");
+    announce(tr("Se ha perdido la conexión a Internet."));
   } else if (!connected && Date.now() - lostAt > 3 * 60_000) {
     // Sin red no avanza nada: que el equipo pueda dormirse.
     await invoke("set_offline", { offline: true });
@@ -1277,6 +1285,7 @@ window.addEventListener("focus", () => {
   if (loaded) void refresh().then(updatePanel).catch(console.error);
 });
 
+translateDom();
 for (const b of document.querySelectorAll<HTMLElement>("[data-icon]")) b.prepend(icon(b.dataset.icon as keyof typeof ICONS));
 $("clean-menu").addEventListener("beforetoggle", (e) => { if ((e as ToggleEvent).newState === "open") fillCleanMenu(); });
 $("fold").onclick = () => unfoldOnly([]);
@@ -1298,7 +1307,7 @@ $("continue").onclick = () => {
   const t = current;
   if (!t?.failed || t.state !== "idle") return;
   // El Intro va aparte: junto al texto, Claude Code lo tomaría como parte de lo pegado.
-  t.term.paste("continúa");
+  t.term.paste(tr("continúa"));
   setTimeout(() => void invoke("term_write", { key: t.key, data: "\r" }).catch(toast), 200);
   t.failed = false;
   t.term.focus();
@@ -1320,11 +1329,11 @@ function renderShells(id: string) {
   if (sig === shellsSig) return;
   shellsSig = sig;
   button.replaceChildren(icon("SquareTerminal"), String(list.length));
-  button.title = list.length === 1 ? "1 orden en marcha" : `${list.length} órdenes en marcha`;
+  button.title = commandCount(list.length);
   $("shells-menu").replaceChildren(...list.map((b) => {
     const item = el("button", "", b.progress == null ? b.label : `${b.label} · ${b.progress} %`);
     (item as HTMLButtonElement).disabled = !b.output;
-    item.title = b.output ? "Ver su salida" : "Claude la está esperando: su salida saldrá en el terminal al terminar";
+    item.title = b.output ? tr("Ver su salida") : tr("Claude la está esperando: su salida saldrá en el terminal al terminar");
     item.onclick = () => {
       $("shells-menu").hidePopover();
       void showOutput(id, b);
@@ -1443,20 +1452,21 @@ void listen<[string, number]>("term-exit", ({ payload: [key, code] }) => {
   const t = tabs.find((t) => t.key === key);
   if (!t) return;
   t.state = "ended";
-  t.term.write(`\r\n\x1b[?25l\x1b[2mClaude Code ha terminado${code ? ` (código ${code})` : ""}.\x1b[0m\r\n`);
+  const ended = code ? tr("Claude Code ha terminado (código {code}).", { code }) : tr("Claude Code ha terminado.");
+  t.term.write(`\r\n\x1b[?25l\x1b[2m${ended}\x1b[0m\r\n`);
   render();
 });
 
 /** Antes de cerrar del todo: se pierde el trabajo en marcha. */
 async function confirmQuit() {
   const n = tabs.filter((t) => t.ready && t.state === "busy").length;
-  const busy = n ? `${n === 1 ? "Hay 1 sesión trabajando" : `Hay ${n} sesiones trabajando`} y se detendrá. ` : "";
-  const servers = await askServers(tabs, "Cerrar Telar", busy);
+  const busy = n ? (n === 1 ? tr("Hay 1 sesión trabajando y se detendrá. ") : tr("Hay {n} sesiones trabajando y se detendrán. ", { n })) : "";
+  const servers = await askServers(tabs, tr("Cerrar Telar"), busy);
   if (!servers) return false;
   if (servers.stop) await stopServers(servers.owners);
   return !n || servers.owners.length > 0 || ask(
-    `${n === 1 ? "Hay 1 sesión trabajando" : `Hay ${n} sesiones trabajando`}. Si cierras Telar, se detendrá el trabajo; podrás reanudarlo después.`,
-    { title: "Cerrar Telar", kind: "warning", okLabel: "Cerrar", cancelLabel: "Cancelar" },
+    (n === 1 ? tr("Hay 1 sesión trabajando. ") : tr("Hay {n} sesiones trabajando. ", { n })) + tr("Si cierras Telar, se detendrá el trabajo; podrás reanudarlo después."),
+    { title: tr("Cerrar Telar"), kind: "warning", okLabel: tr("Cerrar"), cancelLabel: tr("Cancelar") },
   );
 }
 
@@ -1508,8 +1518,8 @@ void getCurrentWebview().onDragDropEvent(({ payload: e }) => {
   }
   if (e.type === "enter") dragged = e.paths.length;
   drop.textContent = usable
-    ? `Soltar en «${target.title}»${dragged > 1 ? ` (${dragged} archivos)` : ""}`
-    : board ? "Vuelve al terminal para soltar archivos" : "Abre una sesión para soltar archivos";
+    ? tr("Soltar en «{title}»", { title: target.title }) + (dragged > 1 ? tr(" ({n} archivos)", { n: dragged }) : "")
+    : board ? tr("Vuelve al terminal para soltar archivos") : tr("Abre una sesión para soltar archivos");
   const base = drop.offsetParent?.getBoundingClientRect() ?? document.querySelector("main")!.getBoundingClientRect();
   const r = (target?.el ?? $("empty")).getBoundingClientRect();
   Object.assign(drop.style, {
@@ -1525,7 +1535,7 @@ initPanel({
     const t = tabs.find((t) => t.id === id);
     // Con un permiso o un menú delante, el texto lo contestaría sin querer.
     if (!t?.ready || (t.state !== "idle" && t.state !== "busy")) {
-      toast("Abre la sesión y contesta lo que tenga pendiente antes de enviar los comentarios.");
+      toast(tr("Abre la sesión y contesta lo que tenga pendiente antes de enviar los comentarios."));
       return false;
     }
     t.term.paste(text);
@@ -1543,6 +1553,7 @@ function applySystem() {
   shortcut = settings.shortcut;
   void invoke("set_shortcut", { shortcut }).catch(toast);
 }
+void invoke("set_language", { lang: LANG }).catch(console.error);
 initSettings(() => {
   applySystem();
   for (const t of tabs) {
