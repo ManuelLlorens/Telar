@@ -464,8 +464,8 @@ main { container-type: inline-size; }
 #empty .links { margin-top: 20px; }
 #settings .links { justify-content: flex-start; }
 
-/* Cronología. Las series usan colores propios, distinguibles también con daltonismo. */
-#timeline-dialog { --session: light-dark(#257de0, #338ced); --agent: light-dark(#f47230, #e76624); --shell: light-dark(#00b894, #00a888); --thinking: light-dark(#c4005f, #d6006c); width: 96vw; max-width: 1600px; height: 92vh; max-height: 92vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+/* Cronología, con los colores de estado del tema. */
+#timeline-dialog { width: 96vw; max-width: 1600px; height: 92vh; max-height: 92vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 #timeline-dialog header { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 #timeline-dialog h2 { flex: 1; margin: 0; }
 #timeline-dialog .filters, #timeline-dialog .legend, #c-tiles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 10px; }
@@ -474,24 +474,24 @@ main { container-type: inline-size; }
 #c-tiles span, #timeline-dialog .legend, #timeline-dialog .hint { color: var(--dim); }
 #timeline-dialog .hint { margin: 0 0 10px; }
 #timeline-dialog .legend i { display: inline-block; width: 14px; height: 8px; margin-right: 5px; border-radius: 3px; }
-.legend i.work { background: var(--session); }
-.legend i.session { background: color-mix(in srgb, var(--session) 35%, transparent); }
-.legend i.agent { background: var(--agent); }
-.legend i.shell { background: var(--shell); }
-.legend i.thinking { background: var(--thinking); }
+.legend i.work { background: var(--work); }
+.legend i.session { background: color-mix(in srgb, var(--work) 35%, transparent); }
+.legend i.agent { background: var(--wait); }
+.legend i.shell { background: var(--ready); }
+.legend i.thinking { background: var(--claude); }
 #c-chart { overflow: hidden; border-top: 1px solid var(--line); cursor: grab; touch-action: pan-y; }
 #c-chart svg { display: block; }
 #c-chart text { fill: var(--dim); font-size: 11px; }
 #c-chart text.name { fill: var(--text); font-size: 12px; }
 #c-chart [data-session] { cursor: pointer; }
 #c-chart .rule { stroke: var(--line); }
-#c-chart .tokens { fill: light-dark(#c2c5cb, #b8bbc2); }
+#c-chart .tokens { fill: color-mix(in srgb, var(--dim) 55%, var(--bg)); }
 #c-chart .commit { fill: var(--text); }
-#c-chart rect.thinking { fill: var(--thinking); }
-#c-chart rect.work { fill: var(--session); }
-#c-chart rect.session { fill: var(--session); fill-opacity: 0.35; }
-#c-chart rect.agent { fill: var(--agent); }
-#c-chart rect.shell { fill: var(--shell); }
+#c-chart rect.thinking { fill: var(--claude); }
+#c-chart rect.work { fill: var(--work); }
+#c-chart rect.session { fill: var(--work); fill-opacity: 0.35; }
+#c-chart rect.agent { fill: var(--wait); }
+#c-chart rect.shell { fill: var(--ready); }
 #c-chart rect.unknown { fill: url(#c-stripes); }
 #c-tip { position: fixed; z-index: 1; max-width: 360px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); box-shadow: 0 4px 16px #0005; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; }
 #timeline-dialog details { margin-top: 16px; }
@@ -502,7 +502,7 @@ main { container-type: inline-size; }
 #c-table th { font-weight: 600; color: var(--dim); }
 #c-table td button { padding: 0; border: 0; text-align: left; text-decoration: underline; }
 
-/* Niveles de esfuerzo: un solo tono, más oscuro cuanto más alto; gris si no consta. */
+/* Niveles de esfuerzo: el naranja del razonamiento, más intenso cuanto más alto; gris si no consta. */
 #c-effort { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 32px; margin-top: 10px; }
 #c-effort svg { width: 180px; height: 180px; flex: none; }
 #c-effort svg > * { stroke: var(--side); stroke-width: 0.02; }
@@ -510,9 +510,9 @@ main { container-type: inline-size; }
 #c-effort li { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
 #c-effort li i { width: 14px; height: 14px; border-radius: 3px; }
 #c-effort li span { min-width: 80px; }
-.level-0 { fill: var(--line); background: var(--line); }
-.level-1 { fill: #cfc6f7; background: #cfc6f7; }
-.level-2 { fill: #a795f0; background: #a795f0; }
-.level-3 { fill: #7f64e8; background: #7f64e8; }
-.level-4 { fill: #5c3fd0; background: #5c3fd0; }
-.level-5 { fill: #3d2796; background: #3d2796; }
+.level-0 { fill: var(--active); background: var(--active); }
+.level-1 { fill: color-mix(in srgb, var(--claude) 20%, var(--side)); background: color-mix(in srgb, var(--claude) 20%, var(--side)); }
+.level-2 { fill: color-mix(in srgb, var(--claude) 45%, var(--side)); background: color-mix(in srgb, var(--claude) 45%, var(--side)); }
+.level-3 { fill: color-mix(in srgb, var(--claude) 100%, var(--side)); background: color-mix(in srgb, var(--claude) 100%, var(--side)); }
+.level-4 { fill: color-mix(in srgb, var(--claude) 65%, var(--text)); background: color-mix(in srgb, var(--claude) 65%, var(--text)); }
+.level-5 { fill: color-mix(in srgb, var(--claude) 35%, var(--text)); background: color-mix(in srgb, var(--claude) 35%, var(--text)); }
