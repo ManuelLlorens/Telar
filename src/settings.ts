@@ -121,20 +121,18 @@ const SAMPLE = [
 
 /** Lo mismo que dibuja el mod telar-chat, con sus colores. */
 function chatSample(light: boolean) {
-  const [mine, mineEdge, theirs, theirsEdge, ink, name] = light
-    ? ["217;253;211", "95;179;79", "233;237;239", "154;167;174", "17;27;33", "2;126;181"]
-    : ["0;92;75", "37;168;132", "32;44;51", "83;101;111", "233;237;239", "83;189;235"];
+  const [mine, theirs, name] = light
+    ? ["95;179;79", "154;167;174", "2;126;181"]
+    : ["37;168;132", "83;101;111", "83;189;235"];
   const color = (fg: string, text: string) => `\x1b[38;2;${fg}m${text}\x1b[0m`;
-  const fill = (bg: string, fg: string, text: string) => `\x1b[48;2;${bg}m${color(fg, text)}`;
-  // Como en el terminal: el fondo queda dentro del borde.
-  const bubble = (pad: string, bg: string, edge: string, lines: [fg: string, text: string][]) => [
+  const bubble = (pad: string, edge: string, lines: string[]) => [
     pad + color(edge, `╭${"─".repeat(28)}╮`),
-    ...lines.map(([fg, text]) => pad + color(edge, "│") + fill(bg, fg, ` ${text.padEnd(26)} `) + color(edge, "│")),
+    ...lines.map((text) => pad + color(edge, "│") + ` ${text} ` + color(edge, "│")),
     pad + color(edge, `╰${"─".repeat(28)}╯`),
   ];
   return [
-    ...bubble("        ", mine, mineEdge, [[ink, "¿Arreglas la suma?"]]), "",
-    ...bubble("", theirs, theirsEdge, [[name, "Claude"], [ink, "Hecho. ¿Paso las pruebas?"]]), "",
+    ...bubble("        ", mine, ["¿Arreglas la suma?".padEnd(26)]), "",
+    ...bubble("", theirs, [color(name, "Claude".padEnd(26)), "Hecho. ¿Paso las pruebas?".padEnd(26)]), "",
     "\x1b[2m  Read 1 file\x1b[0m", "> ",
   ].join("\r\n");
 }
