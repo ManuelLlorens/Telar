@@ -170,7 +170,23 @@ pub fn show(app: &AppHandle) {
     }
 }
 
+/// Quita el filo que Windows 11 dibuja alrededor de la ventana; las esquinas siguen redondeadas.
+#[cfg(windows)]
+fn remove_border(app: &AppHandle) {
+    use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE};
+    let Some(hwnd) = app.get_webview_window("main").and_then(|w| w.hwnd().ok()) else { return };
+    let none = DWMWA_COLOR_NONE;
+    // En Windows 10 la llamada falla sin más y la ventana se queda como estaba.
+    unsafe {
+        DwmSetWindowAttribute(hwnd.0 as _, DWMWA_BORDER_COLOR as _, std::ptr::from_ref(&none).cast(), 4);
+    }
+}
+
+#[cfg(not(windows))]
+fn remove_border(_: &AppHandle) {}
+
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
+    remove_border(app);
     // La versión de desarrollo no toca el arranque de Windows.
     if !cfg!(debug_assertions) {
         let handle = app.clone();
