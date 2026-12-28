@@ -170,23 +170,38 @@ pub fn show(app: &AppHandle) {
     }
 }
 
-/// Quita el filo que Windows 11 dibuja alrededor de la ventana; las esquinas siguen redondeadas.
-#[cfg(windows)]
-fn remove_border(app: &AppHandle) {
-    use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE};
-    let Some(hwnd) = app.get_webview_window("main").and_then(|w| w.hwnd().ok()) else { return };
-    let none = DWMWA_COLOR_NONE;
-    // En Windows 10 la llamada falla sin más y la ventana se queda como estaba.
-    unsafe {
-        DwmSetWindowAttribute(hwnd.0 as _, DWMWA_BORDER_COLOR as _, std::ptr::from_ref(&none).cast(), 4);
-    }
+/// «#rrggbb» como lo quiere Windows, 0x00bbggrr.
+fn colorref(hex: &str) -> Option<u32> {
+    let n = u32::from_str_radix(hex.strip_prefix('#').filter(|h| h.len() == 6)?, 16).ok()?;
+    Some((n & 0xff) << 16 | (n & 0xff00) | n >> 16)
 }
 
-#[cfg(not(windows))]
-fn remove_border(_: &AppHandle) {}
+/// Pinta la barra de título y el filo de la ventana con los colores del tema; sin `border` no hay filo.
+/// En Windows 10 las llamadas fallan sin más y la ventana se queda como estaba.
+#[tauri::command]
+pub fn window_colors(window: tauri::WebviewWindow, caption: String, text: String, border: Option<String>) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Graphics::Dwm::{
+            DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_COLOR_NONE, DWMWA_TEXT_COLOR,
+        };
+        let Ok(hwnd) = window.hwnd() else { return };
+        let border = match border {
+            Some(hex) => colorref(&hex),
+            None => Some(DWMWA_COLOR_NONE),
+        };
+        for (attribute, color) in [(DWMWA_CAPTION_COLOR, colorref(&caption)), (DWMWA_TEXT_COLOR, colorref(&text)), (DWMWA_BORDER_COLOR, border)] {
+            let Some(color) = color else { continue };
+            unsafe {
+                DwmSetWindowAttribute(hwnd.0 as _, attribute as _, std::ptr::from_ref(&color).cast(), 4);
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (window, caption, text, border);
+}
 
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
-    remove_border(app);
     // La versión de desarrollo no toca el arranque de Windows.
     if !cfg!(debug_assertions) {
         let handle = app.clone();
@@ -342,6 +357,12 @@ pub fn autostart_set(app: AppHandle, on: bool) -> Res<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn turns_css_colors_into_colorref() {
+        assert_eq!(super::colorref("#102030"), Some(0x0030_2010));
+        assert_eq!(super::colorref("red"), None);
+    }
+
     use super::power_allows;
 
     #[test]

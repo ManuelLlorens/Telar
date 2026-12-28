@@ -10,7 +10,7 @@ type Color = (typeof COLORS)[number];
 
 const DEFAULTS = {
   font: "Cascadia Mono", size: 14, ligatures: true, lineHeight: 1, letterSpacing: 0,
-  mode: "fixed" as "fixed" | "system", ui: "", uiLight: "light", uiDark: "", themeLight: "Telar claro", themeDark: "Telar", skins: false, chat: false, skin: "noir", skinSent: "noir", theme: "Telar", colors: {} as Record<string, Partial<Record<Color, string>>>,
+  mode: "fixed" as "fixed" | "system", ui: "", uiLight: "light", uiDark: "", themeLight: "Telar claro", themeDark: "Telar", border: "auto" as "auto" | "always" | "never", skins: false, chat: false, skin: "noir", skinSent: "noir", theme: "Telar", colors: {} as Record<string, Partial<Record<Color, string>>>,
   cursorStyle: "block" as "block" | "bar" | "underline", cursorBlink: true,
   scrollback: 10000, showModel: true, plan: "always" as "free" | "always" | "approve",
   shortcut: "Ctrl+Alt+T", deleteArchived: 0, closeIdle: 0, minBattery: "30" as "0" | "30" | "101", notify: true, restore: true, closeToTray: false, keepAwake: "busy" as "never" | "busy" | "open", remoteControl: false, phonePush: false, mascot: "", petQuiet: false,
@@ -106,6 +106,10 @@ function apply() {
     windowTheme = wanted;
     void getCurrentWindow().setTheme(wanted).catch(console.error);
   }
+  // Sobre negro la ventana no se distingue de lo que tenga detrás: ahí va un filo muy oscuro.
+  const black = look === APP_THEMES.oled || currentTheme().background === "#000000";
+  const edged = settings.border === "always" || (settings.border === "auto" && black);
+  void invoke("window_colors", { caption: look.vars.bg, text: look.vars.text, border: edged ? look.vars.line : null }).catch(console.error);
   drawPreview();
   notify();
 }
@@ -201,7 +205,7 @@ function fill() {
   fillThemes();
   get("skin-row").hidden = !settings.skins;
   get<HTMLSelectElement>("s-conv").value = settings.chat ? "chat" : settings.skins ? "skins" : "";
-  for (const k of ["skin", "font", "cursorStyle", "keepAwake", "plan", "minBattery", "shortcut"] as const) get<HTMLSelectElement>(`s-${k}`).value = settings[k];
+  for (const k of ["border", "skin", "font", "cursorStyle", "keepAwake", "plan", "minBattery", "shortcut"] as const) get<HTMLSelectElement>(`s-${k}`).value = settings[k];
   for (const k of ["size", "lineHeight", "letterSpacing", "scrollback", "deleteArchived", "closeIdle"] as const) get<HTMLInputElement>(`s-${k}`).value = String(settings[k]);
   for (const k of ["ligatures", "cursorBlink", "showModel", "notify", "restore", "closeToTray", "remoteControl", "phonePush"] as const) get<HTMLInputElement>(`s-${k}`).checked = settings[k];
   get<HTMLSelectElement>("s-mascot").value = settings.mascot;
@@ -237,7 +241,7 @@ export function initSettings(onChange: () => void) {
   options("s-skin", SKINS);
   options("s-font", [settings.font]);
 
-  for (const k of ["skin", "font", "cursorStyle", "keepAwake", "plan", "minBattery", "shortcut"] as const) {
+  for (const k of ["border", "skin", "font", "cursorStyle", "keepAwake", "plan", "minBattery", "shortcut"] as const) {
     get<HTMLSelectElement>(`s-${k}`).onchange = (e) => update({ [k]: (e.target as HTMLSelectElement).value });
   }
   for (const b of get("s-mode").children as HTMLCollectionOf<HTMLElement>) b.onclick = () => {
