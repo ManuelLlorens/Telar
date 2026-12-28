@@ -42,6 +42,8 @@ de instalarse. La búsqueda se puede desactivar en *Ajustes* → *Sistema*.
 - **Estado** de cada sesión: trabajando o esperándote, contexto ocupado, modo de permisos, rama de Git, órdenes en
   segundo plano y servidores de desarrollo, con avisos e icono en la bandeja.
 - **Consumo** del plan y por proyecto.
+- **Cronología** de cada proyecto: cuándo trabajó o te esperó cada sesión, sus subagentes y órdenes en
+  segundo plano, los tokens y los commits.
 - **Servidores MCP y conectores**, a través de `claude mcp`.
 - **Aspecto**: temas claros y oscuros para la app y el terminal, que pueden seguir al sistema; vista opcional de la
   conversación como un chat. Interfaz en español e inglés.

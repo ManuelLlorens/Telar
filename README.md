@@ -41,6 +41,8 @@ installing. You can turn the check off in *Settings* → *System*.
 - **Status** of each session: working or waiting for you, context used, permission mode, Git branch, background
   commands and development servers, with notifications and a tray icon.
 - **Usage** of your plan and by project.
+- **Timeline** of each project: when every session worked or waited for you, its subagents and background
+  commands, tokens and commits.
 - **MCP servers and connectors**, through `claude mcp`.
 - **Looks**: dark and light themes for the app and the terminal, following the system if you want; an optional
   chat view of the conversation. Interface in English and Spanish.

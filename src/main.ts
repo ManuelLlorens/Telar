@@ -20,10 +20,11 @@ import { initMcp, openMcp } from "./mcp";
 import { type Ask, answerBox, loadMenu } from "./ask";
 import { askName, askNewSession, type NewOptions } from "./dialogs";
 import { initSpend } from "./spend";
+import { initTimeline } from "./timeline";
 import { claudeTheme, initSettings, joinLigatures, lightTerminal, openSettings, settings, termOptions, update } from "./settings";
 import {
   Download, MessageSquare, SquareTerminal, Star, Play, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, createElement, FolderOpen,
-  FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ChartColumn, Globe, History,
+  FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ChartColumn, ChartGantt, Globe, History,
 } from "lucide";
 
 interface Session { id: string; cwd: string; title: string; model: string | null; modified: number; context: number | null; failed: boolean; recap: string | null; last: string | null; question: string | null; mode: string | null; effort: string | null; fast: boolean; chrome: boolean }
@@ -626,7 +627,7 @@ function toggleBoard() {
 
 // ---------- lateral ----------
 
-const ICONS = { Download, MessageSquare, SquareTerminal, Star, ChartColumn, Globe, History, Play, FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X };
+const ICONS = { Download, MessageSquare, SquareTerminal, Star, ChartColumn, ChartGantt, Globe, History, Play, FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X };
 const icon = (name: keyof typeof ICONS) => {
   const svg = createElement(ICONS[name]);
   svg.setAttribute("aria-hidden", "true");
@@ -1548,6 +1549,17 @@ initPanel({
   },
 });
 initSpend({ el, toast, root, folder });
+initTimeline({
+  el, toast, root, folder,
+  here: () => current?.cwd,
+  name: (id) => names[id],
+  open(id) {
+    const tab = tabs.find((t) => t.id === id);
+    const session = tab ?? sessions.find((s) => s.id === id);
+    if (session) void openTab(session, true).catch(toast);
+    else toast(tr("No se encuentra esa sesión en la lista."));
+  },
+});
 initUpdate({ toast, announce, confirm: confirmQuit });
 for (const a of document.querySelectorAll<HTMLElement>("[data-url]")) a.onclick = (e) => { e.preventDefault(); void openUrl(a.dataset.url!).catch(toast); };
 // Al rato de arrancar, para no competir con la reapertura de sesiones, y luego cada seis horas.

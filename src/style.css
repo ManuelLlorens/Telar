@@ -122,8 +122,8 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: r
 #toast.info { background: var(--active); color: var(--text); }
 #toast button { margin-left: 12px; padding: 2px 8px; font-weight: 600; text-decoration: underline; }
 #drop { position: absolute; pointer-events: none; display: grid; place-items: center; border: 2px dashed var(--claude); border-radius: 10px; background: color-mix(in srgb, var(--bg) 88%, transparent); font-size: 16px; font-weight: 600; z-index: 3; }
-#mcp, #prefs, #spend { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); border-radius: 0; color: var(--dim); }
-#mcp:hover, #prefs:hover, #spend:hover { background: var(--hover); color: var(--text); }
+#mcp, #prefs, #spend, #timeline { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); border-radius: 0; color: var(--dim); }
+#mcp:hover, #prefs:hover, #spend:hover, #timeline:hover { background: var(--hover); color: var(--text); }
 .item .model { flex: none; color: var(--dim); font-size: 12px; }
 .item:hover .model, .item:has(:focus-visible) .model { display: none; }
 
@@ -463,3 +463,39 @@ main { container-type: inline-size; }
 .links a:hover, .links a:focus-visible { color: var(--text); text-decoration: underline; }
 #empty .links { margin-top: 20px; }
 #settings .links { justify-content: flex-start; }
+
+/* Cronología. Las series usan colores propios, distinguibles también con daltonismo. */
+#timeline-dialog { --session: light-dark(#257de0, #338ced); --agent: light-dark(#f47230, #e76624); --shell: light-dark(#00b894, #00a888); width: 96vw; max-width: 1600px; height: 92vh; max-height: 92vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#timeline-dialog header { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+#timeline-dialog h2 { flex: 1; margin: 0; }
+#timeline-dialog .filters, #timeline-dialog .legend, #c-tiles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 10px; }
+#timeline-dialog .filters select { width: auto; max-width: 260px; }
+#c-tiles b { display: block; font-size: 20px; font-weight: 600; }
+#c-tiles span, #timeline-dialog .legend, #timeline-dialog .hint { color: var(--dim); }
+#timeline-dialog .hint { margin: 0 0 10px; }
+#timeline-dialog .legend i { display: inline-block; width: 14px; height: 8px; margin-right: 5px; border-radius: 3px; }
+.legend i.work { background: var(--session); }
+.legend i.session { background: color-mix(in srgb, var(--session) 35%, transparent); }
+.legend i.agent { background: var(--agent); }
+.legend i.shell { background: var(--shell); }
+#c-chart { overflow: hidden; border-top: 1px solid var(--line); cursor: grab; touch-action: pan-y; }
+#c-chart svg { display: block; }
+#c-chart text { fill: var(--dim); font-size: 11px; }
+#c-chart text.name { fill: var(--text); font-size: 12px; }
+#c-chart [data-session] { cursor: pointer; }
+#c-chart .rule { stroke: var(--line); }
+#c-chart .tokens { fill: var(--dim); }
+#c-chart .commit { fill: var(--text); }
+#c-chart rect.work { fill: var(--session); }
+#c-chart rect.session { fill: var(--session); fill-opacity: 0.35; }
+#c-chart rect.agent { fill: var(--agent); }
+#c-chart rect.shell { fill: var(--shell); }
+#c-chart rect.unknown { fill: url(#c-stripes); }
+#c-tip { position: fixed; z-index: 1; max-width: 360px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); box-shadow: 0 4px 16px #0005; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; }
+#timeline-dialog details { margin-top: 16px; }
+#timeline-dialog summary { cursor: pointer; font-weight: 600; }
+#c-table table { width: 100%; margin-top: 8px; border-collapse: collapse; }
+#c-table th, #c-table td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+#c-table th:first-child, #c-table td:first-child { text-align: left; overflow-wrap: anywhere; }
+#c-table th { font-weight: 600; color: var(--dim); }
+#c-table td button { padding: 0; border: 0; text-align: left; text-decoration: underline; }

@@ -23,7 +23,7 @@ for (const file of readdirSync(new URL("../src", import.meta.url)).filter((f) =>
 }
 
 // El texto fijo de la página. Nombres propios y teclas que no cambian, fuera.
-const SAME = /^(Telar|Terminal|Plan|URL|HTTP|SSE|Fable|Opus|Opus Plan|Sonnet|Haiku|Cursor|Original|Español|English|Chrome|Ctrl\+[A-Za-z,+]+|Ctrl\+Alt\+T|←|→|claude-skins|busy-clawd)$/;
+const SAME = /^(Telar|Terminal|Plan|URL|HTTP|SSE|Fable|Opus|Opus Plan|Sonnet|Haiku|Cursor|Original|Español|English|Chrome|Ctrl\+[A-Za-z,+]+|Ctrl\+Alt\+T|←|→|claude-skins|busy-clawd|cleanupPeriodDays)$/;
 const page = read("index.html").replace(/<!--[\s\S]*?-->|<script[\s\S]*?<\/script>/g, "").replace(/^[\s\S]*<body>/, "");
 // Sin atributos, para que un «>» dentro de un `title` no parta el texto.
 const texts = [...page.replace(/="[^"]*"/g, "").matchAll(/>([^<]+)</g)].map((m) => m[1])

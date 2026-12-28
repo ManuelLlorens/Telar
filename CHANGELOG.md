@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Project timeline: sessions, subagents, background commands, tokens and commits over time.
+
 ## 1.0.0
 
 First public release.

@@ -13,6 +13,7 @@ mod servers;
 mod sessions;
 mod spend;
 mod system;
+mod timeline;
 mod usage;
 
 use i18n::tr;
@@ -435,7 +436,7 @@ fn main() {
             delete_session, open_folder, list_fonts,
             session_detail, task_output, session_image, open_file, usage, usage_refresh,
             session_diff, is_repo, compact_windows, search::search, notify::notify, system::tray_state,
-            ask::question, git::git_status, servers::servers, servers::stop_servers, plugins::plugin_install, spend::spend, net::online, system::set_offline, system::set_shortcut, system::system_apply, system::system_ready, system::autostart_get, system::autostart_set, system::window_colors, system::set_language,
+            ask::question, git::git_status, servers::servers, servers::stop_servers, plugins::plugin_install, spend::spend, timeline::timeline, timeline::timeline_commits, net::online, system::set_offline, system::set_shortcut, system::system_apply, system::system_ready, system::autostart_get, system::autostart_set, system::window_colors, system::set_language,
             mcp::mcp_list, mcp::mcp_add, mcp::mcp_remove, mcp::mcp_login
         ])
         .build(tauri::generate_context!())

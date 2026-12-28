@@ -1,0 +1,317 @@
+// Cronología: cuándo trabajó cada sesión de un proyecto, qué lanzó y cuántos tokens gastó.
+import { invoke } from "@tauri-apps/api/core";
+import { LANG, tr } from "./i18n";
+
+type Span = [number, number];
+/** Momento, tokens de salida, de entrada sin caché y leídos de ella. */
+type Answer = [number, number, number, number];
+interface Agent { label: string; segments: Span[]; answers: Answer[] }
+interface Shell { label: string; start: number; end: number; unknown: boolean }
+interface Session extends Agent { id: string; cwd: string; title: string; work: Span[]; agents: Agent[]; shells: Shell[] }
+interface Commit { at: number; hash: string; subject: string }
+interface Deps {
+  el: (tag: string, cls?: string, text?: string) => HTMLElement;
+  toast: (msg: unknown) => void;
+  /** Agrupa los worktrees con su proyecto. */
+  root: (cwd: string) => string;
+  folder: (cwd: string) => string;
+  /** Proyecto de la sesión que se está viendo. */
+  here: () => string | undefined;
+  /** Nombre puesto en Telar, si lo tiene. */
+  name: (id: string) => string | undefined;
+  open: (id: string) => void;
+}
+
+const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const LEFT = 250, ROW = 22, TOP = 112, SEP = 14;
+/** Huecos sin actividad menores que esto no se recortan del eje. */
+const GAP = 15 * 60_000;
+const number = new Intl.NumberFormat(LANG, { notation: "compact", maximumFractionDigits: 1 });
+const when = (t: number) => new Date(t).toLocaleString(LANG, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const length = (ms: number) => { const m = Math.round(ms / 60000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+const sum = (answers: Answer[], i: 1 | 2 | 3) => answers.reduce((n, a) => n + a[i], 0);
+const total = (spans: Span[]) => spans.reduce((n, [a, b]) => n + b - a, 0);
+const all = (s: Session) => [s, ...s.agents].flatMap((x) => x.answers);
+const key = (cwd: string) => deps.root(cwd).replace(/[\\/]+$/, "").toLowerCase();
+
+let deps: Deps;
+let data: Session[] = [];
+let commits: Commit[] = [];
+/** Lo que se ve del eje: desde y hasta; nada, todo. */
+let view: Span | undefined;
+let scale: ReturnType<typeof axis>;
+let asked = 0;
+
+const project = () => get<HTMLSelectElement>("c-project").value;
+const days = () => Number(get<HTMLSelectElement>("c-days").value);
+const compact = () => get<HTMLInputElement>("c-compact").checked;
+const visible = () => data.filter((s) => key(s.cwd) === project()).sort((a, b) => a.segments[0][0] - b.segments[0][0]);
+
+function message(text: string) {
+  get("c-chart").replaceChildren(deps.el("p", "hint", text));
+  get("c-tiles").replaceChildren();
+  get("c-table").replaceChildren();
+}
+
+async function load() {
+  const mine = ++asked;
+  message(tr("Leyendo las sesiones…"));
+  const rows = await invoke<Session[]>("timeline", { days: days() });
+  if (mine !== asked) return;
+  data = rows.map((s) => ({ ...s, title: deps.name(s.id) ?? s.title }));
+  const select = get<HTMLSelectElement>("c-project");
+  const before = select.value || key(deps.here() ?? "");
+  const projects = new Map(data.map((s) => [key(s.cwd), deps.root(s.cwd)]));
+  select.replaceChildren(...[...projects]
+    .sort(([, a], [, b]) => deps.folder(a).localeCompare(deps.folder(b)))
+    .map(([k, cwd]) => Object.assign(new Option(deps.folder(cwd), k), { title: cwd })));
+  if (!data.length) return message(tr("No hay respuestas en ese periodo."));
+  // Si la de ahora no tiene actividad, la del proyecto más reciente.
+  const latest = data.reduce((a, b) => (b.segments.at(-1)![1] > a.segments.at(-1)![1] ? b : a));
+  select.value = projects.has(before) ? before : key(latest.cwd);
+  await choose();
+}
+
+async function choose() {
+  const mine = asked;
+  const chosen = project();
+  view = undefined;
+  commits = [];
+  draw();
+  const session = visible()[0];
+  if (!session) return;
+  const found = await invoke<Commit[]>("timeline_commits", { path: deps.root(session.cwd), days: days() });
+  if (mine !== asked || chosen !== project()) return;
+  commits = found;
+  draw();
+}
+
+/** Eje de tiempo: tramos con actividad puestos uno tras otro, o el tiempo real. */
+function axis(sessions: Session[]) {
+  const spans: Span[] = sessions.flatMap((s) => [...s.segments, ...s.agents.flatMap((a) => a.segments), ...s.shells.map((b): Span => [b.start, b.end])])
+    .concat(commits.map((c): Span => [c.at, c.at]))
+    .sort((a, b) => a[0] - b[0]);
+  const parts: { a: number; b: number; x: number }[] = [];
+  for (const [a, b] of spans) {
+    const last = parts.at(-1);
+    if (last && (!compact() || a - last.b <= GAP)) last.b = Math.max(last.b, b);
+    else parts.push({ a, b, x: 0 });
+  }
+  let x = 0;
+  const before = (at: (p: { a: number; x: number }) => number, v: number) => [...parts].reverse().find((p) => at(p) <= v) ?? parts[0];
+  const space = Math.max(parts.reduce((n, p) => n + p.b - p.a, 0) / 100, 60_000); // separación visible entre bloques
+  for (const p of parts) { p.x = x; x += p.b - p.a + space; }
+  return {
+    parts,
+    end: Math.max(x - space, 60_000),
+    to(t: number) { const p = before((p) => p.a, t); return p.x + Math.min(Math.max(t - p.a, 0), p.b - p.a); },
+    from(x: number) { const p = before((p) => p.x, x); return p.a + Math.min(Math.max(x - p.x, 0), p.b - p.a); },
+  };
+}
+
+function svg(parent: Element, tag: string, attrs: Record<string, string | number> = {}, tip?: string, session?: string) {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+  if (tip) e.dataset.tip = tip;
+  if (session) e.dataset.session = session;
+  parent.append(e);
+  return e;
+}
+function write(parent: Element, x: number, y: number, text: string, cls = "", tip?: string, session?: string) {
+  svg(parent, "text", { x, y, class: cls }, tip, session).textContent = text;
+}
+
+function draw() {
+  const sessions = visible();
+  const chart = get("c-chart");
+  if (!sessions.length) return;
+  scale = axis(sessions);
+  const [from, to] = (view ??= [0, scale.end]);
+  const width = Math.max(chart.clientWidth, 560), plot = width - LEFT - 12;
+  const px = (t: number) => LEFT + ((scale.to(t) - from) / (to - from)) * plot;
+  const lanes = sessions.reduce((n, s) => n + 1 + s.agents.length + s.shells.length, 0);
+  const height = TOP + lanes * ROW + sessions.length * SEP + 12;
+
+  chart.replaceChildren();
+  const root = svg(chart, "svg", { width, height });
+  const defs = svg(root, "defs");
+  svg(svg(defs, "clipPath", { id: "c-clip" }), "rect", { x: LEFT - 6, y: 0, width: plot + 18, height });
+  svg(svg(defs, "pattern", { id: "c-stripes", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }),
+    "rect", { width: 3, height: 6, class: "shell" });
+  const g = svg(root, "g", { "clip-path": "url(#c-clip)" });
+
+  // Histograma de tokens, con los mismos intervalos que el eje.
+  const measure = Number(get<HTMLSelectElement>("c-measure").value) as 1 | 2 | 3;
+  const bins = Math.floor(plot / 8), size = (to - from) / bins;
+  const totals = new Array<number>(bins).fill(0);
+  for (const a of sessions.flatMap(all)) {
+    const i = Math.floor((scale.to(a[0]) - from) / size);
+    if (i >= 0 && i < bins) totals[i] += a[measure];
+  }
+  const max = Math.max(...totals, 1);
+  totals.forEach((n, i) => {
+    if (!n) return;
+    const h = Math.max((n / max) * 56, 2);
+    svg(g, "rect", { x: LEFT + (i * plot) / bins, y: 76 - h, width: plot / bins - 2, height: h, rx: 2, class: "tokens" },
+      `${when(scale.from(from + i * size))}\n${number.format(n)} tokens`);
+  });
+  write(root, 0, 30, tr("Tokens por intervalo"), "name");
+  write(root, 0, 46, tr("máximo {n}", { n: number.format(max) }));
+  write(root, 0, 106, "Commits", "name");
+
+  // Fechas y líneas verticales.
+  const marks = Array.from({ length: 9 }, (_, i) => scale.from(from + ((to - from) * i) / 8));
+  if (compact()) marks.push(...scale.parts.map((p) => p.a));
+  let last = -Infinity;
+  for (const t of marks.sort((a, b) => a - b)) {
+    const x = px(t);
+    if (x < LEFT || x > width - 90 || x - last < 95) continue;
+    last = x;
+    svg(g, "line", { x1: x, x2: x, y1: 80, y2: height, class: "rule" });
+    write(g, x + 3, 90, when(t));
+  }
+  for (const c of commits) svg(g, "path", { d: `M${px(c.at)} 97l5 5-5 5-5-5z`, class: "commit" }, `Commit ${c.hash} · ${when(c.at)}\n${c.subject}`);
+
+  let y = TOP;
+  const bar = (a: number, b: number, top: number, h: number, cls: string, tip: string, session: string) => {
+    const x = px(a);
+    svg(g, "rect", { x, y: top, width: Math.max(px(b) - x, 3), height: h, rx: 3, class: cls }, tip, session);
+  };
+  const label = (text: string, session: Session, sub = false) => {
+    const max = sub ? 34 : 33;
+    write(root, sub ? 16 : 0, y + 15, text.length > max ? `${text.slice(0, max - 1)}…` : text, sub ? "" : "name", text, session.id);
+  };
+  for (const s of sessions) {
+    svg(root, "line", { x1: 0, x2: width, y1: y + 3, y2: y + 3, class: "rule" });
+    y += SEP / 2 + 2;
+    label(s.title, s);
+    for (const [a, b] of s.segments) {
+      const inside = s.work.filter((w) => w[0] >= a && w[1] <= b);
+      const tip = [s.title, `${when(a)} · ${length(b - a)}`, tr("Claude trabajando: {time}", { time: length(total(inside)) }),
+        tr("{n} tokens de salida", { n: number.format(sum(s.answers.filter((x) => x[0] >= a && x[0] <= b), 1)) })].join("\n");
+      bar(a, b, y + 4, 14, "session", tip, s.id);
+      for (const [c, d] of inside) bar(c, d, y + 4, 14, "work", tip, s.id);
+    }
+    y += ROW;
+    for (const a of s.agents) {
+      label(a.label, s, true);
+      for (const [c, d] of a.segments) {
+        bar(c, d, y + 6, 10, "agent", `${tr("Subagente: {name}", { name: a.label })}\n${when(c)} · ${length(d - c)}\n${tr("{n} tokens de salida", { n: number.format(sum(a.answers, 1)) })}`, s.id);
+      }
+      y += ROW;
+    }
+    for (const b of s.shells) {
+      label(b.label, s, true);
+      bar(b.start, b.end, y + 8, 6, b.unknown ? "shell unknown" : "shell",
+        `${tr("En segundo plano: {name}", { name: b.label })}\n${when(b.start)} · ${b.unknown ? tr("fin desconocido") : length(b.end - b.start)}`, s.id);
+      y += ROW;
+    }
+    y += SEP / 2 - 2;
+  }
+  summary(sessions);
+}
+
+function summary(sessions: Session[]) {
+  const answers = sessions.flatMap(all);
+  const tiles: [string, string | number][] = [
+    [tr("Sesiones"), sessions.length],
+    [tr("Claude trabajando"), length(sessions.reduce((n, s) => n + total(s.work), 0))],
+    [tr("Salida"), number.format(sum(answers, 1))],
+    [tr("Nuevos"), number.format(sum(answers, 2))],
+    [tr("De caché"), number.format(sum(answers, 3))],
+    [tr("Subagentes"), sessions.reduce((n, s) => n + s.agents.length, 0)],
+    [tr("Segundo plano"), sessions.reduce((n, s) => n + s.shells.length, 0)],
+  ];
+  get("c-tiles").replaceChildren(...tiles.map(([name, value]) => {
+    const tile = deps.el("div");
+    tile.append(deps.el("b", "", String(value)), deps.el("span", "", name));
+    return tile;
+  }));
+  const table = document.createElement("table");
+  const head = table.createTHead().insertRow();
+  for (const h of [tr("Sesión"), tr("Inicio"), tr("Claude trabajando"), tr("Salida"), tr("Nuevos"), tr("De caché"), tr("Subagentes"), tr("Segundo plano")]) {
+    head.append(deps.el("th", "", h));
+  }
+  const body = table.createTBody();
+  for (const s of sessions) {
+    const row = body.insertRow();
+    const open = deps.el("button", "", s.title);
+    open.dataset.session = s.id;
+    row.insertCell().append(open);
+    const a = all(s);
+    for (const cell of [when(s.segments[0][0]), length(total(s.work)), number.format(sum(a, 1)), number.format(sum(a, 2)), number.format(sum(a, 3)), s.agents.length, s.shells.length]) {
+      row.insertCell().textContent = String(cell);
+    }
+  }
+  get("c-table").replaceChildren(table);
+}
+
+function move(from: number, to: number) {
+  const span = Math.min(Math.max(to - from, 60_000), scale.end);
+  const a = Math.min(Math.max(from, 0), scale.end - span);
+  view = [a, a + span];
+  draw();
+}
+
+export function initTimeline(d: Deps) {
+  deps = d;
+  const dialog = get<HTMLDialogElement>("timeline-dialog");
+  const chart = get("c-chart"), tip = get("c-tip");
+  const run = () => void load().catch((e) => { message(""); deps.toast(e); });
+  const redraw = () => { view = undefined; draw(); };
+  const open = (id: string) => { dialog.close(); deps.open(id); };
+
+  get("timeline").onclick = () => {
+    get<HTMLSelectElement>("c-project").replaceChildren();
+    dialog.showModal();
+    run();
+  };
+  get("c-days").onchange = run;
+  get("c-project").onchange = () => void choose().catch(deps.toast);
+  get("c-compact").onchange = get("c-reset").onclick = redraw;
+  get("c-measure").onchange = draw;
+  addEventListener("resize", () => { if (dialog.open) draw(); });
+  get("c-table").onclick = (e) => {
+    const id = (e.target as HTMLElement).dataset.session;
+    if (id) open(id);
+  };
+
+  chart.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey || !view) return;
+    e.preventDefault();
+    const r = chart.getBoundingClientRect();
+    const f = Math.min(Math.max((e.clientX - r.left - LEFT) / (r.width - LEFT - 12), 0), 1);
+    const at = view[0] + f * (view[1] - view[0]), span = (view[1] - view[0]) * Math.exp(e.deltaY / 500);
+    move(at - f * span, at + (1 - f) * span);
+  }, { passive: false });
+
+  // Arrastrar desplaza; pulsar sin moverse abre la sesión de la barra o del nombre.
+  let drag: { x: number; view: Span; moved: boolean; session?: string } | undefined;
+  chart.onpointerdown = (e) => {
+    if (e.button !== 0 || !view) return;
+    drag = { x: e.clientX, view, moved: false, session: (e.target as HTMLElement).dataset?.session };
+    chart.setPointerCapture(e.pointerId);
+  };
+  chart.onpointerup = () => {
+    const done = drag;
+    drag = undefined;
+    if (done?.session && !done.moved) open(done.session);
+  };
+  chart.onpointercancel = () => (drag = undefined);
+  chart.onpointermove = (e) => {
+    if (drag) {
+      drag.moved ||= Math.abs(e.clientX - drag.x) > 4;
+      if (!drag.moved) return;
+      tip.hidden = true;
+      const delta = ((drag.x - e.clientX) / (chart.clientWidth - LEFT - 12)) * (drag.view[1] - drag.view[0]);
+      return move(drag.view[0] + delta, drag.view[1] + delta);
+    }
+    const text = (e.target as HTMLElement).dataset?.tip;
+    tip.hidden = !text;
+    if (!text) return;
+    tip.textContent = text;
+    tip.style.left = `${Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8)}px`;
+    tip.style.top = `${Math.min(e.clientY + 14, innerHeight - tip.offsetHeight - 8)}px`;
+  };
+  chart.onpointerleave = () => (tip.hidden = true);
+}
