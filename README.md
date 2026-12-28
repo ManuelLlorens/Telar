@@ -24,6 +24,7 @@ Además de los terminales:
 - **Consumo por proyecto** en 7 o 30 días.
 - **Pantalla completa y vista focus** elegibles al crear una sesión.
 - **Proyectos favoritos**: con la estrella van primero y se quedan aunque no tengan sesiones.
+- **Barra de estado** abajo (carpeta, modelo, modos y Git), que se puede ocultar.
 - **Memoria**: opcionalmente, se cierran los terminales parados que no usas.
 - **Contexto**: cuánto ocupa la conversación respecto a la ventana de compactación.
 - **Capturas**: Ctrl+V pega la imagen del portapapeles.

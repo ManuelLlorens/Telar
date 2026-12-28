@@ -177,8 +177,8 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: r
 .file:hover { background: var(--hover); }
 .file .main { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; padding: 5px 6px; text-align: left; }
 .file .t, .file .dir { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.file .dir { grid-row: 2; grid-column: 1 / -1; color: var(--dim); font-size: 12px; }
-.file .kind { grid-row: 1; grid-column: 2; color: var(--dim); font-size: 12px; }
+.file .dir { grid-row: 2; grid-column: 1; color: var(--dim); font-size: 12px; }
+.file .kind { grid-row: 1 / span 2; grid-column: 2; align-self: center; color: var(--dim); font-size: 12px; }
 .file.gone .t { color: var(--dim); text-decoration: line-through; }
 .file .main:disabled { cursor: default; }
 #viewer { max-width: 94vw; max-height: 94vh; padding: 0; border: 0; border-radius: 10px; background: var(--side); color: var(--text); overflow: hidden; }
@@ -360,9 +360,25 @@ main { container-type: inline-size; }
 .chip.git { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 4px; min-width: 0; overflow: hidden; white-space: nowrap; }
 .chip.git svg { flex: none; width: 12px; height: 12px; }
 
-#info { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 4px 16px; border-bottom: 1px solid var(--line); color: var(--dim); font-size: 13px; white-space: nowrap; }
+#info { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 4px 16px; border-top: 1px solid var(--line); color: var(--dim); font-size: 13px; white-space: nowrap; }
 #info > span:not(.modes) { overflow: hidden; text-overflow: ellipsis; }
 #info .modes { flex: none; margin-left: auto; }
 /* Mientras la sesión trabaja, el aro de la tarea en marcha gira. */
 .card.busy .plan .in_progress::before, #panel.busy .plan .in_progress::before { background: none; border-color: var(--work) var(--work) transparent; animation: spin 1s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .plan .in_progress::before { animation: none !important; } }
+
+/* Tarjetas de Planes: cabecera, contexto, plan y, al pie, los modos; las de una fila miden lo mismo. */
+#cards { grid-template-columns: repeat(auto-fill, minmax(min(400px, 100%), 1fr)); align-items: stretch; gap: 16px; }
+.card { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border-radius: 12px; }
+.card > * { margin: 0; }
+.card-head { grid-template-columns: auto minmax(0, 1fr) auto; margin: -6px -8px; border-radius: 8px; }
+.card .card-head .badge { grid-column: 3; grid-row: 1; margin: 0; }
+.card .card-head .when { grid-column: 2 / -1; }
+.card .about, .card .devservers, .card .ask { padding-top: 0; }
+.card .about p { margin-block: 0; }
+.card .about p + p { margin-top: 6px; }
+.card section { margin: 0; padding-top: 12px; border-top: 1px solid var(--line); }
+.card h3 { margin: 0 0 8px; }
+.card .progress { height: 4px; margin-bottom: 8px; overflow: hidden; border-radius: 2px; background: var(--line); }
+.card .progress i { display: block; height: 100%; background: var(--ready); }
+.card > .modes { flex-wrap: wrap; margin-top: auto; }

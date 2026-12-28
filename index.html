@@ -33,6 +33,7 @@
         <div class="names"><strong id="title"></strong></div>
         <div id="memory" role="meter" aria-label="Contexto de la sesión" aria-valuemin="0" aria-valuemax="100" hidden>Contexto <b><i></i></b> <span></span></div>
         <button id="details" data-icon="PanelRight" title="Plan, imágenes y archivos (Ctrl+Mayús+E)">Detalles</button>
+        <button id="status" data-icon="PanelBottom" title="Mostrar u ocultar la barra de estado" aria-label="Barra de estado"></button>
         <button id="continue" data-icon="Play" title="El último turno se cortó por un error: pedir a Claude que continúe" hidden>Continuar</button>
         <span id="servers"></span>
         <button id="rewind" data-icon="History" title="Volver a un punto anterior de la conversación o del código (/rewind)">Restaurar</button>
@@ -42,9 +43,9 @@
         <button id="restart" data-icon="RotateCw" hidden>Reanudar</button>
         <button id="close" data-icon="X" title="Cerrar terminal (Ctrl+Mayús+W)">Cerrar terminal</button>
       </header>
-      <div id="info" hidden><span id="cwd"></span><span id="model" title="Modelo de la última respuesta"></span><span id="modes" class="modes" title="Modos del último mensaje y estado de Git"></span></div>
       <div id="terms"></div>
       <div id="ask" role="region" aria-label="Pregunta de Claude" hidden></div>
+      <div id="info" hidden><span id="cwd"></span><span id="model" title="Modelo de la última respuesta"></span><span id="modes" class="modes" title="Modos del último mensaje y estado de Git"></span></div>
       <section id="empty">
         <h1>Elige una sesión para continuarla</h1>
         <p>Cada sesión se abre en su propio terminal y sigue trabajando aunque cambies a otra.</p>

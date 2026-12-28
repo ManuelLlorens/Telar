@@ -20,7 +20,7 @@ import { initSpend } from "./spend";
 import { initSettings, openSettings, settings, termOptions, update } from "./settings";
 import {
   Star, Play, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, createElement, FolderOpen,
-  FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ChartColumn, Globe, History,
+  FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ChartColumn, Globe, History,
 } from "lucide";
 
 interface Session { id: string; cwd: string; title: string; model: string | null; modified: number; context: number | null; failed: boolean; recap: string | null; last: string | null; question: string | null; mode: string | null; effort: string | null; fast: boolean; chrome: boolean }
@@ -307,10 +307,13 @@ function fitShown() {
   for (const t of shown) t.fit.fit();
 }
 
+let statusOpen = localStorage.getItem("status") !== "0";
+
 function layout() {
   $("empty").hidden = !!current;
   $("bar").hidden = !current || board;
-  $("info").hidden = !current || board;
+  $("info").hidden = !current || board || !statusOpen;
+  $("status").setAttribute("aria-pressed", String(statusOpen));
   const n = shown.length;
   const cols = n <= 3 ? n : Math.ceil(n / 2);
   $("terms").classList.toggle("split", n > 1);
@@ -526,14 +529,13 @@ function renderBoard() {
     const card = el("article", `card ${now.kind}`);
     const head = el("button", "card-head");
     head.title = `${a.cwd}\nIr al terminal`;
-    head.append(el("span", `dot ${a.state}`), el("strong", "", a.title), el("span", "when", folder(root(a.cwd))), el("span", `badge ${now.kind}`, now.text));
+    head.append(el("span", `dot ${a.state}`), el("strong", "", a.title), el("span", `badge ${now.kind}`, now.text), el("span", "when", folder(root(a.cwd))));
     head.onclick = () => { board = false; a.open(); layout(); };
     const d = plans.get(a.id) ?? { tasks: [], appPlan: false, planDoc: null, files: [], images: [], background: [], links: [] };
     const about = el("div", "about");
     const how = el("div", "modes");
     const git = gitChip(a.cwd);
     how.append(...chips(a.id), ...(git ? [git] : []));
-    if (how.childElementCount) about.append(how);
     about.append(...contextParts(contextOf(a.id)));
     card.append(head, about);
     const tab = tabs.find((t) => t.id === a.id);
@@ -544,7 +546,16 @@ function renderBoard() {
       row.append(...serverButtons(tab.ports));
       card.append(row);
     }
-    card.append(planSection(d, isBusy(a.state)));
+    const plan = planSection(d, isBusy(a.state));
+    const count = progress(d, isBusy(a.state));
+    if (count) {
+      const bar = el("div", "progress");
+      bar.append(el("i"));
+      (bar.firstChild as HTMLElement).style.width = `${(100 * count.done) / count.total}%`;
+      plan.querySelector("h3")?.after(bar);
+    }
+    card.append(plan);
+    if (how.childElementCount) card.append(how);
     return card;
   });
   $("cards").replaceChildren(...(cards.length ? cards : [el("p", "hint", "No hay ninguna sesión activa.")]));
@@ -561,7 +572,7 @@ function toggleBoard() {
 
 // ---------- lateral ----------
 
-const ICONS = { Star, ChartColumn, Globe, History, Play, FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X };
+const ICONS = { Star, ChartColumn, Globe, History, Play, FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X };
 const icon = (name: keyof typeof ICONS) => {
   const svg = createElement(ICONS[name]);
   svg.setAttribute("aria-hidden", "true");
@@ -1169,6 +1180,11 @@ $("unfold").onclick = () => unfoldOnly(groupRank.keys());
 $("active").onclick = () => unfoldOnly(activeGroups());
 $("archived").onclick = () => { showArchived = !showArchived; $("list").scrollTop = 0; render(); };
 $("details").onclick = togglePanel;
+$("status").onclick = () => {
+  statusOpen = !statusOpen;
+  localStorage.setItem("status", statusOpen ? "1" : "0");
+  layout();
+};
 $("plans").onclick = toggleBoard;
 $("board-close").onclick = toggleBoard;
 $("split").onclick = toggleSplit;
