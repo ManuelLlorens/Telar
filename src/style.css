@@ -465,7 +465,7 @@ main { container-type: inline-size; }
 #settings .links { justify-content: flex-start; }
 
 /* Cronología. Las series usan colores propios, distinguibles también con daltonismo. */
-#timeline-dialog { --session: light-dark(#257de0, #338ced); --agent: light-dark(#f47230, #e76624); --shell: light-dark(#00b894, #00a888); width: 96vw; max-width: 1600px; height: 92vh; max-height: 92vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#timeline-dialog { --session: light-dark(#257de0, #338ced); --agent: light-dark(#f47230, #e76624); --shell: light-dark(#00b894, #00a888); --thinking: light-dark(#6a4ce2, #9887ef); width: 96vw; max-width: 1600px; height: 92vh; max-height: 92vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 #timeline-dialog header { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 #timeline-dialog h2 { flex: 1; margin: 0; }
 #timeline-dialog .filters, #timeline-dialog .legend, #c-tiles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 10px; }
@@ -478,6 +478,7 @@ main { container-type: inline-size; }
 .legend i.session { background: color-mix(in srgb, var(--session) 35%, transparent); }
 .legend i.agent { background: var(--agent); }
 .legend i.shell { background: var(--shell); }
+.legend i.thinking { background: var(--thinking); }
 #c-chart { overflow: hidden; border-top: 1px solid var(--line); cursor: grab; touch-action: pan-y; }
 #c-chart svg { display: block; }
 #c-chart text { fill: var(--dim); font-size: 11px; }
@@ -486,6 +487,7 @@ main { container-type: inline-size; }
 #c-chart .rule { stroke: var(--line); }
 #c-chart .tokens { fill: var(--dim); }
 #c-chart .commit { fill: var(--text); }
+#c-chart rect.thinking { fill: var(--thinking); }
 #c-chart rect.work { fill: var(--session); }
 #c-chart rect.session { fill: var(--session); fill-opacity: 0.35; }
 #c-chart rect.agent { fill: var(--agent); }

@@ -155,16 +155,24 @@ function draw() {
   const measure = Number(get<HTMLSelectElement>("c-measure").value) as 1 | 2 | 3 | 4;
   const bins = Math.floor(plot / 8), size = (to - from) / bins;
   const totals = new Array<number>(bins).fill(0);
+  // El razonamiento es parte de la salida: solo en ella se puede pintar dentro de la barra.
+  const reasoning = new Array<number>(bins).fill(0);
   for (const a of sessions.flatMap(all)) {
     const i = Math.floor((scale.to(a[0]) - from) / size);
-    if (i >= 0 && i < bins) totals[i] += a[measure] ?? 0;
+    if (i < 0 || i >= bins) continue;
+    totals[i] += a[measure] ?? 0;
+    if (measure === 1) reasoning[i] += a[4] ?? 0;
   }
   const max = Math.max(...totals, 1);
   totals.forEach((n, i) => {
     if (!n) return;
     const h = Math.max((n / max) * 56, 2);
-    svg(g, "rect", { x: LEFT + (i * plot) / bins, y: 76 - h, width: plot / bins - 2, height: h, rx: 2, class: "tokens" },
-      `${when(scale.from(from + i * size))}\n${number.format(n)} tokens`);
+    const x = LEFT + (i * plot) / bins, w = plot / bins - 2;
+    const tip = [when(scale.from(from + i * size)), `${number.format(n)} tokens`,
+      ...(reasoning[i] ? [tr("Razonamiento: {n}", { n: number.format(reasoning[i]) })] : [])].join("\n");
+    svg(g, "rect", { x, y: 76 - h, width: w, height: h, rx: 2, class: "tokens" }, tip);
+    const inner = Math.min((reasoning[i] / n) * h, h);
+    if (inner) svg(g, "rect", { x, y: 76 - inner, width: w, height: inner, rx: Math.min(2, inner / 2), class: "thinking" }, tip);
   });
   write(root, 0, 30, tr("Tokens por intervalo"), "name");
   write(root, 0, 46, tr("máximo {n}", { n: number.format(max) }));
