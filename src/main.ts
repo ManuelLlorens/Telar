@@ -675,6 +675,26 @@ function unfoldOnly(keys: Iterable<string>) {
 
 interface Row { k: string; sig: string; make: () => HTMLElement }
 
+/** Favoritos primero y, después, el orden fijado al arrancar. */
+function byProject(a: string, b: string) {
+  const order = (k: string) => groupRank.get(k) ?? Number.MAX_SAFE_INTEGER;
+  return Number(favorites.has(b)) - Number(favorites.has(a)) || order(a) - order(b);
+}
+
+/** Las abiertas, agrupadas por proyecto en el orden en que se ven. */
+function openGroups(list: Tab[]) {
+  const groups = new Map<string, Tab[]>();
+  for (const t of list) {
+    const k = groupKey(t.cwd);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k)!.push(t);
+  }
+  return [...groups].sort(([a], [b]) => byProject(a, b));
+}
+
+/** Proyectos plegados en «Abiertas»; arriba se despliegan salvo que se pliegue. */
+const folded = new Set<string>();
+
 function itemRow(s: Session | Tab, tab?: Tab): Row {
   const out = tab ? undefined : live.find((l) => l.sessionId === s.id);
   const state = tab?.state ?? (out && toState(out.status));
@@ -689,7 +709,7 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
   const tree = WORKTREE.exec(s.cwd)?.[1];
   const found = hits.get(s.id);
   const make = () => {
-    const row = el("div", tab ? "item" : "item in");
+    const row = el("div", "item in");
     const b = el("button", "main");
     if (state) b.append(el("span", `dot ${state}`));
     b.append(el("span", "t", s.title));
@@ -747,18 +767,20 @@ function toggleFavorite(k: string, cwd: string) {
 }
 
 /** `empty`: todas sus sesiones están arriba, en «Abiertas»; no hay nada que desplegar. */
-function groupRow(k: string, cwd: string, isOpen: boolean, empty: boolean): Row {
+function groupRow(k: string, cwd: string, isOpen: boolean, empty: boolean, above = false): Row {
+  const key = `${above ? "o" : "g"}:${k}`;
   const fav = favorites.has(k);
   const make = () => {
     const h = el("div", fav ? "group fav" : "group");
     const name = el("button", "name");
     name.append(empty ? el("i") : icon("ChevronRight"), el("span", "", folder(cwd)));
     name.title = cwd;
-    name.dataset.k = `g:${k}`;
+    name.dataset.k = key;
     if (!empty) {
       name.setAttribute("aria-expanded", String(isOpen));
       name.onclick = () => {
-        unfolded.has(k) ? unfolded.delete(k) : unfolded.add(k);
+        const set = above ? folded : unfolded;
+        set.has(k) ? set.delete(k) : set.add(k);
         render();
       };
     }
@@ -770,7 +792,7 @@ function groupRow(k: string, cwd: string, isOpen: boolean, empty: boolean): Row 
     );
     return h;
   };
-  return { k: `g:${k}`, sig: JSON.stringify([cwd, isOpen, empty, fav]), make };
+  return { k: key, sig: JSON.stringify([cwd, isOpen, empty, fav]), make };
 }
 
 const drawn = new Map<string, { sig: string; node: HTMLElement }>();
@@ -834,7 +856,11 @@ function render() {
   const open = showArchived ? [] : tabs.filter(match);
   if (searching) text("h:search", "none", "Buscando en las conversaciones…");
   if (open.length) text("h:open", "heading", "Abiertas");
-  rows.push(...open.map((t) => itemRow(t, t)));
+  for (const [k, list] of openGroups(open)) {
+    const isOpen = !!q || !folded.has(k);
+    rows.push(groupRow(k, root(list[0].cwd), isOpen, false, true));
+    if (isOpen) rows.push(...list.map((t) => itemRow(t, t)));
+  }
   if (showArchived) text("h:arch", "heading", "Archivadas");
 
   const opened = new Set(tabs.map((t) => t.id));
@@ -851,9 +877,9 @@ function render() {
       if (!groups.has(k) && (!q || match({ id: "", title: "", cwd }))) groups.set(k, { cwd, items: [] });
     }
   }
-  const order = (k: string) => groupRank.get(k) ?? Number.MAX_SAFE_INTEGER;
-  const byRank = [...groups].filter(([k, g]) => !q || g.items.length || favorites.has(k))
-    .sort(([a], [b]) => Number(favorites.has(b)) - Number(favorites.has(a)) || order(a) - order(b));
+  // Sin nada que desplegar no hay línea, salvo en los favoritos.
+  const byRank = [...groups].filter(([k, g]) => g.items.length || favorites.has(k)).sort(([a], [b]) => byProject(a, b));
+  if (open.length && byRank.length) text("h:rest", "heading", "Otras sesiones");
   for (const [k, { cwd, items }] of byRank) {
     const isOpen = !!q || showArchived || unfolded.has(k);
     rows.push(groupRow(k, cwd, isOpen, !items.length));
@@ -871,7 +897,7 @@ function render() {
       });
     }
   }
-  if (!groups.size && !open.length) {
+  if (!byRank.length && !open.length) {
     text("none", "none", !loaded ? "Leyendo sesiones…" : q ? "Ninguna sesión coincide con la búsqueda." : "Todavía no hay sesiones. Crea la primera con «Nueva sesión».");
   }
   reconcile($("list"), rows);
@@ -1169,8 +1195,9 @@ window.addEventListener("keydown", (e) => {
   e.preventDefault();
   if (document.querySelector("dialog[open]") && !["+", "-", "0"].includes(k)) return;
   if (k === "tab" && tabs.length) {
-    const i = current ? tabs.indexOf(current) : -1;
-    select(tabs[(i + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length]);
+    const list = openGroups(tabs).flatMap(([, g]) => g);
+    const i = current ? list.indexOf(current) : -1;
+    select(list[(i + (e.shiftKey ? -1 : 1) + list.length) % list.length]);
   } else if (k === "n") void newSession();
   else if (k === "d") toggleSplit();
   else if (k === "e") togglePanel();

@@ -4042,7 +4042,7 @@ dependencies = [
 
 [[package]]
 name = "telar"
-version = "0.6.13"
+version = "0.6.14"
 dependencies = [
  "base64 0.22.1",
  "fontdb",
