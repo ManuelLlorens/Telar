@@ -84,8 +84,12 @@ function section(title: string, count: string, ...body: HTMLElement[]) {
 }
 
 // La app de escritorio deja el último paso «en curso» y lo da por hecho al acabar el turno.
-const statusOf = (d: Detail, busy: boolean, t: Task) =>
-  (d.appPlan && !busy && t.status === "in_progress" ? "completed" : t.status);
+const statusOf = (d: Detail, busy: boolean, t: Task) => {
+  if (d.appPlan && !busy && t.status === "in_progress") return "completed";
+  // Claude no siempre marca lo que empieza: trabajando y sin ninguna en curso, es la primera pendiente.
+  if (busy && t.status === "pending" && !d.tasks.some((x) => x.status === "in_progress") && d.tasks.find((x) => x.status === "pending") === t) return "in_progress";
+  return t.status;
+};
 
 /** Tareas hechas y totales; nada si la sesión no lleva lista. */
 export function progress(d: Detail | undefined, busy: boolean) {

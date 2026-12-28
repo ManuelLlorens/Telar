@@ -47,7 +47,8 @@ type Res<T> = Result<T, String>;
 
 const PLAN_PROMPT: &str = "Antes de empezar un trabajo que requiera modificar archivos, ejecutar órdenes \
 o dar varios pasos, crea una lista de tareas con las herramientas de tareas y mantenla al día: marca cada \
-tarea al empezarla y al terminarla, y añade las que surjan. Para preguntas que se responden sin actuar no hace falta.";
+tarea como en curso (in_progress) antes de ponerte con ella y como hecha (completed) en cuanto la termines, \
+antes de empezar la siguiente, sin dejar las marcas para el final; y añade las que surjan. Para preguntas que se responden sin actuar no hace falta.";
 
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
