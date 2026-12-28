@@ -59,11 +59,15 @@ pub struct Background {
     output: Option<String>,
     /// Último porcentaje que ha escrito, si escribe alguno.
     progress: Option<u8>,
+    /// Orden que Claude está esperando, no una tarea apartada.
+    foreground: bool,
 }
 
 #[derive(Default)]
 struct Scan {
     links: Vec<String>,
+    /// Órdenes de consola sin resultado todavía.
+    shells: Vec<Background>,
     background: Vec<Background>,
     /// Salida de cada tarea lanzada, también cuando ya ha terminado.
     outputs: HashMap<String, String>,
@@ -268,9 +272,16 @@ impl Scan {
                 if self.seen.insert(id.into()) {
                     self.started(name, &b["input"]);
                     self.pending.insert(id.into(), (name.into(), b["input"].clone()));
+                    let input = &b["input"];
+                    if matches!(name, "Bash" | "PowerShell") && input["run_in_background"] != true {
+                        let label = input["description"].as_str().or(input["command"].as_str()).unwrap_or(name);
+                        let label = label.chars().take(120).collect();
+                        self.shells.push(Background { id: id.into(), label, at: at.into(), output: None, progress: None, foreground: true });
+                    }
                 }
             } else if b["type"] == "tool_result" {
                 let Some(id) = b["tool_use_id"].as_str() else { continue };
+                self.shells.retain(|s| s.id != id);
                 if let Some((name, input)) = self.pending.remove(id) {
                     if b["is_error"] != true {
                         self.finished(&name, &input, &text(&b["content"]), &v["toolUseResult"], at);
@@ -369,7 +380,7 @@ impl Scan {
             if let Some(o) = &output {
                 self.outputs.insert(id.into(), o.clone());
             }
-            self.background.push(Background { id: id.into(), label: label.chars().take(120).collect(), at: at.into(), output, progress: None });
+            self.background.push(Background { id: id.into(), label: label.chars().take(120).collect(), at: at.into(), output, progress: None, foreground: false });
         }
         match name {
             "TaskStop" => {
@@ -432,7 +443,7 @@ pub fn detail(scans: &Scans, path: &Path) -> Result<Detail, String> {
         app_plan: main.app_plan,
         plan_doc: main.plan_doc.clone(),
         images: main.images.clone(),
-        background: main.background.clone(),
+        background: main.background.iter().chain(&main.shells).cloned().collect(),
         links: main.links.clone(),
         ..Default::default()
     };
@@ -562,6 +573,11 @@ mod background_tests {
         assert_eq!(s.background[0].label, "Leer la web");
         s.ended("<task-notification><task-id>a1</task-id><status>completed</status>");
         assert!(s.background.is_empty());
+        let call = serde_json::json!({ "type": "assistant", "message": { "content": [{ "type": "tool_use", "id": "t2", "name": "Bash", "input": { "command": "npm test" } }] } });
+        s.line(&call, 0);
+        assert_eq!(s.shells[0].label, "npm test");
+        s.line(&serde_json::json!({ "type": "user", "message": { "content": [{ "type": "tool_result", "tool_use_id": "t2", "is_error": true }] } }), 0);
+        assert!(s.shells.is_empty());
     }
 
     #[test]

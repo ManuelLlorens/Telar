@@ -1,13 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ask;
-mod clawd;
 mod detail;
 mod git;
 mod mcp;
 mod net;
 mod notify;
-mod pets;
+mod plugins;
 mod search;
 mod servers;
 mod sessions;
@@ -67,12 +66,11 @@ struct Options {
     plan: String,
     remote: bool,
     phone_push: bool,
-    /// "", "clawd" u "openpets".
+    /// Mascota elegida; "" si ninguna.
     #[serde(default)]
     mascot: String,
-    /// Node y guion de OpenPets; lo pone `term_open`.
-    #[serde(skip)]
-    pet: Option<(String, String)>,
+    #[serde(default)]
+    skins: bool,
     model: Option<String>,
     permission: Option<String>,
     /// Vacío: Claude elige el nombre.
@@ -119,11 +117,7 @@ fn arguments(o: &Options) -> Res<Vec<String>> {
     if o.focus {
         settings.insert("viewMode".into(), "focus".into());
     }
-    let mut hooks = ask::hooks();
-    if let Some(pet) = &o.pet {
-        pets::add_hooks(hooks.get_or_insert_with(|| serde_json::json!({})), pet);
-    }
-    if let Some(hooks) = hooks {
+    if let Some(hooks) = ask::hooks() {
         settings.insert("hooks".into(), hooks);
     }
     if !settings.is_empty() {
@@ -143,7 +137,7 @@ fn term_open(
     key: String,
     session_id: String,
     resume: bool,
-    mut options: Options,
+    options: Options,
     cwd: String,
     cols: u16,
     rows: u16,
@@ -166,10 +160,8 @@ fn term_open(
     if options.fullscreen || options.focus {
         cmd.env("CLAUDE_CODE_NO_FLICKER", "1");
     }
-    if options.mascot == "openpets" {
-        options.pet = pets::command(&app);
-    }
-    if let Some(dir) = (options.mascot == "clawd").then(|| clawd::plugin_dir(&app)).flatten() {
+    let wanted = [plugins::mascot(&options.mascot), options.skins.then_some(&plugins::SKINS)];
+    for dir in wanted.into_iter().flatten().filter_map(|p| plugins::plugin_dir(&app, p)) {
         cmd.arg("--plugin-dir");
         cmd.arg(dir);
     }
@@ -406,7 +398,7 @@ fn main() {
             delete_session, open_folder, list_fonts,
             session_detail, task_output, session_image, open_file, usage, usage_refresh,
             session_diff, is_repo, compact_windows, search::search, notify::notify, system::tray_state,
-            ask::question, git::git_status, servers::servers, servers::stop_servers, clawd::clawd_install, pets::openpets_install, spend::spend, net::online, system::set_offline, system::set_shortcut, system::system_apply, system::system_ready, system::autostart_get, system::autostart_set,
+            ask::question, git::git_status, servers::servers, servers::stop_servers, plugins::plugin_install, spend::spend, net::online, system::set_offline, system::set_shortcut, system::system_apply, system::system_ready, system::autostart_get, system::autostart_set,
             mcp::mcp_list, mcp::mcp_add, mcp::mcp_remove, mcp::mcp_login
         ])
         .run(tauri::generate_context!())
@@ -420,7 +412,7 @@ mod tests {
     #[test]
     fn builds_session_arguments() {
         let mut o = Options {
-            plan: "approve".into(), remote: true, phone_push: false, mascot: String::new(), pet: None,
+            plan: "approve".into(), remote: true, phone_push: false, mascot: String::new(), skins: false,
             model: Some("opus".into()), permission: Some(String::new()), worktree: Some(String::new()),
             fullscreen: false, focus: true,
         };

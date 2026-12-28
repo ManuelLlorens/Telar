@@ -25,9 +25,10 @@ Además de los terminales:
 - **Pantalla completa y vista focus** elegibles al crear una sesión.
 - **Proyectos favoritos**: con la estrella van primero y se quedan aunque no tengan sesiones.
 - **Barra de estado** abajo (carpeta, modelo, modos y Git), que se puede ocultar.
-- **Clawd animado** (opcional, en Ajustes → Sesiones → Mascota): el mod de terceros [busy-clawd](https://github.com/samyin999/busy-clawd) en los terminales de Telar. Se descarga al elegirlo; Clawd y el logotipo de Claude son de Anthropic. Como alternativa, [OpenPets](https://github.com/OpenPetsHQ/openpets), una mascota de escritorio (su aplicación se instala aparte; necesita Node.js).
+- **Mascota** (opcional, en Ajustes → Sesiones → Mascota), un mod de terceros en los terminales de Telar: [busy-clawd](https://github.com/samyin999/busy-clawd), [clawd-buddy](https://github.com/zhanbodev/clawd-buddy), [crab-buddy](https://github.com/pvjbuilds/crab-buddy), [clawd-pet](https://github.com/HaHa-B0t/clawd-pet) (Telar apaga sus sugerencias, que gastan cuota; `/clawd ideas on` las activa) o [busy-clawd-terminal](https://github.com/FrediFrech/busy-clawd-terminal). Se descarga al elegirlo; Clawd y el logotipo de Claude son de Anthropic.
 - **Tareas en segundo plano**: marca en la lista y, al pulsarlas en Detalles o Planes, su salida al momento.
 - **Pregunta rápida**: envía `/btw` al terminal desde la barra superior, también mientras Claude trabaja.
+- **Temas**: el de la aplicación (oscuro o negro OLED) y el del terminal se eligen por separado. Opcionalmente, [claude-skins](https://github.com/hellosverre/claude-skins) cambia cómo dibuja Claude Code su pantalla.
 - **Memoria**: opcionalmente, se cierran los terminales parados que no usas.
 - **Contexto**: cuánto ocupa la conversación respecto a la ventana de compactación.
 - **Capturas**: Ctrl+V pega la imagen del portapapeles.

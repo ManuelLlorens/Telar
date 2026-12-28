@@ -5,7 +5,7 @@ interface Task { id: string; text: string; status: string }
 interface Touched { path: string; created: boolean; edits: number; exists: boolean }
 interface Image { offset: number; index: number; label: string }
 export interface Detail { tasks: Task[]; appPlan: boolean; planDoc: string | null; files: Touched[]; images: Image[]; background: Background[]; links: string[] }
-export interface Background { id: string; label: string; at: string; output?: string | null; progress?: number | null }
+export interface Background { id: string; label: string; at: string; output?: string | null; progress?: number | null; foreground?: boolean }
 /** Dónde iba la sesión y qué tiene en marcha por detrás. */
 export interface Context { id: string; recap?: string | null; last?: string | null; running: Background[] }
 
@@ -133,7 +133,7 @@ function progressBar(pct: number) {
 }
 
 /** La salida de una orden en segundo plano, al día mientras la ventana esté abierta. */
-function showOutput(id: string, b: Background) {
+export function showOutput(id: string, b: Background) {
   const dialog = get<HTMLDialogElement>("output-dialog");
   const pre = get("o-text");
   let timer = 0;
@@ -171,7 +171,7 @@ export function contextParts(c: Context) {
   }
   if (c.running.length) {
     const list = deps.el("ul", "running");
-    list.setAttribute("aria-label", "En segundo plano");
+    list.setAttribute("aria-label", "Órdenes en marcha");
     for (const b of c.running) {
       const li = deps.el("li", "", b.output ? "" : b.label);
       if (b.output) {
@@ -183,7 +183,7 @@ export function contextParts(c: Context) {
       if (b.progress != null) li.append(progressBar(b.progress));
       list.append(li);
     }
-    parts.push(deps.el("p", "hint", "En segundo plano:"), list);
+    parts.push(deps.el("p", "hint", "Órdenes en marcha:"), list);
   }
   return parts;
 }

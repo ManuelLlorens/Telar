@@ -28,23 +28,36 @@
     </aside>
     <div id="clean-menu" popover></div>
     <div id="servers-menu" popover></div>
+    <div id="shells-menu" popover></div>
     <div id="btw-box" popover><form id="btw-form"><input id="btw-text" autocomplete="off" autofocus placeholder="Pregunta rápida y pulsa Intro" aria-label="Pregunta rápida" /></form><p class="hint">La respuesta sale en el terminal y no queda en la conversación. Esc la cierra.</p></div>
     <div id="grip" aria-hidden="true"></div>
     <main>
       <header id="bar" hidden>
         <div class="names"><strong id="title"></strong></div>
         <div id="memory" role="meter" aria-label="Contexto de la sesión" aria-valuemin="0" aria-valuemax="100" hidden>Contexto <b><i></i></b> <span></span></div>
-        <button id="details" data-icon="PanelRight" title="Plan, imágenes y archivos (Ctrl+Mayús+E)">Detalles</button>
-        <button id="status" data-icon="PanelBottom" title="Mostrar u ocultar la barra de estado" aria-label="Barra de estado"></button>
-        <button id="continue" data-icon="Play" title="El último turno se cortó por un error: pedir a Claude que continúe" hidden>Continuar</button>
-        <span id="servers"></span>
-        <button id="btw" data-icon="MessageSquare" popovertarget="btw-box" title="Pregunta aparte, sin interrumpir ni añadirla a la conversación (/btw)">Pregunta rápida</button>
-        <button id="rewind" data-icon="History" title="Volver a un punto anterior de la conversación o del código (/rewind)">Restaurar</button>
-        <button id="remote" data-icon="Smartphone" title="Control remoto: seguir esta sesión y aprobar permisos desde el móvil">Control remoto</button>
-        <button id="split" data-icon="LayoutGrid" title="Ver todos o solo uno (Ctrl+Mayús+D)">Ver todos</button>
-        <button id="folder" data-icon="FolderOpen" title="Abrir la carpeta del proyecto">Abrir carpeta</button>
-        <button id="restart" data-icon="RotateCw" hidden>Reanudar</button>
-        <button id="close" data-icon="X" title="Cerrar terminal (Ctrl+Mayús+W)">Cerrar terminal</button>
+        <span class="bar-group" role="group" aria-label="Actividad">
+          <button id="shells" class="devserver" data-icon="SquareTerminal" popovertarget="shells-menu" hidden></button>
+          <span id="chrome-mark" class="devserver" data-icon="Globe" title="Claude está usando Chrome en esta sesión" role="status" hidden>Chrome</span>
+          <span id="servers"></span>
+        </span>
+        <span class="bar-group" role="group" aria-label="Conversación">
+          <button id="continue" data-icon="Play" title="El último turno se cortó por un error: pedir a Claude que continúe" hidden>Continuar</button>
+          <button id="restart" data-icon="RotateCw" title="Reanudar la sesión" hidden>Reanudar</button>
+          <button id="btw" data-icon="MessageSquare" popovertarget="btw-box" title="Pregunta aparte, sin interrumpir ni añadirla a la conversación (/btw)">Pregunta rápida</button>
+          <button id="rewind" data-icon="History" title="Volver a un punto anterior de la conversación o del código (/rewind)">Restaurar</button>
+          <button id="remote" data-icon="Smartphone" title="Control remoto: seguir esta sesión y aprobar permisos desde el móvil">Control remoto</button>
+        </span>
+        <span class="bar-group" role="group" aria-label="Proyecto">
+          <button id="folder" data-icon="FolderOpen" title="Abrir la carpeta del proyecto">Abrir carpeta</button>
+        </span>
+        <span class="bar-group" role="group" aria-label="Vistas">
+          <button id="split" data-icon="LayoutGrid" title="Ver todos o solo uno (Ctrl+Mayús+D)">Ver todos</button>
+          <button id="status" data-icon="PanelBottom" title="Mostrar u ocultar la barra de estado" aria-label="Barra de estado"></button>
+          <button id="details" data-icon="PanelRight" title="Plan, imágenes y archivos (Ctrl+Mayús+E)">Detalles</button>
+        </span>
+        <span class="bar-group" role="group" aria-label="Terminal">
+          <button id="close" data-icon="X" title="Cerrar terminal (Ctrl+Mayús+W)">Cerrar terminal</button>
+        </span>
       </header>
       <div id="terms"></div>
       <div id="ask" role="region" aria-label="Pregunta de Claude" hidden></div>
@@ -95,7 +108,13 @@
             <label>Tamaño <input id="s-size" type="number" min="8" max="32" /></label>
             <label>Interlineado <input id="s-lineHeight" type="number" min="1" max="2" step="0.05" /></label>
             <label>Espacio entre letras <input id="s-letterSpacing" type="number" min="-2" max="6" step="0.5" /></label>
-            <h3>Colores</h3>
+            <h3>Interfaz</h3>
+            <label>Tema de la aplicación <select id="s-ui"><option value="">Oscuro</option><option value="oled">Negro puro (OLED)</option></select></label>
+            <h3>Claude Code</h3>
+            <label title="Proyecto de terceros (hellosverre/claude-skins, MIT). Se descarga al activarlo y se aplica a los terminales que abras después. Consulta en GitHub una vez al día si hay versión nueva.">Usar claude-skins <input id="s-skins" type="checkbox" /></label>
+            <label id="skin-row">Aspecto <select id="s-skin"></select></label>
+            <p id="s-skins-note" class="hint" role="status"></p>
+            <h3>Colores del terminal</h3>
             <label>Tema <select id="s-theme"></select></label>
             <label>Fondo <input id="s-background" type="color" /></label>
             <label>Texto <input id="s-foreground" type="color" /></label>
@@ -112,7 +131,7 @@
           <section role="tabpanel" id="p-sessions" aria-labelledby="t-sessions" hidden>
             <h3>Al trabajar</h3>
             <label title="Se aplica a los terminales que abras después.">Plan de trabajo <select id="s-plan"><option value="free">Cuando Claude quiera</option><option value="always">Pedirlo siempre</option><option value="approve">Aprobarlo antes de actuar</option></select></label>
-            <label title="Se aplica a los terminales que abras después. Las dos son proyectos de terceros que se descargan al elegirlos.">Mascota <select id="s-mascot"><option value="">Ninguna</option><option value="clawd">Clawd, junto a la caja de escribir</option><option value="openpets">OpenPets, en el escritorio</option></select></label>
+            <label title="Se aplica a los terminales que abras después. Son proyectos de terceros que se descargan al elegirlos.">Mascota <select id="s-mascot"><option value="">Ninguna</option><option value="clawd">busy-clawd</option><option value="clawd-buddy">Clawd Buddy</option><option value="crab-buddy">Crab Buddy (cangrejo)</option><option value="clawd-pet">Clawd Pet</option><option value="busy-clawd-terminal">busy-clawd para terminal</option></select></label>
             <p id="s-mascot-note" class="hint" role="status"></p>
             <label>Líneas de historial <input id="s-scrollback" type="number" min="500" max="100000" step="500" /></label>
             <h3>Al arrancar y cerrar</h3>

@@ -12,7 +12,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { refreshUsage } from "./usage";
-import { contextParts, type Detail, initPanel, loadDetail, planSection, progress, refreshPanel } from "./panel";
+import { contextParts, type Detail, initPanel, loadDetail, planSection, progress, refreshPanel, showOutput } from "./panel";
 import { initMcp, openMcp } from "./mcp";
 import { type Ask, answerBox, loadMenu } from "./ask";
 import { askName, askNewSession, type NewOptions } from "./dialogs";
@@ -39,6 +39,9 @@ interface Tab {
   dismissed?: string;
   /** Puertos web que escuchan sus procesos. */
   ports?: number[];
+  mascot: string;
+  /** Aspecto de claude-skins que tiene puesto, si se abrió con él. */
+  skin?: string;
   state: State; ready: boolean; unread: boolean; term: Terminal; fit: FitAddon; head: HTMLElement; el: HTMLElement; gl?: WebglAddon;
 }
 
@@ -253,7 +256,7 @@ async function openTab(
   }
   const key = crypto.randomUUID();
   const { term, fit, head, pane } = makeTerm(key);
-  const tab: Tab = { failed: sessions.find((x) => x.id === s.id)?.failed, question: sessions.find((x) => x.id === s.id)?.question, key, id: s.id, cwd: s.cwd, title: s.title, model: s.model ?? null, pid: 0, used: Date.now(), since: Date.now(), state: "busy", ready: false, unread: false, term, fit, head, el: pane };
+  const tab: Tab = { failed: sessions.find((x) => x.id === s.id)?.failed, question: sessions.find((x) => x.id === s.id)?.question, key, id: s.id, cwd: s.cwd, title: s.title, model: s.model ?? null, pid: 0, used: Date.now(), since: Date.now(), state: "busy", mascot: settings.mascot, skin: settings.skins ? settings.skinSent : undefined, ready: false, unread: false, term, fit, head, el: pane };
   pane.addEventListener("focusin", () => { if (current !== tab) { current = tab; layout(); } });
   head.append(el("span", "t"), el("span", "model"), iconButton("X", "Quitar de la vista (sigue abierto)", () => hide(tab)));
   tabs.push(tab);
@@ -264,7 +267,7 @@ async function openTab(
   try {
     tab.pid = await invoke<number>("term_open", {
       key, sessionId: s.id, resume, cwd: s.cwd,
-      options: { plan: settings.plan, remote: settings.remoteControl, phonePush: settings.phonePush, mascot: settings.mascot, ...views[s.id], ...chosen }, cols: term.cols, rows: term.rows, output,
+      options: { plan: settings.plan, remote: settings.remoteControl, phonePush: settings.phonePush, mascot: settings.mascot, skins: settings.skins, ...views[s.id], ...chosen }, cols: term.cols, rows: term.rows, output,
     });
     // El tamaño pudo cambiar mientras arrancaba el proceso.
     void invoke("term_resize", { key, cols: term.cols, rows: term.rows });
@@ -424,7 +427,8 @@ interface Active { id: string; title: string; cwd: string; state: State; failed?
 /** Trabajo en segundo plano del terminal de Telar; de sesiones abiertas fuera no se puede saber. */
 function running(id: string, d = plans.get(id)) {
   const t = tabs.find((t) => t.id === id && t.state !== "ended");
-  return t ? (d?.background ?? []).filter((b) => Date.parse(b.at) >= t.since) : [];
+  // Las de primer plano, solo mientras trabaja y si tardan: las rápidas parpadearían.
+  return t ? (d?.background ?? []).filter((b) => Date.parse(b.at) >= t.since && (!b.foreground || (t.state === "busy" && Date.now() - Date.parse(b.at) > 4000))) : [];
 }
 
 function contextOf(id: string, d?: Detail) {
@@ -450,6 +454,7 @@ function modes(id: string) {
     s?.fast && { kind: "fast", text: "Rápido" },
   ].filter((m) => !!m);
 }
+const usingChrome = (id: string) => modes(id).some((m) => m.kind === "chrome");
 const chips = (id: string) => modes(id).map((m) => el("span", `chip is-${m.kind}`, m.text));
 
 interface Git { branch: string; changed: number; conflicts: number; ahead: number | null; behind: number | null }
@@ -541,6 +546,19 @@ function renderBoard() {
     head.title = `${a.cwd}\nIr al terminal`;
     const facts = sessionFacts(a.id);
     head.append(el("span", `dot ${a.state}`), el("strong", "", a.title), el("span", `badge ${now.kind}`, now.text), el("span", "when", [folder(root(a.cwd)), facts.model].filter(Boolean).join(" · ")));
+    const cmds = running(a.id).length;
+    if (cmds) {
+      const mark = el("span", "shells");
+      mark.append(icon("SquareTerminal"), String(cmds));
+      mark.title = cmds === 1 ? "1 orden en marcha" : `${cmds} órdenes en marcha`;
+      head.querySelector(".when")!.prepend(mark);
+    }
+    if (usingChrome(a.id)) {
+      const mark = el("span", "shells");
+      mark.append(icon("Globe"), "Chrome");
+      mark.title = "Claude está usando Chrome en esta sesión";
+      head.querySelector(".when")!.prepend(mark);
+    }
     if (facts.memory) {
       const meter = el("div", `meter ${facts.memory.level}`);
       const track = el("b");
@@ -748,7 +766,7 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
     if (behind) {
       const mark = el("span", "behind");
       mark.append(icon("SquareTerminal"), behind > 1 ? String(behind) : "");
-      mark.title = behind === 1 ? "1 tarea en segundo plano" : `${behind} tareas en segundo plano`;
+      mark.title = behind === 1 ? "1 orden en marcha" : `${behind} órdenes en marcha`;
       b.append(mark);
     }
     if (tasks) b.append(el("span", "count", tasks));
@@ -857,6 +875,8 @@ function render() {
     drawMemory();
     $("continue").hidden = !(current.failed && current.ready && current.state === "idle");
     $("restart").hidden = current.state !== "ended";
+    renderShells(current.id);
+    $("chrome-mark").hidden = !usingChrome(current.id);
     drawServers(current);
     const git = gitChip(current.cwd);
     $("modes").replaceChildren(...chips(current.id), ...(git ? [git] : []));
@@ -985,6 +1005,7 @@ async function refreshLive() {
     t.state = next;
     if (waits || ends) notify(t);
   }
+  setupMods();
   await Promise.all(tabs.map(async (t) => {
     const found = t.state === "wait" ? (await loadMenu(t.id))?.questions : undefined;
     t.menu = found?.length ? { kind: "menu", questions: found } : undefined;
@@ -1287,6 +1308,61 @@ $("rewind").onclick = () => {
   void invoke("term_write", { key: current.key, data: "/rewind\r" }).catch(toast);
   current.term.focus();
 };
+let shellsSig = "";
+/** Botón de la barra con lo que la sesión tiene ejecutándose. */
+function renderShells(id: string) {
+  const list = running(id);
+  const button = $<HTMLButtonElement>("shells");
+  button.hidden = !list.length;
+  if (!list.length && $("shells-menu").matches(":popover-open")) $("shells-menu").hidePopover();
+  const sig = JSON.stringify([id, list.map((b) => [b.id, b.progress])]);
+  if (sig === shellsSig) return;
+  shellsSig = sig;
+  button.lastChild!.textContent = String(list.length);
+  button.title = list.length === 1 ? "1 orden en marcha" : `${list.length} órdenes en marcha`;
+  $("shells-menu").replaceChildren(...list.map((b) => {
+    const item = el("button", "", b.progress == null ? b.label : `${b.label} · ${b.progress} %`);
+    (item as HTMLButtonElement).disabled = !b.output;
+    item.title = b.output ? "Ver su salida" : "Claude la está esperando: su salida saldrá en el terminal al terminar";
+    item.onclick = () => {
+      $("shells-menu").hidePopover();
+      void showOutput(id, b);
+    };
+    return item;
+  }));
+}
+
+$("shells").onclick = () => {
+  const r = $("shells").getBoundingClientRect();
+  $("shells-menu").style.inset = `${r.bottom + 4}px auto auto ${Math.max(8, Math.min(r.left, innerWidth - 368))}px`;
+};
+
+/** Escribe una orden en el terminal. */
+function command(t: Tab, text: string) {
+  // Ctrl+E y Ctrl+U apartan lo que hubiera a medio escribir (Ctrl+Y lo recupera).
+  void invoke("term_write", { key: t.key, data: "\x05\x15" }).then(() => {
+    t.term.paste(text);
+    setTimeout(() => void invoke("term_write", { key: t.key, data: "\r" }).catch(toast), 600);
+  }).catch(toast);
+}
+
+/** Órdenes pendientes para los mods, de una en una y solo en terminales libres. */
+function setupMods() {
+  for (const t of tabs) {
+    if (!t.ready || t.state !== "idle" || Date.now() - t.since < 10_000) continue;
+    // Claude Code recuerda ambas cosas: los terminales siguientes ya arrancan así.
+    if (t.mascot === "clawd-pet" && !settings.petQuiet) {
+      // Por defecto pide sugerencias a un modelo tras las respuestas, con cargo a tu cuota.
+      command(t, "/clawd ideas off");
+      update({ petQuiet: true });
+    } else if (t.skin !== undefined && t.skin !== settings.skin) {
+      t.skin = settings.skin;
+      command(t, `/skin ${settings.skin}`);
+      update({ skinSent: settings.skin });
+    }
+  }
+}
+
 $("btw").onclick = () => {
   const r = $("btw").getBoundingClientRect();
   $("btw-box").style.inset = `${r.bottom + 4}px auto auto ${Math.max(8, Math.min(r.left, innerWidth - 368))}px`;
@@ -1297,11 +1373,7 @@ $("btw-form").onsubmit = (e) => {
   const input = $<HTMLInputElement>("btw-text");
   const q = input.value.trim();
   if (!q || !t?.ready || (t.state !== "idle" && t.state !== "busy")) return;
-  // Ctrl+E y Ctrl+U apartan lo que hubiera a medio escribir (Ctrl+Y lo recupera).
-  void invoke("term_write", { key: t.key, data: "\x05\x15" }).then(() => {
-    t.term.paste(`/btw ${q}`);
-    setTimeout(() => void invoke("term_write", { key: t.key, data: "\r" }).catch(toast), 200);
-  }).catch(toast);
+  command(t, `/btw ${q}`);
   input.value = "";
   $("btw-box").hidePopover();
   t.term.focus();

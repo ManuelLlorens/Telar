@@ -197,7 +197,8 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: r
 
 /* Con poco ancho, los botones de la barra se quedan en el icono. */
 main { container-type: inline-size; }
-@container (max-width: 1150px) { #bar button:not(#restart, #continue, .devserver) { gap: 0; font-size: 0; } }
+/* Solo iconos: el nombre de cada botón sale al pasar el ratón. Los servidores conservan su puerto. */
+#bar button:not(.devserver) { gap: 0; font-size: 0; }
 
 #usage { display: grid; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); border-radius: 0; text-align: left; }
 #usage:hover { background: var(--hover); }
@@ -393,7 +394,7 @@ main { container-type: inline-size; }
 #empty h1, #empty p { text-align: center; }
 #empty p { margin-inline: auto; }
 #empty dl { justify-self: center; }
-#s-mascot-note:empty { display: none; }
+#s-mascot-note:empty, #s-skins-note:empty { display: none; }
 .item .behind { display: inline-flex; flex: none; align-items: center; gap: 3px; color: var(--work); font-size: 12px; }
 .item .behind svg { width: 13px; height: 13px; }
 .running .link { padding: 0; text-align: left; color: var(--work); text-decoration: underline; }
@@ -422,3 +423,16 @@ main { container-type: inline-size; }
 #btw-box { width: 360px; margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--side); color: var(--text); box-shadow: 0 8px 24px #0008; }
 #btw-text { width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
 #btw-box .hint { margin: 8px 0 0; font-size: 12px; }
+#shells-menu { width: 360px; max-height: 60vh; margin: 0; padding: 6px; overflow-y: auto; scrollbar-width: thin; border: 1px solid var(--line); border-radius: 8px; background: var(--side); color: var(--text); box-shadow: 0 8px 24px #0008; }
+#shells-menu button { display: block; width: 100%; padding: 6px 8px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#shells-menu button:hover:not(:disabled) { background: var(--hover); }
+#shells-menu button:disabled { color: var(--dim); cursor: default; }
+.card-head .shells { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border: 1px solid var(--ready); border-radius: 6px; color: var(--ready); font-size: 12px; }
+.card-head .shells svg { width: 13px; height: 13px; }
+.card-head .when .shells { margin-right: 8px; vertical-align: middle; }
+/* Grupos de la barra, separados por una línea; uno sin botones a la vista no ocupa sitio. */
+#bar .bar-group { display: flex; flex: none; align-items: center; gap: 6px; }
+#bar .bar-group::before { content: ""; width: 1px; height: 20px; margin-right: 2px; background: var(--line); }
+#bar .bar-group:not(:has(:is(button, .devserver):not([hidden]))) { display: none; }
+#servers:empty { display: none; }
+#chrome-mark { padding: 4px 9px; border-radius: 6px; }

@@ -7,10 +7,10 @@ type Color = (typeof COLORS)[number];
 
 const DEFAULTS = {
   font: "Cascadia Mono", size: 14, lineHeight: 1, letterSpacing: 0,
-  theme: "Telar", colors: {} as Partial<Record<Color, string>>,
+  ui: "" as "" | "oled", skins: false, skin: "noir", skinSent: "noir", theme: "Telar", colors: {} as Partial<Record<Color, string>>,
   cursorStyle: "block" as "block" | "bar" | "underline", cursorBlink: true,
   scrollback: 10000, showModel: true, plan: "always" as "free" | "always" | "approve",
-  shortcut: "Ctrl+Alt+T", deleteArchived: 0, closeIdle: 0, minBattery: "30" as "0" | "30" | "101", notify: true, restore: true, closeToTray: false, keepAwake: "busy" as "never" | "busy" | "open", remoteControl: false, phonePush: false, mascot: "" as "" | "clawd" | "openpets",
+  shortcut: "Ctrl+Alt+T", deleteArchived: 0, closeIdle: 0, minBattery: "30" as "0" | "30" | "101", notify: true, restore: true, closeToTray: false, keepAwake: "busy" as "never" | "busy" | "open", remoteControl: false, phonePush: false, mascot: "", petQuiet: false,
 };
 export type Settings = typeof DEFAULTS;
 
@@ -23,7 +23,12 @@ export const settings: Settings = {
   ...JSON.parse(localStorage.getItem("settings") ?? "{}"),
 };
 if (!THEMES[settings.theme]) settings.theme = DEFAULTS.theme;
+// Antes el tema «OLED (negro)» cambiaba también la interfaz; ahora son dos ajustes.
+if (!("ui" in JSON.parse(localStorage.getItem("settings") ?? "{}")) && settings.theme.startsWith("OLED")) settings.ui = "oled";
+
+export const SKINS = ["noir", "tokyo-night", "dracula", "nord", "gruvbox", "catppuccin", "rose-pine", "everforest", "one-dark", "solarized", "github", "kanagawa", "ayu", "night-owl", "mono", "terminal"];
 // Hasta la 0.6.16 solo existía Clawd, como casilla.
+if (settings.mascot === "openpets") settings.mascot = "";
 if ((settings as { clawd?: boolean }).clawd) {
   settings.mascot = "clawd";
   delete (settings as { clawd?: boolean }).clawd;
@@ -59,8 +64,7 @@ export function update(change: Partial<Settings>) {
 function apply() {
   const bg = currentTheme().background!;
   document.documentElement.style.setProperty("--term-bg", bg);
-  // El tema OLED apaga también el resto de la interfaz, no solo el terminal.
-  document.documentElement.classList.toggle("oled", settings.theme.startsWith("OLED"));
+  document.documentElement.classList.toggle("oled", settings.ui === "oled");
   if (preview) {
     // La muestra no tiene el foco: su cursor «inactivo» es el que se ve.
     preview.options = { ...termOptions(), cursorInactiveStyle: settings.cursorStyle };
@@ -80,9 +84,10 @@ const SAMPLE = [
 /** Rellena los controles con los valores actuales. */
 function fill() {
   const t = currentTheme();
-  for (const k of ["font", "theme", "cursorStyle", "keepAwake", "plan", "minBattery", "shortcut"] as const) get<HTMLSelectElement>(`s-${k}`).value = settings[k];
+  get("skin-row").hidden = !settings.skins;
+  for (const k of ["ui", "skin", "font", "theme", "cursorStyle", "keepAwake", "plan", "minBattery", "shortcut"] as const) get<HTMLSelectElement>(`s-${k}`).value = settings[k];
   for (const k of ["size", "lineHeight", "letterSpacing", "scrollback", "deleteArchived", "closeIdle"] as const) get<HTMLInputElement>(`s-${k}`).value = String(settings[k]);
-  for (const k of ["cursorBlink", "showModel", "notify", "restore", "closeToTray", "remoteControl", "phonePush"] as const) get<HTMLInputElement>(`s-${k}`).checked = settings[k];
+  for (const k of ["cursorBlink", "showModel", "notify", "restore", "closeToTray", "remoteControl", "phonePush", "skins"] as const) get<HTMLInputElement>(`s-${k}`).checked = settings[k];
   get<HTMLSelectElement>("s-mascot").value = settings.mascot;
   for (const k of COLORS) get<HTMLInputElement>(`s-${k}`).value = t[k]!;
 }
@@ -110,9 +115,10 @@ export function initSettings(onChange: () => void) {
     if (step) { showTab(next); next.focus(); }
   };
   options("s-theme", Object.keys(THEMES));
+  options("s-skin", SKINS);
   options("s-font", [settings.font]);
 
-  for (const k of ["font", "cursorStyle", "keepAwake", "plan", "minBattery", "shortcut"] as const) {
+  for (const k of ["ui", "skin", "font", "cursorStyle", "keepAwake", "plan", "minBattery", "shortcut"] as const) {
     get<HTMLSelectElement>(`s-${k}`).onchange = (e) => update({ [k]: (e.target as HTMLSelectElement).value });
   }
   get<HTMLSelectElement>("s-theme").onchange = (e) => {
@@ -138,28 +144,43 @@ export function initSettings(onChange: () => void) {
   const mascot = get<HTMLSelectElement>("s-mascot");
   mascot.onchange = async () => {
     const note = get("s-mascot-note");
-    const choice = mascot.value as Settings["mascot"];
+    const choice = mascot.value;
     if (!choice) { note.textContent = ""; return update({ mascot: "" }); }
     mascot.disabled = true;
     note.textContent = "Descargando…";
     try {
-      let text = "Listo: saldrá en los terminales que abras desde ahora.";
-      if (choice === "clawd") await invoke("clawd_install");
-      else if (!await invoke<boolean>("openpets_install")) {
-        text = "Falta la aplicación OpenPets: instálala desde github.com/OpenPetsHQ/openpets/releases (Windows x64, unos 184 MB; en ARM64 va emulada) y déjala abierta.";
-      } else text = "Listo: abre OpenPets y reaccionará a los terminales que abras desde ahora.";
+      await invoke("plugin_install", { name: choice === "clawd" ? "busy-clawd" : choice });
       update({ mascot: choice });
-      note.textContent = text;
+      note.textContent = "Listo: saldrá en los terminales que abras desde ahora.";
     } catch (e) {
       mascot.value = settings.mascot;
       note.textContent = String(e);
     }
     mascot.disabled = false;
   };
+  const skins = get<HTMLInputElement>("s-skins");
+  skins.onchange = async () => {
+    const note = get("s-skins-note");
+    note.textContent = "";
+    if (skins.checked) {
+      skins.disabled = true;
+      note.textContent = "Descargando…";
+      try {
+        await invoke("plugin_install", { name: "claude-skins" });
+        note.textContent = "Listo: se verá en los terminales que abras desde ahora.";
+      } catch (e) {
+        skins.checked = false;
+        note.textContent = String(e);
+      }
+      skins.disabled = false;
+    }
+    update({ skins: skins.checked });
+    fill();
+  };
   const autostart = get<HTMLInputElement>("s-autostart");
   autostart.onchange = () => void invoke("autostart_set", { on: autostart.checked })
     .catch((e) => { autostart.checked = !autostart.checked; get("s-autostart-error").textContent = String(e); });
-  get("s-reset").onclick = () => { update(structuredClone(DEFAULTS)); fill(); };
+  get("s-reset").onclick = () => { update({ ...structuredClone(DEFAULTS), skinSent: settings.skinSent, petQuiet: settings.petQuiet }); fill(); };
   get("settings").addEventListener("close", () => { preview?.dispose(); preview = undefined; });
   apply();
 }
