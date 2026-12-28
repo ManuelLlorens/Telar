@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Project timeline: sessions, subagents, background commands, tokens and commits over time.
+- Project timeline: sessions, subagents, background commands, tokens (thinking included, by effort level) and commits over time.
 
 ## 1.0.0
 

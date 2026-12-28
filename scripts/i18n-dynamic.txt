@@ -21,3 +21,4 @@ OLED (negro)
 Solarized oscuro
 GitHub claro
 Solarized claro
+sin dato

@@ -51,9 +51,12 @@ struct Shell {
     unknown: bool,
 }
 
-/// Momento, tokens de salida, de entrada sin caché y leídos de ella.
+/// Momento; tokens de salida, de entrada sin caché y leídos de ella; los de salida que fueron
+/// razonamiento, si el registro lo dice; y el esfuerzo (`EFFORTS`, o 0 si no consta).
 #[derive(Clone, Copy, Serialize)]
-struct Answer(i64, u64, u64, u64);
+struct Answer(i64, u64, u64, u64, Option<u64>, u8);
+
+const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
 struct Event {
     at: i64,
@@ -150,7 +153,11 @@ fn transcript(path: &Path) -> Transcript {
         let n = |key: &str| usage[key].as_u64().unwrap_or(0);
         let answer = v["message"]["id"].as_str().filter(|_| kind == Some("assistant") && usage.is_object()).map(|id| {
             let input = n("input_tokens") + n("cache_creation_input_tokens");
-            (id.to_string(), Answer(at, n("output_tokens"), input, n("cache_read_input_tokens")))
+            let thinking = usage["output_tokens_details"]["thinking_tokens"].as_u64();
+            // El del turno cuenta por encima del de la sesión.
+            let effort = v["perTurnEffort"].as_str().or(v["effort"].as_str());
+            let effort = effort.and_then(|e| EFFORTS.iter().position(|x| *x == e)).map_or(0, |i| i as u8 + 1);
+            (id.to_string(), Answer(at, n("output_tokens"), input, n("cache_read_input_tokens"), thinking, effort))
         });
 
         for b in content.as_array().into_iter().flatten() {
@@ -231,7 +238,7 @@ impl Seen {
             if let Some((id, a)) = e.answer {
                 if !self.answers.contains(&id) {
                     let kept = own.entry(id).or_insert(a);
-                    (kept.1, kept.2, kept.3) = (kept.1.max(a.1), kept.2.max(a.2), kept.3.max(a.3));
+                    (kept.1, kept.2, kept.3, kept.4) = (kept.1.max(a.1), kept.2.max(a.2), kept.3.max(a.3), kept.4.max(a.4));
                 }
             }
         }
@@ -413,6 +420,20 @@ mod tests {
         let (segments, work) = spans(&mut events);
         assert_eq!(segments, vec![(0, 35 * min), (95 * min, 95 * min)]);
         assert_eq!(work, vec![(0, 5 * min), (15 * min, 35 * min)]);
+    }
+
+    #[test]
+    fn reads_thinking_and_effort() {
+        let path = std::env::temp_dir().join(format!("telar-effort-{}.jsonl", std::process::id()));
+        let mut first = call(1, "a", "Read", json!({}));
+        first["effort"] = json!("medium");
+        first["perTurnEffort"] = json!("xhigh");
+        first["message"]["usage"]["output_tokens_details"] = json!({ "thinking_tokens": 4 });
+        write(&path, &[first, call(2, "b", "Read", json!({}))]);
+        let answers = Seen::default().take(transcript(&path).events).1;
+        fs::remove_file(&path).unwrap();
+        let got: Vec<_> = answers.iter().map(|a| (a.4, a.5)).collect();
+        assert_eq!(got, vec![(Some(4), 4), (None, 0)]);
     }
 
     #[test]

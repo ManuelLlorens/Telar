@@ -494,8 +494,8 @@ main { container-type: inline-size; }
 #c-tip { position: fixed; z-index: 1; max-width: 360px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); box-shadow: 0 4px 16px #0005; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; }
 #timeline-dialog details { margin-top: 16px; }
 #timeline-dialog summary { cursor: pointer; font-weight: 600; }
-#c-table table { width: 100%; margin-top: 8px; border-collapse: collapse; }
-#c-table th, #c-table td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
-#c-table th:first-child, #c-table td:first-child { text-align: left; overflow-wrap: anywhere; }
-#c-table th { font-weight: 600; color: var(--dim); }
-#c-table td button { padding: 0; border: 0; text-align: left; text-decoration: underline; }
+:is(#c-table, #c-effort) table { width: 100%; margin-top: 8px; border-collapse: collapse; }
+:is(#c-table, #c-effort) th, :is(#c-table, #c-effort) td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+:is(#c-table, #c-effort) th:first-child, :is(#c-table, #c-effort) td:first-child { text-align: left; overflow-wrap: anywhere; }
+:is(#c-table, #c-effort) th { font-weight: 600; color: var(--dim); }
+:is(#c-table, #c-effort) td button { padding: 0; border: 0; text-align: left; text-decoration: underline; }

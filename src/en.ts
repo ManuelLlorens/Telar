@@ -461,4 +461,12 @@ export const EN: Record<string, string> = {
   "Sesión": "Session",
   "Inicio": "Start",
   "No se encuentra esa sesión en la lista.": "That session isn’t in the list.",
+  "sin dato": "not recorded",
+  "Tokens de razonamiento": "Thinking tokens",
+  "Consumo por nivel de esfuerzo": "Usage by effort level",
+  "Razonamiento": "Thinking",
+  "Razonamiento: {n}": "Thinking: {n}",
+  "Esfuerzo": "Effort",
+  "Respuestas": "Answers",
+  "Salida por respuesta": "Output per answer",
 };

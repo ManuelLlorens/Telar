@@ -3,8 +3,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { LANG, tr } from "./i18n";
 
 type Span = [number, number];
-/** Momento, tokens de salida, de entrada sin caché y leídos de ella. */
-type Answer = [number, number, number, number];
+/** Momento; tokens de salida, de entrada sin caché y leídos de ella; razonamiento, si consta; esfuerzo. */
+type Answer = [number, number, number, number, number | null, number];
+/** Como los numera el lado nativo; 0 es que no consta. */
+const EFFORTS = ["sin dato", "bajo", "medio", "alto", "muy alto", "máximo"].map((e) => tr(e));
 interface Agent { label: string; segments: Span[]; answers: Answer[] }
 interface Shell { label: string; start: number; end: number; unknown: boolean }
 interface Session extends Agent { id: string; cwd: string; title: string; work: Span[]; agents: Agent[]; shells: Shell[] }
@@ -30,6 +32,14 @@ const number = new Intl.NumberFormat(LANG, { notation: "compact", maximumFractio
 const when = (t: number) => new Date(t).toLocaleString(LANG, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const length = (ms: number) => { const m = Math.round(ms / 60000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
 const sum = (answers: Answer[], i: 1 | 2 | 3) => answers.reduce((n, a) => n + a[i], 0);
+const thought = (answers: Answer[]) => answers.reduce((n, a) => n + (a[4] ?? 0), 0);
+/** Qué parte de la salida fue razonamiento, contando solo las respuestas que lo dicen. */
+const thinking = (answers: Answer[]) => {
+  const known = answers.filter((a) => a[4] !== null);
+  if (!known.length) return "—";
+  return `${number.format(thought(known))} (${Math.round((thought(known) / Math.max(sum(known, 1), 1)) * 100)} %)`;
+};
+const efforts = (answers: Answer[]) => [...new Set(answers.map((a) => a[5]))].filter(Boolean).sort().map((e) => EFFORTS[e]).join(", ") || "—";
 const total = (spans: Span[]) => spans.reduce((n, [a, b]) => n + b - a, 0);
 const all = (s: Session) => [s, ...s.agents].flatMap((x) => x.answers);
 const key = (cwd: string) => deps.root(cwd).replace(/[\\/]+$/, "").toLowerCase();
@@ -51,6 +61,7 @@ function message(text: string) {
   get("c-chart").replaceChildren(deps.el("p", "hint", text));
   get("c-tiles").replaceChildren();
   get("c-table").replaceChildren();
+  get("c-effort").replaceChildren();
 }
 
 async function load() {
@@ -141,12 +152,12 @@ function draw() {
   const g = svg(root, "g", { "clip-path": "url(#c-clip)" });
 
   // Histograma de tokens, con los mismos intervalos que el eje.
-  const measure = Number(get<HTMLSelectElement>("c-measure").value) as 1 | 2 | 3;
+  const measure = Number(get<HTMLSelectElement>("c-measure").value) as 1 | 2 | 3 | 4;
   const bins = Math.floor(plot / 8), size = (to - from) / bins;
   const totals = new Array<number>(bins).fill(0);
   for (const a of sessions.flatMap(all)) {
     const i = Math.floor((scale.to(a[0]) - from) / size);
-    if (i >= 0 && i < bins) totals[i] += a[measure];
+    if (i >= 0 && i < bins) totals[i] += a[measure] ?? 0;
   }
   const max = Math.max(...totals, 1);
   totals.forEach((n, i) => {
@@ -187,8 +198,10 @@ function draw() {
     label(s.title, s);
     for (const [a, b] of s.segments) {
       const inside = s.work.filter((w) => w[0] >= a && w[1] <= b);
+      const answered = s.answers.filter((x) => x[0] >= a && x[0] <= b);
       const tip = [s.title, `${when(a)} · ${length(b - a)}`, tr("Claude trabajando: {time}", { time: length(total(inside)) }),
-        tr("{n} tokens de salida", { n: number.format(sum(s.answers.filter((x) => x[0] >= a && x[0] <= b), 1)) })].join("\n");
+        tr("{n} tokens de salida", { n: number.format(sum(answered, 1)) }), tr("Razonamiento: {n}", { n: thinking(answered) }),
+        tr("Esfuerzo {level}", { level: efforts(answered) })].join("\n");
       bar(a, b, y + 4, 14, "session", tip, s.id);
       for (const [c, d] of inside) bar(c, d, y + 4, 14, "work", tip, s.id);
     }
@@ -217,6 +230,7 @@ function summary(sessions: Session[]) {
     [tr("Sesiones"), sessions.length],
     [tr("Claude trabajando"), length(sessions.reduce((n, s) => n + total(s.work), 0))],
     [tr("Salida"), number.format(sum(answers, 1))],
+    [tr("Razonamiento"), thinking(answers)],
     [tr("Nuevos"), number.format(sum(answers, 2))],
     [tr("De caché"), number.format(sum(answers, 3))],
     [tr("Subagentes"), sessions.reduce((n, s) => n + s.agents.length, 0)],
@@ -229,7 +243,7 @@ function summary(sessions: Session[]) {
   }));
   const table = document.createElement("table");
   const head = table.createTHead().insertRow();
-  for (const h of [tr("Sesión"), tr("Inicio"), tr("Claude trabajando"), tr("Salida"), tr("Nuevos"), tr("De caché"), tr("Subagentes"), tr("Segundo plano")]) {
+  for (const h of [tr("Sesión"), tr("Inicio"), tr("Claude trabajando"), tr("Salida"), tr("Nuevos"), tr("De caché"), tr("Razonamiento"), tr("Esfuerzo"), tr("Subagentes"), tr("Segundo plano")]) {
     head.append(deps.el("th", "", h));
   }
   const body = table.createTBody();
@@ -239,11 +253,31 @@ function summary(sessions: Session[]) {
     open.dataset.session = s.id;
     row.insertCell().append(open);
     const a = all(s);
-    for (const cell of [when(s.segments[0][0]), length(total(s.work)), number.format(sum(a, 1)), number.format(sum(a, 2)), number.format(sum(a, 3)), s.agents.length, s.shells.length]) {
+    for (const cell of [when(s.segments[0][0]), length(total(s.work)), number.format(sum(a, 1)), number.format(sum(a, 2)), number.format(sum(a, 3)), thinking(a), efforts(a), s.agents.length, s.shells.length]) {
       row.insertCell().textContent = String(cell);
     }
   }
   get("c-table").replaceChildren(table);
+  byEffort(answers);
+}
+
+/** Cuánto se lleva cada nivel de esfuerzo, subagentes incluidos. */
+function byEffort(answers: Answer[]) {
+  const table = document.createElement("table");
+  const head = table.createTHead().insertRow();
+  for (const h of [tr("Esfuerzo"), tr("Respuestas"), tr("Salida"), tr("Razonamiento"), tr("Salida por respuesta")]) {
+    head.append(deps.el("th", "", h));
+  }
+  const body = table.createTBody();
+  EFFORTS.forEach((name, level) => {
+    const own = answers.filter((a) => a[5] === level);
+    if (!own.length) return;
+    const row = body.insertRow();
+    for (const cell of [name, own.length, number.format(sum(own, 1)), thinking(own), number.format(Math.round(sum(own, 1) / own.length))]) {
+      row.insertCell().textContent = String(cell);
+    }
+  });
+  get("c-effort").replaceChildren(table);
 }
 
 function move(from: number, to: number) {

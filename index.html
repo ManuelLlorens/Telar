@@ -225,7 +225,7 @@
       <div class="filters">
         <select id="c-project" aria-label="Proyecto"></select>
         <select id="c-days" aria-label="Periodo"><option value="7">7 días</option><option value="30" selected>30 días</option><option value="90">90 días</option></select>
-        <select id="c-measure" aria-label="Qué tokens mostrar"><option value="1">Tokens de salida</option><option value="2">Tokens nuevos</option><option value="3">Tokens de caché</option></select>
+        <select id="c-measure" aria-label="Qué tokens mostrar"><option value="1">Tokens de salida</option><option value="2">Tokens nuevos</option><option value="3">Tokens de caché</option><option value="4">Tokens de razonamiento</option></select>
         <label><input type="checkbox" id="c-compact" checked /> Ocultar los huecos sin actividad</label>
         <button type="button" id="c-reset">Ver todo</button>
       </div>
@@ -233,6 +233,7 @@
       <p class="legend"><span><i class="work"></i>Claude trabajando</span><span><i class="session"></i>Esperándote</span><span><i class="agent"></i>Subagente</span><span><i class="shell"></i>Segundo plano (a rayas: fin desconocido)</span><span>◆ Commit</span></p>
       <p class="hint">Ctrl + rueda para ampliar, arrastra para desplazarte y pulsa una barra para abrir la sesión. Los tiempos son aproximados. Claude Code borra las conversaciones de más de 30 días, salvo que cambies <code>cleanupPeriodDays</code> en sus ajustes.</p>
       <div id="c-chart"></div>
+      <details open><summary>Consumo por nivel de esfuerzo</summary><div id="c-effort"></div></details>
       <details><summary>Tabla por sesión</summary><div id="c-table"></div></details>
       <div id="c-tip" hidden></div>
     </dialog>
