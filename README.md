@@ -2,13 +2,15 @@
 
 **English** · [Español](README.es.md)
 
+**[Website](https://manuelllorens.github.io/Telar/)** · [Download](https://github.com/ManuelLlorens/Telar/releases/latest) · [Report a bug](https://github.com/ManuelLlorens/Telar/issues)
+
 A desktop session manager for [Claude Code](https://code.claude.com): every session in the sidebar, each one in its own terminal.
 
 > **This is a project *vibe coded* with Claude.** The code, the tests and the documentation were written by
 > Claude (through Claude Code) following its author's instructions, without a line-by-line code review.
 > Keep that in mind before using it. Telar is not an Anthropic product and is not affiliated with Anthropic.
 
-![Telar with the plans of the active sessions](docs/plans.png)
+![A session in Telar, with its plan and files](docs/img/en-session.png)
 
 ## Install
 
@@ -44,7 +46,23 @@ installing. You can turn the check off in *Settings* → *System*.
   chat view of the conversation. Interface in English and Spanish.
 - **System**: keep running in the tray, open at login, don't sleep while there is work.
 
-![Appearance settings](docs/settings.png)
+## Screenshots
+
+**All the plans at once.** The task list of every active session, without looking at its terminal.
+
+![All the plans at once](docs/img/en-plans.png)
+
+**Know where your usage goes.** Tokens by project over the last 7 or 30 days.
+
+![Know where your usage goes](docs/img/en-usage.png)
+
+**Make it yours.** Dark and light themes for the app and the terminal. English and Spanish.
+
+![Make it yours](docs/img/en-settings.png)
+
+**Keyboard first.** Shortcuts for everything you do often.
+
+![Keyboard first](docs/img/en-home.png)
 
 ## Privacy
 

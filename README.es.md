@@ -2,13 +2,15 @@
 
 [English](README.md) · **Español**
 
+**[Web](https://manuelllorens.github.io/Telar/es.html)** · [Descargar](https://github.com/ManuelLlorens/Telar/releases/latest) · [Informar de un error](https://github.com/ManuelLlorens/Telar/issues)
+
 Gestor de escritorio de sesiones de [Claude Code](https://code.claude.com): todas en el lateral, cada una en su terminal.
 
 > **Proyecto *vibe coded* con Claude.** El código, las pruebas y la documentación los ha escrito Claude
 > (con Claude Code) a partir de las indicaciones de su autor, sin una revisión del código línea a línea.
 > Tenlo en cuenta antes de usarlo. Telar no es un producto de Anthropic ni está afiliado a Anthropic.
 
-![Telar con los planes de las sesiones activas](docs/plans.png)
+![Una sesión en Telar, con su plan y sus archivos](docs/img/es-session.png)
 
 ## Instalación
 
@@ -45,7 +47,23 @@ de instalarse. La búsqueda se puede desactivar en *Ajustes* → *Sistema*.
   conversación como un chat. Interfaz en español e inglés.
 - **Sistema**: seguir en la bandeja, abrir al iniciar sesión, no suspender mientras hay trabajo.
 
-![Ajustes de apariencia](docs/settings.png)
+## Capturas
+
+**Todos los planes a la vez.** La lista de tareas de cada sesión activa, sin mirar su terminal.
+
+![Todos los planes a la vez](docs/img/es-plans.png)
+
+**En qué se va tu consumo.** Tokens por proyecto en los últimos 7 o 30 días.
+
+![En qué se va tu consumo](docs/img/es-usage.png)
+
+**A tu gusto.** Temas claros y oscuros para la app y el terminal. Español e inglés.
+
+![A tu gusto](docs/img/es-settings.png)
+
+**Pensada para el teclado.** Atajos para lo que haces a menudo.
+
+![Pensada para el teclado](docs/img/es-home.png)
 
 ## Privacidad
 
