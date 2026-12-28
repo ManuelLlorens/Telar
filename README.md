@@ -1,52 +1,77 @@
 # Telar
 
-Gestor de sesiones de Claude Code: todas en el lateral, cada una en su terminal.
+**English** · [Español](README.es.md)
 
-> **Proyecto *vibe coded* con Claude.** El código, las pruebas y la documentación los ha escrito Claude
-> (con Claude Code) a partir de las indicaciones de su autor, sin una revisión del código línea a línea.
-> Tenlo en cuenta antes de usarlo. No es un producto de Anthropic.
+A desktop session manager for [Claude Code](https://code.claude.com): every session in the sidebar, each one in its own terminal.
 
-- `npm install`: dependencias
-- `npm run tauri dev`: desarrollo
-- `cargo test` (en `src-tauri`): pruebas
-- `npm run tauri build`: instalador en `src-tauri/target/release/bundle/nsis`
+> **This is a project *vibe coded* with Claude.** The code, the tests and the documentation were written by
+> Claude (through Claude Code) following its author's instructions, without a line-by-line code review.
+> Keep that in mind before using it. Telar is not an Anthropic product and is not affiliated with Anthropic.
 
-Además de los terminales:
+![Telar with the plans of the active sessions](docs/plans.png)
 
-- **Sesiones**: se reabren al arrancar, se pueden renombrar y buscar por lo que se dijo en ellas;
-  al crearlas se eligen modelo, permisos y, en repositorios, un *worktree* propio.
-- **Archivo**: opcionalmente, las sesiones archivadas van a la papelera a los x días.
-- **Sin conexión**: aviso al perderla y al recuperarla, y botón para continuar lo que se cortó.
-- **Dónde iba cada sesión**: resumen, último mensaje y trabajo en segundo plano (que impide el
-  cierre por inactividad).
-- **Respuestas rápidas**: botones para contestar las preguntas de Claude sin ir al terminal.
-- **Servidores y enlaces**: pregunta al cerrar si detener los servidores; varios se agrupan en un desplegable; abre con un clic los servidores que levante cada sesión y los enlaces
-  de sus respuestas.
-- **Cambios**: comenta líneas del diff y envíaselas a Claude; vuelve atrás con «Restaurar».
-- **Estado de cada sesión**: uso de Claude in Chrome, modo de permisos, esfuerzo y rama de Git con lo que falta por guardar
-  o subir.
-- **Consumo por proyecto** en 7 o 30 días.
-- **Pantalla completa y vista focus** elegibles al crear una sesión.
-- **Proyectos favoritos**: con la estrella van primero y se quedan aunque no tengan sesiones.
-- **Barra de estado** abajo (carpeta, modelo, modos y Git), que se puede ocultar.
-- **Mascota** (opcional, en Ajustes → Sesiones → Mascota), un mod de terceros en los terminales de Telar: [busy-clawd](https://github.com/samyin999/busy-clawd), [clawd-buddy](https://github.com/zhanbodev/clawd-buddy), [crab-buddy](https://github.com/pvjbuilds/crab-buddy), [clawd-pet](https://github.com/HaHa-B0t/clawd-pet) (Telar apaga sus sugerencias, que gastan cuota; `/clawd ideas on` las activa) o [busy-clawd-terminal](https://github.com/FrediFrech/busy-clawd-terminal). Se descarga al elegirlo; Clawd y el logotipo de Claude son de Anthropic.
-- **Tareas en segundo plano**: marca en la lista y, al pulsarlas en Detalles o Planes, su salida al momento.
-- **Pregunta rápida**: envía `/btw` al terminal desde la barra superior, también mientras Claude trabaja.
-- **Temas**: el de la aplicación y el del terminal se eligen por separado, claros u oscuros; pueden seguir al tema de Windows, con uno para claro y otro para oscuro. El terminal dibuja las ligaduras de las fuentes que las tienen (Cascadia Code, Fira Code…). La conversación puede verse como un chat (mod propio, en `mods/telar-chat`): tus mensajes a la derecha, los mensajes breves y las preguntas de Claude en burbujas, y botones para copiar código y tablas. Como alternativa, [claude-skins](https://github.com/hellosverre/claude-skins).
-- **Memoria**: opcionalmente, se cierran los terminales parados que no usas.
-- **Contexto**: cuánto ocupa la conversación respecto a la ventana de compactación.
-- **Capturas**: Ctrl+V pega la imagen del portapapeles.
-- **Cambios**: el diff de cada archivo que la sesión ha editado.
-- **Avisos** de Windows y estado en la bandeja cuando una sesión espera.
-- **Planes** (Ctrl+Mayús+P): la lista de tareas de cada sesión activa, sin ver el terminal.
-- **MCP y conectores**: alta, baja y autenticación, a través de `claude mcp`.
-- **Móvil**: Control remoto (con él se aprueban los permisos desde la app de Claude)
-  y aviso cuando Claude espera respuesta.
-- **Ventana**: recuerda tamaño y posición, atajo global para mostrarla u ocultarla y avance
-  del plan en la barra de tareas.
-- **Windows**: seguir en la bandeja al cerrar, abrir al iniciar sesión (solo instalada)
-  e impedir la suspensión mientras hay trabajo (con un límite de batería).
+## Install
 
-Código: `src/main.ts` (interfaz), `src-tauri/src/main.rs` (terminales),
-`src-tauri/src/sessions.rs` (lectura de `~/.claude/projects` y `~/.claude/sessions`;
-es un formato interno de Claude Code y puede cambiar).
+You need [Claude Code](https://code.claude.com/docs/en/setup) installed and signed in (`claude` on your `PATH`), and Git.
+Download Telar from [Releases](https://github.com/ManuelLlorens/Telar/releases/latest):
+
+| System | File | Status |
+|---|---|---|
+| Windows 10/11, x64 or ARM64 | `…-setup.exe` | Tested on Windows 11 ARM64 |
+| Linux, x64 | `.AppImage` or `.deb` | Experimental |
+| macOS, Apple Silicon or Intel | `.dmg` | Experimental |
+
+The builds are **not code signed**:
+
+- **Windows** shows a SmartScreen warning: *More info* → *Run anyway*.
+- **macOS** blocks the app the first time: open *System Settings* → *Privacy & Security* and choose *Open Anyway*.
+
+Telar checks GitHub for new versions and offers to install them; updates are signed and verified before
+installing. You can turn the check off in *Settings* → *System*.
+
+## What it does
+
+- **Sessions**: reopened on start, renamed, searched by what was said in them; when you create one you pick the
+  model, the permissions and, in repositories, a *worktree* of its own. Favorite projects, archive and clean-up.
+- **Plans**: the task list of every active session, without looking at the terminal.
+- **Details**: where each session was, its images, files, links and diffs; comment on diff lines and send them to Claude.
+- **Quick answers** to Claude's questions, **quick questions** with `/btw`, rewind, and Remote Control for your phone.
+- **Status** of each session: working or waiting for you, context used, permission mode, Git branch, background
+  commands and development servers, with notifications and a tray icon.
+- **Usage** of your plan and by project.
+- **MCP servers and connectors**, through `claude mcp`.
+- **Looks**: dark and light themes for the app and the terminal, following the system if you want; an optional
+  chat view of the conversation. Interface in English and Spanish.
+- **System**: keep running in the tray, open at login, don't sleep while there is work.
+
+![Appearance settings](docs/settings.png)
+
+## Privacy
+
+Telar reads what Claude Code keeps on your computer (`~/.claude`) and sends none of it anywhere. It does not read
+your credentials. Its only network connections are:
+
+- the update check against GitHub;
+- a connection test to `api.anthropic.com` (no data sent) to warn you when you are offline;
+- the optional third-party mods (pets, `claude-skins`), downloaded from their GitHub repositories at a pinned,
+  reviewed commit only when you choose them. They run inside Claude Code with your permissions.
+
+The sessions themselves are Claude Code, with its own network use and terms.
+
+## Build from source
+
+Requirements: Node 22+, Rust (stable) and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your system.
+
+```sh
+npm install
+npm run tauri dev      # development
+npm run tauri build    # installers in src-tauri/target/release/bundle
+```
+
+Telar reads Claude Code's files in `~/.claude`, an internal format that can change between versions.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE). Third-party software: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). "Claude" and "Claude Code"
+are trademarks of Anthropic.

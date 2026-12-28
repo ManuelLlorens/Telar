@@ -24,6 +24,13 @@
   },
   "bundle": {
     "active": true,
+    "license": "MIT",
+    "publisher": "Manuel Llorens",
+    "homepage": "https://github.com/ManuelLlorens/Telar",
+    "category": "DeveloperTool",
+    "shortDescription": "Claude Code session manager",
+    "resources": { "../LICENSE": "LICENSE", "../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md" },
+    "linux": { "deb": { "depends": ["iproute2"] } },
     "targets": ["nsis", "deb", "appimage", "app", "dmg"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
     "windows": { "nsis": { "installMode": "currentUser", "languages": ["English", "Spanish"] } }

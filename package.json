@@ -1,12 +1,16 @@
 {
   "name": "telar",
   "private": true,
+  "license": "MIT",
+  "repository": "github:ManuelLlorens/Telar",
   "version": "0.6.25",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "check:i18n": "node scripts/i18n-check.mjs",
+    "notices": "node scripts/notices.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",

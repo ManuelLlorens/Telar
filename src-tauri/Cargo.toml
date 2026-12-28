@@ -3,6 +3,8 @@ name = "telar"
 version = "0.6.25"
 description = "Gestor de sesiones de Claude Code"
 edition = "2021"
+license = "MIT"
+repository = "https://github.com/ManuelLlorens/Telar"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

@@ -1,0 +1,14 @@
+name: Bug report
+description: Something doesn't work
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened
+      description: And what you expected. Remove personal paths and data from logs and screenshots.
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Steps to reproduce }
+  - type: input
+    attributes: { label: "System, Telar version and Claude Code version" }
+    validations: { required: true }
