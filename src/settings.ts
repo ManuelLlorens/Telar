@@ -1,14 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
+import { WebglAddon } from "@xterm/addon-webgl";
 import { type ITerminalOptions, type ITheme, Terminal } from "@xterm/xterm";
 import { SKINS, skinSample } from "./skins";
-import { THEMES } from "./themes";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { APP_THEMES, THEMES } from "./themes";
 
 const COLORS = ["background", "foreground", "cursor", "selectionBackground"] as const;
 type Color = (typeof COLORS)[number];
 
 const DEFAULTS = {
-  font: "Cascadia Mono", size: 14, lineHeight: 1, letterSpacing: 0,
-  ui: "" as "" | "oled", skins: false, chat: false, skin: "noir", skinSent: "noir", theme: "Telar", colors: {} as Partial<Record<Color, string>>,
+  font: "Cascadia Mono", size: 14, ligatures: true, lineHeight: 1, letterSpacing: 0,
+  mode: "fixed" as "fixed" | "system", ui: "", uiLight: "light", uiDark: "", themeLight: "Telar claro", themeDark: "Telar", skins: false, chat: false, skin: "noir", skinSent: "noir", theme: "Telar", colors: {} as Record<string, Partial<Record<Color, string>>>,
   cursorStyle: "block" as "block" | "bar" | "underline", cursorBlink: true,
   scrollback: 10000, showModel: true, plan: "always" as "free" | "always" | "approve",
   shortcut: "Ctrl+Alt+T", deleteArchived: 0, closeIdle: 0, minBattery: "30" as "0" | "30" | "101", notify: true, restore: true, closeToTray: false, keepAwake: "busy" as "never" | "busy" | "open", remoteControl: false, phonePush: false, mascot: "", petQuiet: false,
@@ -23,7 +25,10 @@ export const settings: Settings = {
   size: Number(localStorage.getItem("fontSize")) || DEFAULTS.size, // ajuste de versiones anteriores
   ...JSON.parse(localStorage.getItem("settings") ?? "{}"),
 };
-if (!THEMES[settings.theme]) settings.theme = DEFAULTS.theme;
+for (const k of ["theme", "themeLight", "themeDark"] as const) if (!THEMES[settings[k]]) settings[k] = DEFAULTS[k];
+for (const k of ["ui", "uiLight", "uiDark"] as const) if (!APP_THEMES[settings[k]]) settings[k] = DEFAULTS[k];
+// Hasta la 0.6.20 los colores retocados eran los del único tema elegido.
+if (Object.values(settings.colors).some((v) => typeof v === "string")) settings.colors = { [settings.theme]: settings.colors as Partial<Record<Color, string>> };
 // Antes el tema «OLED (negro)» cambiaba también la interfaz; ahora son dos ajustes.
 if (!("ui" in JSON.parse(localStorage.getItem("settings") ?? "{}")) && settings.theme.startsWith("OLED")) settings.ui = "oled";
 
@@ -34,15 +39,26 @@ if ((settings as { clawd?: boolean }).clawd) {
   delete (settings as { clawd?: boolean }).clawd;
 }
 
-export function currentTheme(): ITheme {
-  const t: ITheme = { ...THEMES[settings.theme], ...settings.colors };
+const systemLight = matchMedia("(prefers-color-scheme: light)");
+/** Con «Seguir a Windows», el juego de temas que toca ahora. */
+const slot = () => (systemLight.matches ? "Light" : "Dark");
+const appTheme = () => APP_THEMES[settings.mode === "system" ? settings[`ui${slot()}`] : settings.ui];
+const themeName = () => (settings.mode === "system" ? settings[`theme${slot()}`] : settings.theme);
+
+export function currentTheme(name = themeName()): ITheme {
+  const t: ITheme = { ...THEMES[name], ...settings.colors[name] };
   return { ...t, cursorAccent: t.background };
 }
 
-export function lightTerminal() {
-  const hex = currentTheme().background!.slice(1);
+function isLight(background: string) {
+  const hex = background.slice(1);
   return [0, 2, 4].reduce((sum, i) => sum + parseInt(hex.slice(i, i + 2), 16), 0) > 382;
 }
+
+export const lightTerminal = () => isLight(currentTheme().background!);
+
+/** El tema que se le pide a Claude Code para que sus colores casen; vacío, el suyo. */
+export const claudeTheme = () => (settings.mode === "system" ? "auto" : lightTerminal() ? "light" : "");
 
 export const termOptions = (): ITerminalOptions => ({
   fontFamily: `"${settings.font.replace(/"/g, "")}", "Cascadia Mono", Consolas, monospace`,
@@ -54,7 +70,16 @@ export const termOptions = (): ITerminalOptions => ({
   cursorBlink: settings.cursorBlink,
   scrollback: settings.scrollback,
   theme: currentTheme(),
+  // Sobre fondo claro, o si puede cambiar solo, ningún texto se queda ilegible.
+  minimumContrastRatio: lightTerminal() || settings.mode === "system" ? 4.5 : 1,
 });
+
+/** Se le pasan juntos los signos seguidos, y así la fuente que tenga ligaduras las dibuja. */
+export function joinLigatures(term: Terminal) {
+  term.registerCharacterJoiner((text) => settings.ligatures
+    ? [...text.matchAll(/[-<>=!|&+*:.?/~^]{2,4}/g)].map((m): [number, number] => [m.index, m.index + m[0].length])
+    : []);
+}
 
 let notify = () => {};
 let preview: Terminal | undefined;
@@ -66,15 +91,22 @@ export function update(change: Partial<Settings>) {
   apply();
 }
 
+let windowTheme: string | null | undefined;
+
 function apply() {
-  const bg = currentTheme().background!;
-  document.documentElement.style.setProperty("--term-bg", bg);
-  document.documentElement.classList.toggle("oled", settings.ui === "oled");
-  if (preview) {
-    // La muestra no tiene el foco: su cursor «inactivo» es el que se ve.
-    preview.options = { ...termOptions(), cursorInactiveStyle: settings.cursorStyle };
-    drawPreview();
+  const root = document.documentElement;
+  const look = appTheme();
+  for (const [k, v] of Object.entries(look.vars)) root.style.setProperty(`--${k}`, v);
+  root.style.colorScheme = look.light ? "light" : "dark";
+  root.style.setProperty("--term-bg", currentTheme().background!);
+  root.classList.toggle("oled", look === APP_THEMES.oled);
+  // La barra de título va a juego; siguiendo a Windows hay que soltarla o no se ve su cambio.
+  const wanted = settings.mode === "system" ? null : look.light ? "light" : "dark";
+  if (wanted !== windowTheme) {
+    windowTheme = wanted;
+    void getCurrentWindow().setTheme(wanted).catch(console.error);
   }
+  drawPreview();
   notify();
 }
 
@@ -89,23 +121,73 @@ const SAMPLE = [
 
 /** Lo mismo que dibuja el mod telar-chat, con sus colores. */
 function chatSample(light: boolean) {
-  const [mine, theirs, ink, name] = light
-    ? ["217;253;211", "233;237;239", "17;27;33", "2;126;181"]
-    : ["0;92;75", "32;44;51", "233;237;239", "83;189;235"];
-  const bubble = (bg: string, fg: string, text: string) => `\x1b[48;2;${bg}m\x1b[38;2;${fg}m  ${text.padEnd(26)}\x1b[0m`;
+  const [mine, mineEdge, theirs, theirsEdge, ink, name] = light
+    ? ["217;253;211", "95;179;79", "233;237;239", "154;167;174", "17;27;33", "2;126;181"]
+    : ["0;92;75", "37;168;132", "32;44;51", "83;101;111", "233;237;239", "83;189;235"];
+  const color = (fg: string, text: string) => `\x1b[38;2;${fg}m${text}\x1b[0m`;
+  const fill = (bg: string, fg: string, text: string) => `\x1b[48;2;${bg}m${color(fg, text)}`;
+  // Como en el terminal: el fondo queda dentro del borde.
+  const bubble = (pad: string, bg: string, edge: string, lines: [fg: string, text: string][]) => [
+    pad + color(edge, `╭${"─".repeat(28)}╮`),
+    ...lines.map(([fg, text]) => pad + color(edge, "│") + fill(bg, fg, ` ${text.padEnd(26)} `) + color(edge, "│")),
+    pad + color(edge, `╰${"─".repeat(28)}╯`),
+  ];
   return [
-    "", "        " + bubble(mine, ink, "¿Arreglas la suma?"), "",
-    bubble(theirs, name, "Claude"), bubble(theirs, ink, "Hecho. ¿Paso las pruebas?"), "",
-    "\x1b[2m  Read 1 file\x1b[0m", "", "> ",
+    ...bubble("        ", mine, mineEdge, [[ink, "¿Arreglas la suma?"]]), "",
+    ...bubble("", theirs, theirsEdge, [[name, "Claude"], [ink, "Hecho. ¿Paso las pruebas?"]]), "",
+    "\x1b[2m  Read 1 file\x1b[0m", "> ",
   ].join("\r\n");
 }
 
-/** Se enseña la conversación como se verá, sobre el fondo del terminal. */
+/** En «Seguir a Windows», el juego que se está eligiendo (no tiene por qué ser el de ahora). */
+let editing: "Light" | "Dark" = "Dark";
+const editedTheme = () => (settings.mode === "system" ? settings[`theme${editing}`] : settings.theme);
+
+/** Se enseña la conversación como se verá, con el tema de terminal que se está eligiendo. */
 function drawPreview() {
   if (!preview) return;
-  const light = lightTerminal();
+  const theme = currentTheme(editedTheme());
+  const light = isLight(theme.background!);
+  get("s-preview").style.background = theme.background!;
+  preview.options = { ...termOptions(), theme, cursorInactiveStyle: settings.cursorStyle };
   preview.reset();
   preview.write(settings.chat ? chatSample(light) : settings.skins && SKINS.includes(settings.skin) ? skinSample(settings.skin, light) : SAMPLE);
+}
+
+/** Una muestra por tema: su fondo, su texto y tres de sus colores. */
+function swatches(id: string, list: [value: string, name: string, bg: string, fg: string, dots: string[]][], chosen: string, pick: (value: string) => void) {
+  const box = get(id);
+  const focused = box.contains(document.activeElement);
+  box.replaceChildren(...list.map(([value, name, bg, fg, dots]) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "swatch";
+    b.setAttribute("aria-pressed", String(value === chosen));
+    const sample = document.createElement("span");
+    sample.style.background = bg;
+    sample.style.color = fg;
+    sample.append("Aa", ...dots.map((c) => Object.assign(document.createElement("i"), { style: `background:${c}` })));
+    b.append(sample, name);
+    b.onclick = () => pick(value);
+    return b;
+  }));
+  if (focused) box.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+}
+
+function fillThemes() {
+  const system = settings.mode === "system";
+  // Siguiendo a Windows, en cada lado solo se ofrecen los temas de ese tono.
+  const fits = (light: boolean) => !system || light === (editing === "Light");
+  for (const b of get("s-mode").children as HTMLCollectionOf<HTMLElement>) b.setAttribute("aria-pressed", String(b.dataset.v === settings.mode));
+  for (const b of get("s-slot").children as HTMLCollectionOf<HTMLElement>) b.setAttribute("aria-pressed", String(b.dataset.v === editing));
+  get("s-slot").hidden = !system;
+  const uiKey = system ? (`ui${editing}` as const) : "ui";
+  swatches("s-ui", Object.entries(APP_THEMES).filter(([, t]) => fits(t.light))
+    .map(([id, { name, vars }]) => [id, name, vars.bg, vars.text, [vars.claude, vars.work, vars.ready]]), settings[uiKey], (v) => { update({ [uiKey]: v }); fill(); });
+  const themeKey = system ? (`theme${editing}` as const) : "theme";
+  swatches("s-theme", Object.entries(THEMES).filter(([, t]) => fits(isLight(t.background!)))
+    .sort(([, a], [, b]) => Number(isLight(a.background!)) - Number(isLight(b.background!)))
+    .map(([name, t]) => [name, name, t.background!, t.foreground!, [t.red!, t.green!, t.blue!]]), settings[themeKey], (v) => { update({ [themeKey]: v }); fill(); });
 }
 
 /** Las que usan un modelo, con cargo a tu cuota. Las demás solo dibujan. */
@@ -117,12 +199,13 @@ const mascotCost = (m: string) => MASCOT_COST[m] ?? (m ? "No gasta tokens: solo 
 
 /** Rellena los controles con los valores actuales. */
 function fill() {
-  const t = currentTheme();
+  const t = currentTheme(editedTheme());
+  fillThemes();
   get("skin-row").hidden = !settings.skins;
   get<HTMLSelectElement>("s-conv").value = settings.chat ? "chat" : settings.skins ? "skins" : "";
-  for (const k of ["ui", "skin", "font", "theme", "cursorStyle", "keepAwake", "plan", "minBattery", "shortcut"] as const) get<HTMLSelectElement>(`s-${k}`).value = settings[k];
+  for (const k of ["skin", "font", "cursorStyle", "keepAwake", "plan", "minBattery", "shortcut"] as const) get<HTMLSelectElement>(`s-${k}`).value = settings[k];
   for (const k of ["size", "lineHeight", "letterSpacing", "scrollback", "deleteArchived", "closeIdle"] as const) get<HTMLInputElement>(`s-${k}`).value = String(settings[k]);
-  for (const k of ["cursorBlink", "showModel", "notify", "restore", "closeToTray", "remoteControl", "phonePush"] as const) get<HTMLInputElement>(`s-${k}`).checked = settings[k];
+  for (const k of ["ligatures", "cursorBlink", "showModel", "notify", "restore", "closeToTray", "remoteControl", "phonePush"] as const) get<HTMLInputElement>(`s-${k}`).checked = settings[k];
   get<HTMLSelectElement>("s-mascot").value = settings.mascot;
   get("s-mascot-note").textContent = mascotCost(settings.mascot);
   for (const k of COLORS) get<HTMLInputElement>(`s-${k}`).value = t[k]!;
@@ -137,7 +220,10 @@ function showTab(tab: HTMLElement) {
     const on = t === tab;
     t.setAttribute("aria-selected", String(on));
     t.tabIndex = on ? 0 : -1;
-    get(t.getAttribute("aria-controls")!).hidden = !on;
+    const panel = get(t.getAttribute("aria-controls")!);
+    panel.hidden = !on;
+    // La muestra es una sola: acompaña a la pestaña que la usa.
+    if (on) panel.querySelector(".preview-slot")?.append(get("s-preview"));
   }
 }
 
@@ -150,15 +236,20 @@ export function initSettings(onChange: () => void) {
     const next = all[(all.indexOf(e.target as HTMLElement) + step + all.length) % all.length];
     if (step) { showTab(next); next.focus(); }
   };
-  options("s-theme", Object.keys(THEMES));
   options("s-skin", SKINS);
   options("s-font", [settings.font]);
 
-  for (const k of ["ui", "skin", "font", "cursorStyle", "keepAwake", "plan", "minBattery", "shortcut"] as const) {
+  for (const k of ["skin", "font", "cursorStyle", "keepAwake", "plan", "minBattery", "shortcut"] as const) {
     get<HTMLSelectElement>(`s-${k}`).onchange = (e) => update({ [k]: (e.target as HTMLSelectElement).value });
   }
-  get<HTMLSelectElement>("s-theme").onchange = (e) => {
-    update({ theme: (e.target as HTMLSelectElement).value, colors: {} });
+  for (const b of get("s-mode").children as HTMLCollectionOf<HTMLElement>) b.onclick = () => {
+    editing = slot();
+    update({ mode: b.dataset.v as Settings["mode"] });
+    fill();
+  };
+  for (const b of get("s-slot").children as HTMLCollectionOf<HTMLElement>) b.onclick = () => {
+    editing = b.dataset.v as typeof editing;
+    drawPreview();
     fill();
   };
   for (const k of ["size", "lineHeight", "letterSpacing", "scrollback", "deleteArchived", "closeIdle"] as const) {
@@ -169,13 +260,15 @@ export function initSettings(onChange: () => void) {
       fill();
     };
   }
-  for (const k of ["cursorBlink", "showModel", "notify", "restore", "closeToTray", "remoteControl", "phonePush"] as const) {
+  for (const k of ["ligatures", "cursorBlink", "showModel", "notify", "restore", "closeToTray", "remoteControl", "phonePush"] as const) {
     get<HTMLInputElement>(`s-${k}`).onchange = (e) => update({ [k]: (e.target as HTMLInputElement).checked });
   }
   for (const k of COLORS) {
     get<HTMLInputElement>(`s-${k}`).oninput = (e) =>
-      update({ colors: { ...settings.colors, [k]: (e.target as HTMLInputElement).value } });
+      update({ colors: { ...settings.colors, [editedTheme()]: { ...settings.colors[editedTheme()], [k]: (e.target as HTMLInputElement).value } } });
   }
+  get("s-colors-reset").onclick = () => { update({ colors: { ...settings.colors, [editedTheme()]: {} } }); fill(); };
+  systemLight.addEventListener("change", apply);
   // Al elegirla se descarga; si falla, vuelve a la que había.
   const mascot = get<HTMLSelectElement>("s-mascot");
   mascot.onchange = async () => {
@@ -225,16 +318,20 @@ export function initSettings(onChange: () => void) {
 export async function openSettings() {
   const dialog = get<HTMLDialogElement>("settings");
   if (dialog.open) return;
+  editing = slot();
   fill();
   // La muestra de colores solo se dibuja bien si su pestaña está a la vista.
   showTab(get("t-look"));
   dialog.showModal();
-  preview = new Terminal({ ...termOptions(), cols: 38, rows: 14, disableStdin: true, cursorInactiveStyle: settings.cursorStyle });
+  preview = new Terminal({ ...termOptions(), cols: 38, rows: 14, disableStdin: true, allowProposedApi: true, cursorInactiveStyle: settings.cursorStyle });
   preview.open(get("s-preview"));
+  joinLigatures(preview);
+  // Como los terminales: con el dibujo por DOM las ligaduras no salen.
+  try { preview.loadAddon(new WebglAddon()); } catch { /* sin WebGL */ }
   drawPreview();
   // xterm no dibuja el cursor hasta que recibe el foco por primera vez.
   preview.focus();
-  get("s-font").focus();
+  get("t-look").focus();
   get("s-autostart-error").textContent = "";
   void invoke<boolean>("autostart_get").then((on) => (get<HTMLInputElement>("s-autostart").checked = on), console.error);
   const fonts = await invoke<string[]>("list_fonts");

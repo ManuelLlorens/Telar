@@ -96,44 +96,56 @@
       <header><h2 id="s-title">Ajustes</h2><button class="ib" form="s-form" data-icon="X" title="Cerrar (Esc)" aria-label="Cerrar"></button></header>
       <div id="s-tabs" role="tablist">
         <button type="button" role="tab" id="t-look" aria-controls="p-look" aria-selected="true">Apariencia</button>
+        <button type="button" role="tab" id="t-term" aria-controls="p-term" aria-selected="false">Terminal</button>
         <button type="button" role="tab" id="t-sessions" aria-controls="p-sessions" aria-selected="false">Sesiones</button>
         <button type="button" role="tab" id="t-system" aria-controls="p-system" aria-selected="false">Windows</button>
         <button type="button" role="tab" id="t-mobile" aria-controls="p-mobile" aria-selected="false">Móvil</button>
       </div>
       <form method="dialog" id="s-form">
-          <section role="tabpanel" id="p-look" aria-labelledby="t-look">
+          <section role="tabpanel" id="p-look" aria-labelledby="t-look" class="with-preview">
+          <div>
+            <div id="s-mode" class="seg" role="group" aria-label="Cómo elegir el tema"><button type="button" data-v="fixed">Un tema fijo</button><button type="button" data-v="system" title="Cambia solo cuando Windows pasa de claro a oscuro y al revés.">Seguir a Windows</button></div>
+            <div id="s-slot" class="seg sub" role="group" aria-label="Qué temas estás eligiendo"><button type="button" data-v="Light">Cuando esté en claro</button><button type="button" data-v="Dark">Cuando esté en oscuro</button></div>
+            <h3>Aplicación</h3>
+            <div id="s-ui" class="swatches" role="group" aria-label="Tema de la aplicación"></div>
+            <h3>Terminal</h3>
+            <div id="s-theme" class="swatches" role="group" aria-label="Tema del terminal"></div>
+            <h3>Conversación</h3>
+            <label title="Chat de Telar: tus mensajes a la derecha; los mensajes breves y las preguntas de Claude, en burbujas. claude-skins es un proyecto de terceros (hellosverre, MIT): se descarga al elegirlo y consulta en GitHub una vez al día si hay versión nueva. Se aplica a los terminales que abras después.">Aspecto <select id="s-conv"><option value="">Original</option><option value="chat">Chat de Telar</option><option value="skins">claude-skins</option></select></label>
+            <label id="skin-row">Paleta de claude-skins <select id="s-skin"></select></label>
+            <p id="s-skins-note" class="hint" role="status"></p>
+            <h3>Lista de sesiones</h3>
+            <label>Mostrar el modelo <input id="s-showModel" type="checkbox" /></label>
+          </div>
+          <div class="preview-slot"><div id="s-preview" aria-hidden="true"></div></div>
+          </section>
+          <section role="tabpanel" id="p-term" aria-labelledby="t-term" class="with-preview" hidden>
           <div>
             <h3>Texto</h3>
             <label>Fuente <select id="s-font"></select></label>
             <label>Tamaño <input id="s-size" type="number" min="8" max="32" /></label>
             <label>Interlineado <input id="s-lineHeight" type="number" min="1" max="2" step="0.05" /></label>
             <label>Espacio entre letras <input id="s-letterSpacing" type="number" min="-2" max="6" step="0.5" /></label>
-            <h3>Interfaz</h3>
-            <label>Tema de la aplicación <select id="s-ui"><option value="">Oscuro</option><option value="oled">Negro puro (OLED)</option></select></label>
-            <h3>Claude Code</h3>
-            <label title="Chat de Telar: tus mensajes a la derecha; los mensajes breves y las preguntas de Claude, en burbujas. claude-skins es un proyecto de terceros (hellosverre, MIT): se descarga al elegirlo y consulta en GitHub una vez al día si hay versión nueva. Se aplica a los terminales que abras después.">Conversación <select id="s-conv"><option value="">Original</option><option value="chat">Chat de Telar</option><option value="skins">claude-skins</option></select></label>
-            <label id="skin-row">Aspecto <select id="s-skin"></select></label>
-            <p id="s-skins-note" class="hint" role="status"></p>
-            <h3>Colores del terminal</h3>
-            <label>Tema <select id="s-theme"></select></label>
+            <label title="Une signos como -> o != en los que la fuente tenga ligaduras (Cascadia Code, Fira Code, JetBrains Mono…). Cascadia Mono no las tiene.">Ligaduras <input id="s-ligatures" type="checkbox" /></label>
+            <h3>Cursor</h3>
+            <label>Forma <select id="s-cursorStyle"><option value="block">Bloque</option><option value="bar">Barra</option><option value="underline">Subrayado</option></select></label>
+            <label>Parpadeo <input id="s-cursorBlink" type="checkbox" /></label>
+            <h3>Retocar los colores del tema</h3>
             <label>Fondo <input id="s-background" type="color" /></label>
             <label>Texto <input id="s-foreground" type="color" /></label>
             <label>Selección <input id="s-selectionBackground" type="color" /></label>
-            <h3>Cursor</h3>
-            <label>Forma <select id="s-cursorStyle"><option value="block">Bloque</option><option value="bar">Barra</option><option value="underline">Subrayado</option></select></label>
-            <label>Color <input id="s-cursor" type="color" /></label>
-            <label>Parpadeo <input id="s-cursorBlink" type="checkbox" /></label>
-            <h3>Lista</h3>
-            <label>Mostrar el modelo en la lista <input id="s-showModel" type="checkbox" /></label>
+            <label>Cursor <input id="s-cursor" type="color" /></label>
+            <button type="button" id="s-colors-reset">Volver a los colores del tema</button>
+            <h3>Historial</h3>
+            <label>Líneas que se conservan <input id="s-scrollback" type="number" min="500" max="100000" step="500" /></label>
           </div>
-          <div><div id="s-preview" aria-hidden="true"></div><p class="hint">Claude Code tiene además sus propios colores. Si eliges un fondo claro, escribe <code>/theme</code> en la sesión y elige uno claro.</p></div>
+          <div class="preview-slot"></div>
           </section>
           <section role="tabpanel" id="p-sessions" aria-labelledby="t-sessions" hidden>
             <h3>Al trabajar</h3>
             <label title="Se aplica a los terminales que abras después.">Plan de trabajo <select id="s-plan"><option value="free">Cuando Claude quiera</option><option value="always">Pedirlo siempre</option><option value="approve">Aprobarlo antes de actuar</option></select></label>
             <label title="Se aplica a los terminales que abras después. Son proyectos de terceros que se descargan al elegirlos.">Mascota <select id="s-mascot"><option value="">Ninguna</option><option value="clawd">busy-clawd</option><option value="clawd-buddy">Clawd Buddy · gasta tokens si chateas</option><option value="crab-buddy">Crab Buddy (cangrejo)</option><option value="clawd-pet">Clawd Pet · gasta tokens con sus ideas</option><option value="busy-clawd-terminal">busy-clawd para terminal</option></select></label>
             <p id="s-mascot-note" class="hint" role="status"></p>
-            <label>Líneas de historial <input id="s-scrollback" type="number" min="500" max="100000" step="500" /></label>
             <h3>Al arrancar y cerrar</h3>
             <label>Reabrir las sesiones al arrancar <input id="s-restore" type="checkbox" /></label>
             <label title="Libera memoria: cierra el terminal de las que están paradas y no se ven. Se reanudan con un clic. 0 para no cerrar nunca.">Cerrar las que no uses a los (min) <input id="s-closeIdle" type="number" min="0" max="1440" /></label>

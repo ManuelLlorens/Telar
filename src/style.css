@@ -14,8 +14,7 @@
   --bad: #ec8f84;
   font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
 }
-/* Negro puro: en pantallas OLED esos píxeles quedan apagados. */
-:root.oled { --bg: #000; --side: #000; --hover: #141416; --active: #202024; --line: #242428; }
+/* Los colores de cada tema (src/themes.ts) sustituyen a estos al arrancar. */
 :root.oled aside { border-right: 1px solid var(--line); }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -122,7 +121,7 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: r
 #clean-menu span { color: var(--dim); font-variant-numeric: tabular-nums; }
 #toast.info { background: var(--active); color: var(--text); }
 #toast button { margin-left: 12px; padding: 2px 8px; font-weight: 600; text-decoration: underline; }
-#drop { position: absolute; pointer-events: none; display: grid; place-items: center; border: 2px dashed var(--claude); border-radius: 10px; background: #1a1b1ee0; font-size: 16px; font-weight: 600; z-index: 3; }
+#drop { position: absolute; pointer-events: none; display: grid; place-items: center; border: 2px dashed var(--claude); border-radius: 10px; background: color-mix(in srgb, var(--bg) 88%, transparent); font-size: 16px; font-weight: 600; z-index: 3; }
 #mcp, #prefs, #spend { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); border-radius: 0; color: var(--dim); }
 #mcp:hover, #prefs:hover, #spend:hover { background: var(--hover); color: var(--text); }
 .item .model { flex: none; color: var(--dim); font-size: 12px; }
@@ -142,14 +141,29 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: r
 /* Alto fijo: la ventana no salta al cambiar de pestaña. */
 #s-form { height: min(520px, 60vh); margin: 0; padding: 14px 6px 4px 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 #p-sessions, #p-system, #p-mobile { max-width: 460px; }
-#p-look { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(0, 1.2fr); gap: 28px; }
-#p-look > div:last-child { position: sticky; top: 0; align-self: start; }
+.with-preview { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(0, 1fr); gap: 28px; }
+.with-preview > div:last-child { position: sticky; top: 0; align-self: start; }
 #settings label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; color: var(--dim); }
 #settings select, #settings input[type="number"] { width: 170px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); }
 #settings input[type="number"] { width: 90px; }
 #settings input[type="color"] { width: 44px; height: 26px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
 #settings input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--claude); }
-#s-preview { align-self: start; height: 340px; overflow: hidden; padding: 12px; border-radius: 8px; background: var(--term-bg); }
+#s-preview { align-self: start; height: 340px; overflow: hidden; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--term-bg); }
+.seg { display: flex; gap: 2px; margin-bottom: 8px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; }
+.seg button { flex: 1; padding: 5px 8px; color: var(--dim); }
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed="true"] { background: var(--active); color: var(--text); font-weight: 600; }
+.seg.sub { border: 0; padding: 0; }
+.seg.sub button { border-bottom: 2px solid transparent; border-radius: 0; }
+.seg.sub button[aria-pressed="true"] { border-bottom-color: var(--claude); background: none; }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.swatch { display: grid; gap: 4px; align-content: start; padding: 3px; border: 2px solid transparent; font-size: 11px; line-height: 1.2; color: var(--dim); text-align: center; }
+.swatch span { display: flex; align-items: center; justify-content: center; gap: 4px; height: 36px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; font-weight: 600; }
+.swatch i { width: 7px; height: 7px; border-radius: 50%; }
+.swatch:hover { color: var(--text); }
+.swatch[aria-pressed="true"] { border-color: var(--claude); color: var(--text); font-weight: 600; }
+#s-colors-reset { margin-top: 6px; padding: 5px 10px; border: 1px solid var(--line); }
+#s-colors-reset:hover { background: var(--hover); }
 #settings .hint { margin: 12px 2px 0; color: var(--dim); }
 #settings footer { display: flex; justify-content: space-between; margin-top: 20px; }
 #settings footer button { padding: 7px 14px; border: 1px solid var(--line); }

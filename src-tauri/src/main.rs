@@ -77,6 +77,9 @@ struct Options {
     /// El terminal tiene el fondo claro.
     #[serde(default)]
     light: bool,
+    /// «light» o «auto» para que Claude Code case con el terminal; "" deja el suyo.
+    #[serde(default)]
+    claude_theme: String,
     model: Option<String>,
     permission: Option<String>,
     /// Vacío: Claude elige el nombre.
@@ -125,6 +128,9 @@ fn arguments(o: &Options) -> Res<Vec<String>> {
     }
     if let Some(hooks) = ask::hooks() {
         settings.insert("hooks".into(), hooks);
+    }
+    if !o.claude_theme.is_empty() {
+        settings.insert("theme".into(), o.claude_theme.clone().into());
     }
     if !settings.is_empty() {
         add(&["--settings", &serde_json::Value::Object(settings).to_string()]);
@@ -427,7 +433,7 @@ mod tests {
     #[test]
     fn builds_session_arguments() {
         let mut o = Options {
-            plan: "approve".into(), remote: true, phone_push: false, mascot: String::new(), skins: false, chat: false, light: false,
+            plan: "approve".into(), remote: true, phone_push: false, mascot: String::new(), skins: false, chat: false, light: false, claude_theme: String::new(),
             model: Some("opus".into()), permission: Some(String::new()), worktree: Some(String::new()),
             fullscreen: false, focus: true,
         };

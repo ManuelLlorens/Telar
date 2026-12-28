@@ -17,7 +17,7 @@ import { initMcp, openMcp } from "./mcp";
 import { type Ask, answerBox, loadMenu } from "./ask";
 import { askName, askNewSession, type NewOptions } from "./dialogs";
 import { initSpend } from "./spend";
-import { initSettings, lightTerminal, openSettings, settings, termOptions, update } from "./settings";
+import { claudeTheme, initSettings, joinLigatures, lightTerminal, openSettings, settings, termOptions, update } from "./settings";
 import {
   MessageSquare, SquareTerminal, Star, Play, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, createElement, FolderOpen,
   FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ChartColumn, Globe, History,
@@ -178,6 +178,7 @@ function makeTerm(key: string) {
   pane.append(head, box);
   $("terms").append(pane);
   term.open(box);
+  joinLigatures(term);
   // Cuenta como uso lo que haces tú, no las respuestas que el terminal envía solo.
   const touch = () => { const t = tabs.find((t) => t.key === key); if (t) t.used = Date.now(); };
   for (const type of ["keydown", "paste", "pointerdown", "wheel"]) box.addEventListener(type, touch, { capture: true, passive: true });
@@ -267,7 +268,7 @@ async function openTab(
   try {
     tab.pid = await invoke<number>("term_open", {
       key, sessionId: s.id, resume, cwd: s.cwd,
-      options: { plan: settings.plan, remote: settings.remoteControl, phonePush: settings.phonePush, mascot: settings.mascot, skins: settings.skins, chat: settings.chat, light: lightTerminal(), ...views[s.id], ...chosen }, cols: term.cols, rows: term.rows, output,
+      options: { plan: settings.plan, remote: settings.remoteControl, phonePush: settings.phonePush, mascot: settings.mascot, skins: settings.skins, chat: settings.chat, light: lightTerminal(), claudeTheme: claudeTheme(), ...views[s.id], ...chosen }, cols: term.cols, rows: term.rows, output,
     });
     // El tamaño pudo cambiar mientras arrancaba el proceso.
     void invoke("term_resize", { key, cols: term.cols, rows: term.rows });
@@ -1544,7 +1545,11 @@ function applySystem() {
 }
 initSettings(() => {
   applySystem();
-  for (const t of tabs) t.term.options = termOptions();
+  for (const t of tabs) {
+    t.term.options = termOptions();
+    // Las ligaduras no son una opción de xterm: hay que repintar para que se noten.
+    t.term.refresh(0, t.term.rows - 1);
+  }
   fitShown();
   render();
 });

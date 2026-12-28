@@ -1,8 +1,8 @@
 import type { Register } from 'claude-code'
 
 // Los colores de un chat de mensajería, según el fondo del terminal.
-const DARK = { mine: '#005c4b', theirs: '#202c33', ink: '#e9edef', name: '#53bdeb' }
-const LIGHT = { mine: '#d9fdd3', theirs: '#e9edef', ink: '#111b21', name: '#027eb5' }
+const DARK = { mine: '#005c4b', mineEdge: '#25a884', theirs: '#202c33', theirsEdge: '#53656f', ink: '#e9edef', name: '#53bdeb' }
+const LIGHT = { mine: '#d9fdd3', mineEdge: '#5fb34f', theirs: '#e9edef', theirsEdge: '#9aa7ae', ink: '#111b21', name: '#027eb5' }
 
 const TYPED = new Set(['composer', 'bridge', 'sdk'])
 // Markdown admite 10 000 caracteres; más largo se deja como lo dibuja Claude Code.
@@ -76,7 +76,7 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column" alignItems="flex-end" marginTop={1} paddingRight={1}>
-        <Box width={widthOf(text, columns)} backgroundColor={paint.mine} paddingX={2}>
+        <Box width={widthOf(text, columns)} backgroundColor={paint.mine} borderStyle="round" borderColor={paint.mineEdge} paddingX={1}>
           <Text color={paint.ink}>{text}</Text>
         </Box>
       </Box>
@@ -118,7 +118,7 @@ export const register: Register = on => {
           ''
         ) : (
           <Box flexDirection="column" alignItems="flex-start" marginTop={1}>
-            <Box flexDirection="column" width={widthOf(bubble, columns)} backgroundColor={paint.theirs} paddingX={2}>
+            <Box flexDirection="column" width={widthOf(bubble, columns)} backgroundColor={paint.theirs} borderStyle="round" borderColor={paint.theirsEdge} paddingX={1}>
               {isFirstOfReply && rest === '' ? (
                 <Text bold color={paint.name}>
                   Claude
