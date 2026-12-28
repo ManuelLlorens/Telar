@@ -22,9 +22,13 @@ trash = "5"
 fontdb = "0.23"
 base64 = "0.22"
 memchr = "2"
-tauri-winrt-notification = "0.9.0"
 tauri-plugin-window-state = "2"
 tauri-plugin-global-shortcut = "2"
 
+[target.'cfg(not(windows))'.dependencies]
+libc = "0.2"
+notify-rust = "4"
+
 [target.'cfg(windows)'.dependencies]
+tauri-winrt-notification = "0.9.0"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Power", "Win32_System_Threading"] }

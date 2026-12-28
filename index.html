@@ -106,11 +106,11 @@
           <div>
             <label>Idioma <select id="s-lang"><option value="auto">Según el sistema</option><option value="es">Español</option><option value="en">English</option></select></label>
             <p id="s-lang-note" class="hint" role="status" hidden>Se aplicará al reiniciar Telar.</p>
-            <div id="s-mode" class="seg" role="group" aria-label="Cómo elegir el tema"><button type="button" data-v="fixed">Un tema fijo</button><button type="button" data-v="system" title="Cambia solo cuando Windows pasa de claro a oscuro y al revés.">Seguir a Windows</button></div>
+            <div id="s-mode" class="seg" role="group" aria-label="Cómo elegir el tema"><button type="button" data-v="fixed">Un tema fijo</button><button type="button" data-v="system" title="Cambia solo cuando el sistema pasa de claro a oscuro y al revés.">Seguir al sistema</button></div>
             <div id="s-slot" class="seg sub" role="group" aria-label="Qué temas estás eligiendo"><button type="button" data-v="Light">Cuando esté en claro</button><button type="button" data-v="Dark">Cuando esté en oscuro</button></div>
             <h3>Aplicación</h3>
             <div id="s-ui" class="swatches" role="group" aria-label="Tema de la aplicación"></div>
-            <label title="La línea que rodea la ventana, del color del tema. En «automático» solo sale con fondo negro, donde si no la ventana no se distingue.">Borde de la ventana <select id="s-border"><option value="auto">Solo con fondo negro</option><option value="always">Siempre</option><option value="never">Nunca</option></select></label>
+            <label class="windows-only" title="La línea que rodea la ventana, del color del tema. En «automático» solo sale con fondo negro, donde si no la ventana no se distingue.">Borde de la ventana <select id="s-border"><option value="auto">Solo con fondo negro</option><option value="always">Siempre</option><option value="never">Nunca</option></select></label>
             <h3>Terminal</h3>
             <div id="s-theme" class="swatches" role="group" aria-label="Tema del terminal"></div>
             <h3>Conversación</h3>
@@ -159,13 +159,13 @@
             <h3>Ventana</h3>
             <label title="La ventana se oculta junto al reloj y las sesiones siguen trabajando.">Al cerrar, seguir en la bandeja <input id="s-closeToTray" type="checkbox" /></label>
             <label title="Trae Telar delante desde cualquier programa; si ya lo está, lo oculta.">Atajo para mostrar u ocultar <select id="s-shortcut"><option value="">Ninguno</option><option value="Ctrl+Alt+T">Ctrl+Alt+T</option><option value="Ctrl+Shift+Space">Ctrl+Mayús+Espacio</option><option value="Ctrl+Alt+Space">Ctrl+Alt+Espacio</option></select></label>
-            <label>Abrir con Windows <input id="s-autostart" type="checkbox" /></label>
+            <label>Abrir al iniciar sesión <input id="s-autostart" type="checkbox" /></label>
             <p id="s-autostart-error" class="hint" role="alert"></p>
             <h3>Avisos</h3>
             <label>Avisar si una sesión espera o termina <input id="s-notify" type="checkbox" /></label>
             <h3>Energía</h3>
             <label title="La pantalla puede apagarse. Cerrar la tapa sigue suspendiendo.">No suspender el PC <select id="s-keepAwake"><option value="never">Nunca</option><option value="busy">Si trabajan o te esperan</option><option value="open">Con terminales abiertos</option></select></label>
-            <label>Sin enchufar <select id="s-minBattery"><option value="0">Tampoco suspender</option><option value="30">Solo con más del 30 %</option><option value="101">Dejar que se suspenda</option></select></label>
+            <label class="windows-only">Sin enchufar <select id="s-minBattery"><option value="0">Tampoco suspender</option><option value="30">Solo con más del 30 %</option><option value="101">Dejar que se suspenda</option></select></label>
           </section>
           <section role="tabpanel" id="p-mobile" aria-labelledby="t-mobile" hidden>
             <label title="Se aplica a los terminales que abras después.">Control remoto en las sesiones <input id="s-remoteControl" type="checkbox" /></label>

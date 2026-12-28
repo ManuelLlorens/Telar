@@ -82,7 +82,7 @@ fn folder(app: &AppHandle, p: &Plugin) -> Option<PathBuf> {
 
 /// Quien ya lo tiene instalado en Claude Code no necesita una segunda copia.
 fn installed_in_claude(p: &Plugin) -> bool {
-    let Some(home) = std::env::var_os("USERPROFILE") else { return false };
+    let Some(home) = std::env::home_dir() else { return false };
     std::fs::read_to_string(Path::new(&home).join(".claude/plugins/installed_plugins.json"))
         .is_ok_and(|s| s.contains(p.installed))
 }

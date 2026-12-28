@@ -12,6 +12,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { LANG, tr, translateDom } from "./i18n";
+import { OS, WINDOWS } from "./platform";
 import { refreshUsage } from "./usage";
 import { contextParts, type Detail, initPanel, loadDetail, planSection, progress, refreshPanel, showOutput } from "./panel";
 import { initMcp, openMcp } from "./mcp";
@@ -166,7 +167,7 @@ function makeTerm(key: string) {
   const term = new Terminal({
     ...termOptions(),
     allowProposedApi: true,
-    windowsPty: { backend: "conpty", buildNumber: 26000 },
+    ...(WINDOWS && { windowsPty: { backend: "conpty" as const, buildNumber: 26000 } }),
     // Enlaces tras un texto (OSC 8): sin esto xterm pide confirmación con un diálogo que aquí no existe.
     linkHandler: { activate: (_, uri) => void openUrl(uri).catch(toast) },
   });
@@ -207,8 +208,9 @@ function makeTerm(key: string) {
     if (ctrl && e.key.toLowerCase() === "v") return false;
     return true;
   });
-  // Una imagen no se puede escribir en el terminal: Claude Code la lee del portapapeles con Alt+V.
-  const pasteImage = () => send("\x1bv");
+  // Una imagen no se puede escribir en el terminal: Claude Code la lee del portapapeles con Alt+V en
+  // Windows y con Ctrl+V en los demás.
+  const pasteImage = () => send(WINDOWS ? "\x1bv" : "\x16");
   box.addEventListener("paste", (e) => {
     const data = e.clipboardData;
     if (!data || data.getData("text/plain") || ![...data.items].some((i) => i.type.startsWith("image/"))) return;
@@ -1286,6 +1288,7 @@ window.addEventListener("focus", () => {
 });
 
 translateDom();
+document.documentElement.dataset.os = OS;
 for (const b of document.querySelectorAll<HTMLElement>("[data-icon]")) b.prepend(icon(b.dataset.icon as keyof typeof ICONS));
 $("clean-menu").addEventListener("beforetoggle", (e) => { if ((e as ToggleEvent).newState === "open") fillCleanMenu(); });
 $("fold").onclick = () => unfoldOnly([]);

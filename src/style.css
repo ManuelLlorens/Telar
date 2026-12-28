@@ -453,3 +453,6 @@ main { container-type: inline-size; }
 #bar .bar-group:not(:has(:is(button, .devserver):not([hidden]))) { display: none; }
 #servers:empty { display: none; }
 #chrome-mark { border-radius: 6px; }
+
+/* Ajustes que solo hacen algo en Windows. */
+:root:not([data-os="windows"]) .windows-only { display: none; }

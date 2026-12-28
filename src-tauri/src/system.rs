@@ -1,4 +1,4 @@
-//! Integración con Windows: icono junto al reloj, arranque con el sistema y suspensión.
+//! Integración con el sistema: icono de la bandeja, arranque con el sistema y suspensión.
 use crate::{err, i18n::{self, tr}, sessions, Res, Terms};
 use std::{
     sync::atomic::{AtomicBool, AtomicU8, Ordering},
@@ -64,7 +64,10 @@ fn menu(app: &AppHandle, waiting: &[Waiting]) -> tauri::Result<Menu<tauri::Wry>>
     let menu = Menu::new(app)?;
     for w in waiting {
         // En los menús de Windows «&» marca la tecla de acceso.
-        let title: String = w.title.chars().take(60).collect::<String>().replace('&', "&&");
+        let mut title: String = w.title.chars().take(60).collect();
+        if cfg!(windows) {
+            title = title.replace('&', "&&");
+        }
         menu.append(&MenuItem::with_id(app, format!("s:{}", w.key), title, true, None::<&str>)?)?;
     }
     if !waiting.is_empty() {
@@ -176,6 +179,7 @@ pub fn show(app: &AppHandle) {
 }
 
 /// «#rrggbb» como lo quiere Windows, 0x00bbggrr.
+#[cfg(any(windows, test))]
 fn colorref(hex: &str) -> Option<u32> {
     let n = u32::from_str_radix(hex.strip_prefix('#').filter(|h| h.len() == 6)?, 16).ok()?;
     Some((n & 0xff) << 16 | (n & 0xff00) | n >> 16)
@@ -246,6 +250,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
 /// La petición de no suspender pertenece al hilo que la hace: solo la hace este.
 fn watch_power(app: AppHandle) {
     let mut awake = false;
+    let mut inhibitor = Inhibitor::default();
     loop {
         let settings = app.state::<KeepAwake>();
         let want = !settings.offline.load(Ordering::Relaxed) && powered(settings.min_battery.load(Ordering::Relaxed)) && match settings.mode.load(Ordering::Relaxed) {
@@ -258,7 +263,7 @@ fn watch_power(app: AppHandle) {
         };
         if want != awake {
             awake = want;
-            set_awake(want);
+            inhibitor.set(want);
         }
         std::thread::sleep(Duration::from_secs(5));
     }
@@ -266,15 +271,44 @@ fn watch_power(app: AppHandle) {
 
 /// Impide la suspensión por inactividad; la pantalla puede apagarse.
 #[cfg(windows)]
-fn set_awake(on: bool) {
-    use windows_sys::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_SYSTEM_REQUIRED};
-    unsafe {
-        SetThreadExecutionState(if on { ES_CONTINUOUS | ES_SYSTEM_REQUIRED } else { ES_CONTINUOUS });
+#[derive(Default)]
+struct Inhibitor;
+
+#[cfg(windows)]
+impl Inhibitor {
+    fn set(&mut self, on: bool) {
+        use windows_sys::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_SYSTEM_REQUIRED};
+        unsafe {
+            SetThreadExecutionState(if on { ES_CONTINUOUS | ES_SYSTEM_REQUIRED } else { ES_CONTINUOUS });
+        }
     }
 }
 
+/// Fuera de Windows lo hace una orden del sistema, que muere con Telar aunque este se cierre de golpe.
 #[cfg(not(windows))]
-fn set_awake(_: bool) {}
+#[derive(Default)]
+struct Inhibitor(Option<std::process::Child>);
+
+#[cfg(not(windows))]
+impl Inhibitor {
+    fn set(&mut self, on: bool) {
+        if let Some(mut child) = self.0.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        if !on {
+            return;
+        }
+        let me = std::process::id().to_string();
+        #[cfg(target_os = "macos")]
+        let child = std::process::Command::new("caffeinate").args(["-i", "-w", &me]).spawn();
+        #[cfg(not(target_os = "macos"))]
+        let child = std::process::Command::new("systemd-inhibit")
+            .args(["--what=idle:sleep", "--who=Telar", "--why=Claude Code", "tail", "-f", "/dev/null", &format!("--pid={me}")])
+            .spawn();
+        self.0 = child.ok();
+    }
+}
 
 /// Aplica los ajustes de la interfaz que dependen del sistema.
 #[tauri::command]

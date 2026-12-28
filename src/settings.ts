@@ -62,7 +62,7 @@ export const lightTerminal = () => isLight(currentTheme().background!);
 export const claudeTheme = () => (settings.mode === "system" ? "auto" : lightTerminal() ? "light" : "");
 
 export const termOptions = (): ITerminalOptions => ({
-  fontFamily: `"${settings.font.replace(/"/g, "")}", "Cascadia Mono", Consolas, monospace`,
+  fontFamily: `"${settings.font.replace(/"/g, "")}", "Cascadia Mono", Consolas, Menlo, "DejaVu Sans Mono", monospace`,
   fontSize: settings.size,
   lineHeight: settings.lineHeight,
   letterSpacing: settings.letterSpacing,

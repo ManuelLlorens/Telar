@@ -402,6 +402,9 @@ fn main() {
     if std::env::args().any(|a| a == ask::FLAG) {
         return ask::hook();
     }
+    // Antes de crear ningún hilo.
+    #[cfg(unix)]
+    inherit_shell_path();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| system::show(app)))
         .plugin(tauri_plugin_autostart::init(
@@ -433,8 +436,31 @@ fn main() {
             ask::question, git::git_status, servers::servers, servers::stop_servers, plugins::plugin_install, spend::spend, net::online, system::set_offline, system::set_shortcut, system::system_apply, system::system_ready, system::autostart_get, system::autostart_set, system::window_colors, system::set_language,
             mcp::mcp_list, mcp::mcp_add, mcp::mcp_remove, mcp::mcp_login
         ])
-        .run(tauri::generate_context!())
-        .expect("no se pudo iniciar Telar");
+        .build(tauri::generate_context!())
+        .expect("no se pudo iniciar Telar")
+        .run(|_app, _event| {
+            // En macOS, pulsar el icono del Dock devuelve la ventana que se ocultó al cerrar.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                system::show(_app);
+            }
+        });
+}
+
+/// Abierto desde el escritorio, Telar no recibe el PATH del terminal y no encontraría `claude` ni `git`.
+#[cfg(unix)]
+fn inherit_shell_path() {
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
+    // Interactivo y de inicio de sesión: ahí es donde se añaden ~/.local/bin, nvm, Homebrew…
+    let out = std::process::Command::new(shell)
+        .args(["-ilc", r#"printf '\n%s' "$PATH""#])
+        .stdin(std::process::Stdio::null())
+        .output();
+    if let Ok(out) = out {
+        if let Some(path) = String::from_utf8_lossy(&out.stdout).lines().last().filter(|p| p.contains('/')) {
+            std::env::set_var("PATH", path);
+        }
+    }
 }
 
 #[cfg(test)]

@@ -452,7 +452,8 @@ fn alive(pid: u32, started: Option<u64>) -> bool {
 
 #[cfg(not(windows))]
 fn alive(pid: u32, _: Option<u64>) -> bool {
-    Path::new(&format!("/proc/{pid}")).exists() || cfg!(target_os = "macos")
+    // La señal 0 no envía nada: solo dice si el proceso existe.
+    unsafe { libc::kill(pid as i32, 0) == 0 }
 }
 
 #[cfg(test)]
