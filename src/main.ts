@@ -264,7 +264,7 @@ async function openTab(
   try {
     tab.pid = await invoke<number>("term_open", {
       key, sessionId: s.id, resume, cwd: s.cwd,
-      options: { plan: settings.plan, remote: settings.remoteControl, phonePush: settings.phonePush, ...views[s.id], ...chosen }, cols: term.cols, rows: term.rows, output,
+      options: { plan: settings.plan, remote: settings.remoteControl, phonePush: settings.phonePush, clawd: settings.clawd, ...views[s.id], ...chosen }, cols: term.cols, rows: term.rows, output,
     });
     // El tamaño pudo cambiar mientras arrancaba el proceso.
     void invoke("term_resize", { key, cols: term.cols, rows: term.rows });

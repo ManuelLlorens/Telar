@@ -110,6 +110,8 @@
           <section role="tabpanel" id="p-sessions" aria-labelledby="t-sessions" hidden>
             <h3>Al trabajar</h3>
             <label title="Se aplica a los terminales que abras después.">Plan de trabajo <select id="s-plan"><option value="free">Cuando Claude quiera</option><option value="always">Pedirlo siempre</option><option value="approve">Aprobarlo antes de actuar</option></select></label>
+            <label title="Mod de terceros (github.com/samyin999/busy-clawd): se descarga al activarlo y se ejecuta con tus permisos.">Clawd animado junto a la caja de escribir <input id="s-clawd" type="checkbox" /></label>
+            <p id="s-clawd-note" class="hint" role="status"></p>
             <label>Líneas de historial <input id="s-scrollback" type="number" min="500" max="100000" step="500" /></label>
             <h3>Al arrancar y cerrar</h3>
             <label>Reabrir las sesiones al arrancar <input id="s-restore" type="checkbox" /></label>

@@ -25,6 +25,7 @@ Además de los terminales:
 - **Pantalla completa y vista focus** elegibles al crear una sesión.
 - **Proyectos favoritos**: con la estrella van primero y se quedan aunque no tengan sesiones.
 - **Barra de estado** abajo (carpeta, modelo, modos y Git), que se puede ocultar.
+- **Clawd animado** (opcional, en Ajustes → Sesiones): el mod de terceros [busy-clawd](https://github.com/samyin999/busy-clawd) en los terminales de Telar. Se descarga al activarlo; Clawd y el logotipo de Claude son de Anthropic.
 - **Memoria**: opcionalmente, se cierran los terminales parados que no usas.
 - **Contexto**: cuánto ocupa la conversación respecto a la ventana de compactación.
 - **Capturas**: Ctrl+V pega la imagen del portapapeles.

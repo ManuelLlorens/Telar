@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ask;
+mod clawd;
 mod detail;
 mod git;
 mod mcp;
@@ -65,6 +66,8 @@ struct Options {
     plan: String,
     remote: bool,
     phone_push: bool,
+    #[serde(default)]
+    clawd: bool,
     model: Option<String>,
     permission: Option<String>,
     /// Vacío: Claude elige el nombre.
@@ -153,6 +156,10 @@ fn term_open(
     // La vista focus solo existe en pantalla completa.
     if options.fullscreen || options.focus {
         cmd.env("CLAUDE_CODE_NO_FLICKER", "1");
+    }
+    if let Some(dir) = options.clawd.then(|| clawd::plugin_dir(&app)).flatten() {
+        cmd.arg("--plugin-dir");
+        cmd.arg(dir);
     }
     for arg in arguments(&options)? {
         cmd.arg(arg);
@@ -381,7 +388,7 @@ fn main() {
             delete_session, open_folder, list_fonts,
             session_detail, session_image, open_file, usage, usage_refresh,
             session_diff, is_repo, compact_windows, search::search, notify::notify, system::tray_state,
-            ask::question, git::git_status, servers::servers, servers::stop_servers, spend::spend, net::online, system::set_offline, system::set_shortcut, system::system_apply, system::system_ready, system::autostart_get, system::autostart_set,
+            ask::question, git::git_status, servers::servers, servers::stop_servers, clawd::clawd_install, spend::spend, net::online, system::set_offline, system::set_shortcut, system::system_apply, system::system_ready, system::autostart_get, system::autostart_set,
             mcp::mcp_list, mcp::mcp_add, mcp::mcp_remove, mcp::mcp_login
         ])
         .run(tauri::generate_context!())
@@ -395,7 +402,7 @@ mod tests {
     #[test]
     fn builds_session_arguments() {
         let mut o = Options {
-            plan: "approve".into(), remote: true, phone_push: false,
+            plan: "approve".into(), remote: true, phone_push: false, clawd: false,
             model: Some("opus".into()), permission: Some(String::new()), worktree: Some(String::new()),
             fullscreen: false, focus: true,
         };
