@@ -479,6 +479,20 @@ export function initTimeline(d: Deps) {
     move(at - f * span, at + (1 - f) * span);
   }, { passive: false });
 
+  // Una línea fina acompaña al cursor, con la fecha y la hora de ese punto.
+  const cursor = (e?: PointerEvent) => {
+    chart.querySelector(".cursor")?.remove();
+    const root = chart.querySelector("svg");
+    if (!e || !view || !root) return;
+    const r = root.getBoundingClientRect(), x = e.clientX - r.left, plot = r.width - LEFT - 12;
+    if (x < LEFT || x > LEFT + plot) return;
+    const g = svg(root, "g", { class: "cursor" });
+    const height = Number(root.getAttribute("height"));
+    svg(g, "line", { x1: x, x2: x, y1: 14, y2: height });
+    const text = svg(g, "text", { x: Math.min(Math.max(x, LEFT + 45), r.width - 45), y: 11, "text-anchor": "middle" });
+    text.textContent = when(scale.from(view[0] + ((x - LEFT) / plot) * (view[1] - view[0])));
+  };
+
   // Arrastrar desplaza; pulsar sin moverse abre la sesión de la barra o del nombre.
   let drag: { x: number; view: Span; moved: boolean; session?: string; fold?: string } | undefined;
   chart.onpointerdown = (e) => {
@@ -506,6 +520,7 @@ export function initTimeline(d: Deps) {
       const delta = ((drag.x - e.clientX) / (chart.clientWidth - LEFT - 12)) * (drag.view[1] - drag.view[0]);
       return move(drag.view[0] + delta, drag.view[1] + delta);
     }
+    cursor(e);
     const text = (e.target as HTMLElement).dataset?.tip;
     tip.hidden = !text;
     if (!text) return;
@@ -513,5 +528,5 @@ export function initTimeline(d: Deps) {
     tip.style.left = `${Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8)}px`;
     tip.style.top = `${Math.min(e.clientY + 14, innerHeight - tip.offsetHeight - 8)}px`;
   };
-  chart.onpointerleave = () => (tip.hidden = true);
+  chart.onpointerleave = () => { tip.hidden = true; cursor(); };
 }

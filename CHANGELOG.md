@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1
+
+- Timeline: a thin line follows the pointer and shows the date and time.
+
 ## 1.4.0
 
 - Search inside a session (magnifier in its top bar): your prompts, Claude's answers or both.

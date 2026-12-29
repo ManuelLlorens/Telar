@@ -1,5 +1,9 @@
 # Novedades
 
+## 1.4.1
+
+- Cronología: una línea fina sigue al cursor y muestra la fecha y la hora.
+
 ## 1.4.0
 
 - Buscador dentro de la sesión (lupa en su barra superior): en tus prompts, en las respuestas de Claude o en ambos.
