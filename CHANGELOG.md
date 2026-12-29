@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.3
+
+- Timeline: model and effort on two lines of their own under each session bar, no longer covering it.
+
 ## 1.3.2
 
 - The bar under the session shows its model and effort, and a long path no longer squeezes them out.

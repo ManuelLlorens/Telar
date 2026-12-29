@@ -1,5 +1,9 @@
 # Novedades
 
+## 1.3.3
+
+- Cronología: el modelo y el esfuerzo van en dos líneas propias bajo la barra de cada sesión, sin taparla.
+
 ## 1.3.2
 
 - La barra de debajo de la sesión muestra su modelo y esfuerzo, y una ruta larga ya no los aplasta.

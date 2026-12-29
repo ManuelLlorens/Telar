@@ -568,8 +568,8 @@ main { container-type: inline-size; }
 #c-chart rect.thinking { fill: var(--claude); }
 #c-chart rect.work { fill: var(--work); }
 #c-chart rect.run { fill: transparent; }
-#c-chart line.change { stroke: var(--text); stroke-width: 1.5; }
-#c-chart text.setting { fill: var(--text); font-size: 10px; font-weight: 600; paint-order: stroke; stroke: var(--side); stroke-width: 3px; stroke-linejoin: round; }
+#c-chart line.change { stroke: var(--dim); stroke-width: 1.5; }
+#c-chart text.setting { fill: var(--text); font-size: 10px; }
 #c-chart rect.session { fill: var(--work); fill-opacity: 0.35; }
 #c-chart rect.agent { fill: var(--wait); }
 #c-chart rect.shell { fill: var(--ready); }

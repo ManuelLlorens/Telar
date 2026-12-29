@@ -26,6 +26,8 @@ interface Deps {
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const LEFT = 250, ROW = 22, TOP = 112, SEP = 14;
 const UNDER = 14;
+/** Alto de las dos líneas de modelo y esfuerzo. */
+const SETTINGS = 26;
 /** Huecos sin actividad menores que esto no se recortan del eje. */
 const GAP = 15 * 60_000;
 const number = new Intl.NumberFormat(LANG, { notation: "compact", maximumFractionDigits: 1 });
@@ -46,13 +48,12 @@ const modelName = (id: string) => {
   return `${family.charAt(0).toUpperCase()}${family.slice(1)} ${version.join(".")}`.trim();
 };
 const models = (answers: Answer[]) => [...new Set(answers.map((a) => modelName(a[6])))].filter(Boolean).join(", ") || "—";
-/** Tramos seguidos con el mismo modelo y esfuerzo: desde cuándo, cuál y su nombre. */
-function runs(answers: Answer[]) {
-  const found: { at: number; text: string; level: number }[] = [];
+/** Tramos seguidos con el mismo valor: desde cuándo y cuál. */
+function runs(answers: Answer[], value: (a: Answer) => string) {
+  const found: { at: number; text: string }[] = [];
   for (const a of [...answers].sort((x, y) => x[0] - y[0])) {
-    if (!a[6]) continue;
-    const text = [modelName(a[6]), a[5] ? EFFORTS[a[5]] : ""].filter(Boolean).join(" · ");
-    if (found.at(-1)?.text !== text) found.push({ at: a[0], text, level: a[5] });
+    const text = value(a);
+    if (text && found.at(-1)?.text !== text) found.push({ at: a[0], text });
   }
   return found;
 }
@@ -195,7 +196,7 @@ function draw() {
   // Plegada, lo que lanzó una sesión va en dos carriles bajo su barra.
   const under = (s: Session) => (nested(s) ? UNDER : 0);
   const extra = folded ? Math.max(...sessions.map(under)) : sessions.reduce((n, s) => n + (opened.has(s.id) ? 0 : under(s)), 0);
-  const height = TOP + lanes * ROW + (folded ? 1 : sessions.length) * SEP + extra + 12;
+  const height = TOP + lanes * ROW + (folded ? 1 : sessions.length) * (SEP + SETTINGS) + extra + 12;
   get("c-fold").setAttribute("aria-expanded", String(!folded));
   get("c-fold").replaceChildren(createElement(ChevronRight), `${tr("Sesiones")} (${sessions.length})`);
 
@@ -272,48 +273,53 @@ function draw() {
   const shellBar = (s: Session, b: Shell, top: number, h: number) => bar(b.start, b.end, top, h, b.unknown ? "shell unknown" : "shell",
     `${tr("En segundo plano: {name}", { name: b.label })}\n${when(b.start)} · ${b.unknown ? tr("fin desconocido") : length(b.end - b.start)}`, s.id);
   const below = (s: Session) => {
-    for (const a of s.agents) agentBar(s, a, y + 21, 6);
-    for (const b of s.shells) shellBar(s, b, y + 29, 4);
+    for (const a of s.agents) agentBar(s, a, y + 21 + SETTINGS, 6);
+    for (const b of s.shells) shellBar(s, b, y + 29 + SETTINGS, 4);
   };
-  // Sobre la barra, con qué modelo y esfuerzo iba en cada momento. El nombre solo sale si cabe
-  // hasta el siguiente cambio y no pisa al anterior (plegadas, comparten línea).
-  let written = -Infinity, writtenAt = 0;
-  const settings = (s: Session, a: number, b: number, tip: string) => {
-    const list = runs(s.answers.filter((x) => x[0] >= a && x[0] <= b));
-    list.forEach((r, i) => {
-      // El primero vale desde el principio del tramo.
-      const x = px(i ? r.at : a), next = px(list[i + 1]?.at ?? b);
-      const full = `${tip}\n${r.text}`;
-      svg(g, "rect", { x, y: y + 4, width: Math.max(next - x, 0), height: 14, class: "run" }, full, s.id);
-      if (i) svg(g, "line", { x1: x, x2: x, y1: y + 2, y2: y + 20, class: "change" });
-      const at = Math.max(x, LEFT) + 4;
-      if (writtenAt !== y) { written = -Infinity; writtenAt = y; }
-      if (next - at < r.text.length * 5.4 || at < written) return;
-      write(g, at, y + 14.5, r.text, "setting", full, s.id);
-      written = at + r.text.length * 5.8;
+  // Bajo la barra, una línea para el modelo y otra para el esfuerzo, con una marca en cada cambio.
+  // El nombre solo sale si cabe hasta el siguiente y no pisa al anterior (plegadas, comparten línea).
+  const lines: ((a: Answer) => string)[] = [(a) => modelName(a[6]), (a) => (a[5] ? EFFORTS[a[5]] : "")];
+  const written = new Map<number, number>();
+  const settings = (s: Session) => {
+    const [start, end] = [s.segments[0][0], s.segments.at(-1)![1]];
+    lines.forEach((value, line) => {
+      const list = runs(s.answers, value), top = y + 19 + line * 12;
+      list.forEach((r, i) => {
+        // El primero vale desde el principio de la sesión.
+        const since = i ? r.at : start, x = px(since), next = px(list[i + 1]?.at ?? end);
+        const tip = `${s.title}\n${when(since)}\n${r.text}`;
+        svg(g, "rect", { x, y: top, width: Math.max(next - x, 3), height: 12, class: "run" }, tip, s.id);
+        svg(g, "line", { x1: x, x2: x, y1: top + 2, y2: top + 11, class: "change" });
+        const at = Math.max(x, LEFT) + 3;
+        if (next - at < r.text.length * 5.4 || at < (written.get(top) ?? -Infinity)) return;
+        write(g, at, top + 10, r.text, "setting", tip, s.id);
+        written.set(top, at + r.text.length * 5.8);
+      });
     });
   };
+  const legend = () => [tr("Modelo"), tr("Esfuerzo")].forEach((text, line) => write(root, 28, y + 29 + line * 12, text));
   for (const s of sessions) {
     svg(root, "line", { x1: 0, x2: width, y1: y + 3, y2: y + 3, class: "rule" });
     y += SEP / 2 + 2;
     if (!folded) {
       chevron(s);
       label(s.title, s);
+      legend();
     }
     for (const [a, b] of s.segments) {
       const inside = s.work.filter((w) => w[0] >= a && w[1] <= b);
       const answered = s.answers.filter((x) => x[0] >= a && x[0] <= b);
       const tip = [s.title, `${when(a)} · ${length(b - a)}`, tr("Claude trabajando: {time}", { time: length(total(inside)) }),
         tr("{n} tokens de salida", { n: number.format(sum(answered, 1)) }), tr("Razonamiento: {n}", { n: thinking(answered) }),
-        tr("Esfuerzo {level}", { level: efforts(answered) })].join("\n");
+        tr("Esfuerzo {level}", { level: efforts(answered) }), models(answered)].join("\n");
       bar(a, b, y + 4, 14, "session", tip, s.id);
       for (const [c, d] of inside) bar(c, d, y + 4, 14, "work", tip, s.id);
-      settings(s, a, b, tip);
     }
+    settings(s);
     // Plegadas, todas comparten línea.
     if (folded) { below(s); y -= SEP / 2 + 2; continue; }
-    if (!opened.has(s.id)) { below(s); y += ROW + under(s) + SEP / 2 - 2; continue; }
-    y += ROW;
+    if (!opened.has(s.id)) { below(s); y += ROW + SETTINGS + under(s) + SEP / 2 - 2; continue; }
+    y += ROW + SETTINGS;
     for (const a of s.agents) {
       label(a.label, s, true);
       agentBar(s, a, y + 6, 10);
