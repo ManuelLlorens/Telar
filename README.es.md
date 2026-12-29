@@ -37,13 +37,13 @@ de instalarse. La búsqueda se puede desactivar en *Ajustes* → *Sistema*.
 - **La cronología de cada proyecto.** Cuándo trabajó cada sesión y cuándo te esperó, con qué modelo y esfuerzo, sus subagentes, órdenes en segundo plano, tokens y commits.
 - **Encuentra lo que se dijo.** Busca dentro de una sesión, en tus prompts o en las respuestas de Claude. Copia un mensaje, vuelve a escribirlo o exporta toda la conversación a Markdown.
 - **Prompts guardados.** Guarda los que repites y escríbelos en cualquier sesión con un clic.
-- **Configura Claude sin salir.** Para todos los proyectos o para uno: CLAUDE.md, memoria, permisos, skills, plugins, hooks, subagentes y servidores MCP. Mira cuántos tokens cuesta cada plugin.
-- **En qué se va tu consumo.** Los límites del plan siempre a la vista, un aviso al 80 % con cuándo se agotarán y los tokens por proyecto.
+- **Configura Claude sin salir.** Para todos los proyectos o para uno: CLAUDE.md, memoria, permisos, skills, plugins, hooks, subagentes y servidores MCP. Mira cuántos tokens cuesta cada plugin y crea con /init el CLAUDE.md que falte.
+- **En qué se va tu consumo.** Los límites del plan siempre a la vista, un aviso al 80 % con cuándo se agotarán, cuánto del límite semanal toca hoy y los tokens por proyecto.
 - **A tu gusto.** Temas claros y oscuros para la app y el terminal, ligaduras y una vista de chat opcional. Español e inglés.
 - **Pensada para el teclado.** Atajos para lo que haces a menudo, incluido uno para traer Telar desde cualquier sitio.
-- **Todas tus sesiones.** Se reabren al arrancar, se renombran y se agrupan por proyecto, con favoritos, archivo y limpieza. Al crear una eliges modelo, permisos, esfuerzo y worktree.
+- **Todas tus sesiones.** Se reabren al arrancar, se renombran y se agrupan por proyecto, con favoritos, archivo y limpieza. Bifurca una para probar otro camino sin tocar la original. Al crear una eliges modelo, permisos, esfuerzo y worktree.
 - **El estado de un vistazo.** Trabajando o esperándote, contexto ocupado, modo de permisos y rama de Git, con avisos e icono en la bandeja.
-- **Responde sin escribir.** Contesta las preguntas de Claude con un botón, haz una pregunta rápida (/btw), envía ya un mensaje en cola, restaura o cambia el esfuerzo.
+- **Responde sin escribir.** Contesta las preguntas de Claude con un botón, haz una pregunta rápida (/btw), envía ya un mensaje en cola, restaura o cambia el esfuerzo. Compacta o limpia desde el indicador de contexto.
 - **Continuar al renovarse el límite.** Si el límite de uso corta una sesión, prográmala para que siga sola cuando se renueve.
 - **Terminales y comandos.** Un terminal del sistema en la carpeta de cualquier proyecto, sus comandos en un botón con su progreso y sus servidores de desarrollo.
 - **Desde el móvil.** Control remoto para seguir una sesión y aprobar permisos, y el equipo no se suspende mientras haya trabajo.
@@ -77,13 +77,13 @@ Guarda los que repites y escríbelos en cualquier sesión con un clic.
 
 ### Configura Claude sin salir
 
-Para todos los proyectos o para uno: CLAUDE.md, memoria, permisos, skills, plugins, hooks, subagentes y servidores MCP. Mira cuántos tokens cuesta cada plugin.
+Para todos los proyectos o para uno: CLAUDE.md, memoria, permisos, skills, plugins, hooks, subagentes y servidores MCP. Mira cuántos tokens cuesta cada plugin y crea con /init el CLAUDE.md que falte.
 
 ![Configura Claude sin salir](docs/img/es-config.png)
 
 ### En qué se va tu consumo
 
-Los límites del plan siempre a la vista, un aviso al 80 % con cuándo se agotarán y los tokens por proyecto.
+Los límites del plan siempre a la vista, un aviso al 80 % con cuándo se agotarán, cuánto del límite semanal toca hoy y los tokens por proyecto.
 
 ![En qué se va tu consumo](docs/img/es-usage.png)
 

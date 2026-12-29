@@ -39,11 +39,19 @@
       <form id="p-form"><textarea id="p-new" rows="3" placeholder="Nuevo prompt" aria-label="Nuevo prompt"></textarea><button>Guardar</button></form>
     </div>
     <div id="btw-box" popover><form id="btw-form"><input id="btw-text" autocomplete="off" autofocus placeholder="Pregunta rápida y pulsa Intro" aria-label="Pregunta rápida" /></form><p class="hint">La respuesta sale en el terminal y no queda en la conversación. Esc la cierra.</p></div>
+    <div id="context-box" popover>
+      <p id="context-detail" class="hint"></p>
+      <form id="compact-form">
+        <input id="compact-text" autocomplete="off" placeholder="Qué conservar al compactar (opcional)" aria-label="Qué conservar al compactar (opcional)" />
+        <div><button type="submit" id="compact" title="Resume la conversación para liberar contexto (/compact)">Compactar</button><button type="button" id="context-clear" title="Empieza una conversación nueva (/clear)">Limpiar</button></div>
+      </form>
+      <p class="hint">Limpiar empieza de cero; la conversación anterior sigue en la lista.</p>
+    </div>
     <div id="grip" aria-hidden="true"></div>
     <main>
       <header id="bar" hidden>
         <div class="names"><strong id="title"></strong></div>
-        <div id="memory" role="meter" aria-label="Contexto de la sesión" aria-valuemin="0" aria-valuemax="100" hidden><em>Contexto</em> <b><i></i></b> <span></span></div>
+        <button type="button" id="memory" popovertarget="context-box" aria-label="Contexto de la sesión" hidden><em>Contexto</em> <b><i></i></b> <span></span></button>
         <span class="bar-group" role="group" aria-label="Actividad">
           <button id="shells" class="devserver" data-icon="SquareTerminal" popovertarget="shells-menu" hidden></button>
           <span id="chrome-mark" class="devserver" data-icon="Globe" title="Claude está usando Chrome en esta sesión" role="status" hidden>Chrome</span>

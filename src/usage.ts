@@ -28,6 +28,24 @@ function runsOut(l: Limit) {
   return at < reset ? at : undefined;
 }
 
+/** Lo que toca gastar hoy de un límite semanal para llegar a su renovación, y lo que va. */
+function today(l: Limit, at: number) {
+  if (l.kind === "session" || !l.resets_at) return;
+  const reset = Date.parse(l.resets_at), day = new Date(at).toDateString();
+  // La primera lectura del día marca desde dónde se cuenta; una de ayer no sirve.
+  if (day !== new Date().toDateString()) return;
+  const key = `day ${l.kind} ${nameOf(l)}`, window = Math.round(reset / 3_600_000);
+  let from: { day: string; window: number; percent: number; at: number } | null = JSON.parse(localStorage.getItem(key) ?? "null");
+  if (from?.day !== day || from.window !== window || l.percent < from.percent) {
+    from = { day, window, percent: l.percent, at };
+    localStorage.setItem(key, JSON.stringify(from));
+  }
+  const share = (100 - from.percent) / Math.max(1, (reset - from.at) / 86_400_000);
+  return tr("Hoy (desde las {time}): {used} % de {share} % que tocan para llegar a la renovación.", {
+    time: new Date(from.at).toLocaleTimeString(LANG, { hour: "2-digit", minute: "2-digit" }), used: Math.round(l.percent - from.percent), share: Math.round(share),
+  });
+}
+
 /** Avisa una vez por ventana al pasar del 80 %. */
 function check(l: Limit) {
   if (l.percent < 80 || !l.resets_at) return;
@@ -62,7 +80,7 @@ function draw(u: Usage) {
   const five = limits.find((l) => l.kind === "session" && l.resets_at);
   session = five && { percent: five.percent, resets: Date.parse(five.resets_at!) };
   limits.forEach(check);
-  const rows = limits.map((l) => ({ name: nameOf(l), pct: Math.round(l.percent), left: until(l.resets_at), out: runsOut(l) }));
+  const rows = limits.map((l) => ({ name: nameOf(l), pct: Math.round(l.percent), left: until(l.resets_at), out: runsOut(l), day: today(l, u.fetchedAt) }));
   const age = Math.floor((Date.now() - u.fetchedAt) / 60000);
   const next = JSON.stringify([rows, age, asking]);
   if (next === sig) return;
@@ -71,7 +89,7 @@ function draw(u: Usage) {
   box.classList.toggle("asking", asking);
   box.title = [
     tr("Uso de tu plan de Claude"),
-    ...rows.map((r) => `${r.name}: ${r.pct} %${r.left ? tr(", se reinicia en {left}", { left: r.left }) : ""}${r.out ? `. ${tr("A este ritmo se agota a las {time}.", { time: clock(r.out) })}` : ""}`),
+    ...rows.map((r) => `${r.name}: ${r.pct} %${r.left ? tr(", se reinicia en {left}", { left: r.left }) : ""}${r.out ? `. ${tr("A este ritmo se agota a las {time}.", { time: clock(r.out) })}` : ""}${r.day ? `\n  ${r.day}` : ""}`),
     age < 1 ? tr("Actualizado ahora. Clic para actualizar.") : tr("Actualizado hace {age} min. Clic para actualizar.", { age }),
   ].join("\n");
   box.replaceChildren(...rows.map((r) => {

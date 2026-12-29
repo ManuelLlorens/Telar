@@ -5,7 +5,7 @@ import { tr } from "./i18n";
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /** Lo que solo se elige al crear una sesión; vacío es «lo que diga Claude Code». */
-export interface NewOptions { model?: string; permission?: string; effort?: string; worktree?: string; fullscreen?: boolean; focus?: boolean }
+export interface NewOptions { model?: string; permission?: string; effort?: string; worktree?: string; fullscreen?: boolean; focus?: boolean; fork?: string; init?: boolean }
 
 /** Abre el diálogo y resuelve al cerrarlo: con `true` solo si se aceptó. */
 function accepted(dialog: HTMLDialogElement) {

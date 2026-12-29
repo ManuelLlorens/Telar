@@ -1,5 +1,12 @@
 # Novedades
 
+## 1.6.0
+
+- Bifurcar una sesión: seguir en una copia sin tocar la conversación original.
+- Al pulsar el indicador de contexto se puede compactar o limpiar la conversación.
+- El consumo semanal dice cuánto toca gastar hoy y cuánto llevas.
+- Configurar Claude: botón para crear el CLAUDE.md con /init si el proyecto no tiene.
+
 ## 1.5.0
 
 - Continuar al renovarse: a una sesión cortada por el límite de uso se le puede pedir que siga cuando se renueve.

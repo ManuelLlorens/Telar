@@ -11,7 +11,11 @@ interface Permissions { scope: Scope; path: string; allow: string[]; ask: string
 interface Hook { scope: Scope; event: string; matcher: string; command: string }
 interface Overview { docs: File[]; memory: File[]; permissions: Permissions[]; cleanup: number | null; skills: Item[]; agents: Item[]; hooks: Hook[] }
 interface Plugin { id: string; scope: string; enabled: boolean; projectPath?: string }
-interface Deps { el: (tag: string, cls?: string, text?: string) => HTMLElement }
+interface Deps {
+  el: (tag: string, cls?: string, text?: string) => HTMLElement;
+  /** Abre una sesión en la carpeta que genera su CLAUDE.md. */
+  init: (folder: string) => void;
+}
 
 const SCOPE: Record<Scope, string> = { user: tr("Todos los proyectos"), project: tr("Este proyecto"), local: tr("Este proyecto, solo para ti") };
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -226,6 +230,17 @@ async function load() {
   if (turn !== asked) return;
   data = { ...found, docs: found.docs.filter(mine), permissions: found.permissions.filter(mine), agents: found.agents.filter(mine), hooks: found.hooks.filter(mine) };
   files("docs", data.docs, "");
+  if (project && !data.docs.some((f) => f.scope === "project" && f.exists)) {
+    const create = deps.el("button", "create", tr("Crear con /init"));
+    create.title = tr("Abre una sesión en la que Claude analiza el proyecto y escribe su CLAUDE.md");
+    const folder = project;
+    create.onclick = () => run(discard([...get("claude-dialog").querySelectorAll("textarea[data-saved]")] as HTMLTextAreaElement[]).then((ok) => {
+      if (!ok) return;
+      get<HTMLDialogElement>("claude-dialog").close();
+      deps.init(folder);
+    }));
+    get("k-docs").querySelector(".files")!.append(create);
+  }
   files("memory", data.memory, project ? tr("Claude aún no ha guardado nada de este proyecto.") : "");
   const scope = get<HTMLSelectElement>("k-scope");
   const before = scope.value;

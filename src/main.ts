@@ -30,7 +30,7 @@ import { initSpend } from "./spend";
 import { initTimeline, openTimeline } from "./timeline";
 import { claudeTheme, initSettings, joinLigatures, lightTerminal, openSettings, settings, termOptions, update } from "./settings";
 import {
-  Gauge, Maximize, Minimize, Download, MessageSquare, SquareTerminal, Star, Play, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, createElement, FolderOpen,
+  Gauge, GitFork, Maximize, Minimize, Download, MessageSquare, SquareTerminal, Star, Play, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, createElement, FolderOpen,
   FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ZoomIn, ZoomOut, ChevronLeft, SlidersHorizontal, Bookmark, Clock, ChartColumn, ChartGantt, Globe, History,
 } from "lucide";
 
@@ -41,6 +41,8 @@ interface Tab {
   key: string; id: string; cwd: string; title: string; model: string | null; context?: number | null; failed?: boolean; pid: number;
   /** Un terminal del sistema en la carpeta del proyecto, no una sesión de Claude. */
   shell?: boolean;
+  /** Sesión de la que se bifurcó, por si hay que reabrirla antes de que tenga transcripción. */
+  fork?: string;
   /** Hay que pedirle que continúe en cuanto esté libre: la actualización la cortó. */
   resumeUntil?: number;
   /** Porcentaje de lo que se ejecuta en un terminal del sistema. */
@@ -141,12 +143,20 @@ function drawMemory() {
   const m = task !== undefined ? { level: "task", pct: task, detail: tr("Progreso de la orden en marcha") } : current && memory(current);
   const box = $("memory");
   box.hidden = !m;
+  const menu = $("context-box");
+  // El progreso de un terminal del sistema no tiene nada que compactar.
+  (box as HTMLButtonElement).popoverTargetElement = task === undefined ? menu : null;
+  if ((!m || task !== undefined) && menu.matches(":popover-open")) menu.hidePopover();
   if (!m) return;
+  $("context-detail").textContent = m.detail;
+  // Escribir la orden durante un trabajo o un permiso podría contestarlo sin querer.
+  const free = !!current?.ready && current.state === "idle";
+  $<HTMLButtonElement>("compact").disabled = !free;
+  $<HTMLButtonElement>("context-clear").disabled = !free;
   box.className = m.level;
   box.querySelector("em")!.textContent = task !== undefined ? tr("Progreso") : tr("Contexto");
-  box.setAttribute("aria-label", task !== undefined ? tr("Progreso de la orden en marcha") : tr("Contexto de la sesión"));
+  box.setAttribute("aria-label", `${task !== undefined ? tr("Progreso de la orden en marcha") : tr("Contexto de la sesión")}: ${m.pct} %`);
   box.title = m.detail;
-  box.setAttribute("aria-valuenow", String(m.pct));
   box.querySelector<HTMLElement>("i")!.style.width = `${m.pct}%`;
   box.querySelector("span")!.textContent = `${m.pct} %`;
 }
@@ -287,7 +297,7 @@ async function openTab(
   if (view.effort) view.effort = sessions.find((x) => x.id === s.id)?.effort ?? view.effort;
   const key = crypto.randomUUID();
   const { term, fit, head, pane } = makeTerm(key);
-  const tab: Tab = { failed: sessions.find((x) => x.id === s.id)?.failed, question: sessions.find((x) => x.id === s.id)?.question, key, id: s.id, cwd: s.cwd, title: s.title, model: s.model ?? null, pid: 0, used: Date.now(), since: Date.now(), state: "busy", mascot: settings.mascot, skin: settings.skins ? settings.skinSent : undefined, ready: false, unread: false, term, fit, head, el: pane };
+  const tab: Tab = { fork: chosen.fork, failed: sessions.find((x) => x.id === s.id)?.failed, question: sessions.find((x) => x.id === s.id)?.question, key, id: s.id, cwd: s.cwd, title: s.title, model: s.model ?? null, pid: 0, used: Date.now(), since: Date.now(), state: "busy", mascot: settings.mascot, skin: settings.skins ? settings.skinSent : undefined, ready: false, unread: false, term, fit, head, el: pane };
   pane.addEventListener("focusin", () => { if (current !== tab) { current = tab; layout(); } });
   head.append(el("span", "t"), el("span", "model"), iconButton("X", tr("Quitar de la vista (sigue abierto)"), () => hide(tab)));
   tabs.push(tab);
@@ -554,6 +564,10 @@ async function newSession(cwd?: string) {
   if (chosen) await openTab({ id: crypto.randomUUID(), cwd: chosen.cwd, title: tr("Sesión nueva") }, false, false, chosen.options);
 }
 
+/** Una sesión nueva que parte de la conversación de otra, vista igual que ella. */
+const fork = (s: { id: string; cwd: string; title: string }) =>
+  openTab({ id: crypto.randomUUID(), cwd: s.cwd, title: tr("Bifurcación de {title}", { title: s.title }) }, false, false, { ...views[s.id], fork: s.id });
+
 async function rename(id: string, title: string) {
   const name = await askName(title);
   if (name === undefined) return;
@@ -764,7 +778,7 @@ function toggleBoard() {
 
 // ---------- lateral ----------
 
-const ICONS = { Gauge, Maximize, Minimize, Download, MessageSquare, SquareTerminal, Star, ChartColumn, ChartGantt, Globe, History, Play, FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ZoomIn, ZoomOut, ChevronLeft, SlidersHorizontal, Bookmark, Clock };
+const ICONS = { Gauge, GitFork, Maximize, Minimize, Download, MessageSquare, SquareTerminal, Star, ChartColumn, ChartGantt, Globe, History, Play, FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ZoomIn, ZoomOut, ChevronLeft, SlidersHorizontal, Bookmark, Clock };
 const icon = (name: keyof typeof ICONS) => {
   const svg = createElement(ICONS[name]);
   svg.setAttribute("aria-hidden", "true");
@@ -902,6 +916,8 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
   const k = tab ? tab.key : s.id;
   const shell = !!tab?.shell;
   const behind = tab ? running(s.id).length : 0;
+  // Sin transcripción no hay nada que bifurcar.
+  const known = !tab?.shell && sessions.some((x) => x.id === s.id);
   const tree = WORKTREE.exec(s.cwd)?.[1];
   const found = hits.get(s.id);
   const make = () => {
@@ -943,6 +959,7 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
       actions.append(iconButton("Pencil", tr("Renombrar (F2)"), () => void rename(s.id, s.title)));
       b.onkeydown = (e) => { if (e.key === "F2") void rename(s.id, s.title); };
     }
+    if (known) actions.append(iconButton("GitFork", tr("Bifurcar: seguir en una copia, sin tocar esta conversación"), () => void fork(s)));
     if (tab) {
       actions.append(iconButton("X", tr("Cerrar terminal"), () => void closeTab(tab)));
       b.onauxclick = (e) => { if (e.button === 1) void closeTab(tab); };
@@ -959,7 +976,7 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
     }
     return row;
   };
-  return { k, sig: JSON.stringify([s.title, s.cwd, found, model, tasks, percentage, settings.showModel, behind, state, label, !!tab?.unread, isCurrent, isShown, !!current, isArchived]), make };
+  return { k, sig: JSON.stringify([s.title, s.cwd, found, model, tasks, percentage, settings.showModel, behind, state, label, !!tab?.unread, isCurrent, isShown, !!current, isArchived, known]), make };
 }
 
 /** Proyectos favoritos: clave de grupo → carpeta, para mostrarlos aunque no quede ninguna sesión. */
@@ -1623,6 +1640,24 @@ $("btw-form").onsubmit = (e) => {
   $("btw-box").hidePopover();
   t.term.focus();
 };
+$("memory").onclick = () => {
+  const r = $("memory").getBoundingClientRect();
+  $("context-box").style.inset = `${r.bottom + 4}px auto auto ${Math.max(8, Math.min(r.left, innerWidth - 348))}px`;
+};
+/** Compactar o limpiar: solo con la sesión libre. */
+function contextOrder(order: string) {
+  if (!current?.ready || current.shell || current.state !== "idle") return;
+  command(current, order);
+  $("context-box").hidePopover();
+  current.term.focus();
+}
+$("compact-form").onsubmit = (e) => {
+  e.preventDefault();
+  const input = $<HTMLInputElement>("compact-text");
+  contextOrder(`/compact ${input.value.trim()}`.trim());
+  input.value = "";
+};
+$("context-clear").onclick = () => contextOrder("/clear");
 $("mcp").onclick = () => openClaude();
 $("remote").onclick = () => {
   if (!current?.ready || current.state !== "idle") return;
@@ -1661,7 +1696,10 @@ $("close").onclick = () => current && void closeTab(current);
 $("restart").onclick = () => {
   const t = current;
   if (!t) return;
-  if (!t.shell) return void openTab(t, sessions.some((s) => s.id === t.id));
+  if (!t.shell) {
+    const known = sessions.some((s) => s.id === t.id);
+    return void openTab(t, known, false, !known && t.fork ? { fork: t.fork } : {});
+  }
   dispose(t);
   void openShell(t.cwd);
 };
@@ -1803,7 +1841,10 @@ for (const a of document.querySelectorAll<HTMLElement>("[data-url]")) a.onclick 
 // Al rato de arrancar, para no competir con la reapertura de sesiones, y luego cada seis horas.
 setTimeout(() => every(6 * 3_600_000, async () => { if (settings.autoUpdate) await checkUpdate(); }), 15_000);
 initMcp({ el, toast });
-initClaude({ el });
+initClaude({
+  el,
+  init: (cwd) => void openTab({ id: crypto.randomUUID(), cwd, title: tr("Sesión nueva") }, false, false, { init: true }),
+});
 /** Deja un texto escrito en la sesión abierta, sin enviarlo. */
 function paste(text: string) {
   // Con un permiso o un menú delante, lo contestaría.

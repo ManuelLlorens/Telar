@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.0
+
+- Fork a session: continue in a copy, leaving the original conversation as it is.
+- Click the context meter to compact or clear the conversation.
+- Weekly usage shows how much you can spend today and how much you have.
+- Configure Claude: a button to create CLAUDE.md with /init when the project has none.
+
 ## 1.5.0
 
 - Continue on reset: a session cut by the usage limit can be told to carry on when it renews.

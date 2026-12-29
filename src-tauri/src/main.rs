@@ -97,11 +97,35 @@ struct Options {
     effort: Option<String>,
     /// Vacío: Claude elige el nombre.
     worktree: Option<String>,
+    /// Sesión de la que se parte: la nueva copia su conversación y la original no cambia.
+    #[serde(default)]
+    fork: Option<String>,
+    /// La sesión arranca generando el CLAUDE.md del proyecto.
+    #[serde(default)]
+    init: bool,
     /// Pedidas para esta sesión; sin marcar, manda la configuración de Claude Code.
     #[serde(default)]
     fullscreen: bool,
     #[serde(default)]
     focus: bool,
+}
+
+/// Qué conversación abre el terminal.
+fn session_arguments(id: &str, resume: bool, o: &Options) -> Res<Vec<String>> {
+    let mut args: Vec<&str> = vec![];
+    if let Some(from) = o.fork.as_deref() {
+        if from.starts_with('-') || !from.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+            return Err(format!("{}: «{from}».", tr("Valor no válido", "Invalid value")));
+        }
+        args.extend(["--resume", from, "--fork-session", "--session-id", id]);
+    } else {
+        args.extend([if resume { "--resume" } else { "--session-id" }, id]);
+    }
+    // Antes que las demás opciones: `--remote-control` tomaría la orden como su nombre.
+    if o.init {
+        args.push("/init");
+    }
+    Ok(args.into_iter().map(String::from).collect())
 }
 
 /// Argumentos que siguen al identificador de la sesión.
@@ -176,8 +200,9 @@ fn term_open(
         return Err(format!("{}: {cwd}", tr("La carpeta ya no existe", "The folder no longer exists")));
     }
     let mut cmd = claude_command(&cwd);
-    cmd.arg(if resume { "--resume" } else { "--session-id" });
-    cmd.arg(&session_id);
+    for arg in session_arguments(&session_id, resume, &options)? {
+        cmd.arg(arg);
+    }
     // Opciones documentadas de Claude Code que alimentan el panel de detalles:
     // lista de tareas en todos los modelos y registro de lo que cambia Bash.
     for name in ["CLAUDE_CODE_ENABLE_TODO_TOOLS", "CLAUDE_CODE_BASH_EDIT_DIFF"] {
@@ -518,12 +543,15 @@ mod tests {
         let mut o = Options {
             plan: "approve".into(), remote: true, phone_push: false, mascot: String::new(), skins: false, chat: false, light: false, claude_theme: String::new(),
             model: Some("opus".into()), permission: Some(String::new()), effort: None, worktree: Some(String::new()),
-            fullscreen: false, focus: true,
+            fullscreen: false, focus: true, fork: None, init: false,
         };
         let a = arguments(&o).unwrap();
         assert_eq!(a[..5], ["--worktree", "--model", "opus", "--permission-mode", "plan"]);
         assert_eq!(a.last().unwrap(), "--remote-control");
         assert!(a.iter().any(|x| x.contains(r#""viewMode":"focus""#)));
+        assert_eq!(session_arguments("b", true, &o).unwrap(), ["--resume", "b"]);
+        o.fork = Some("a".into());
+        assert_eq!(session_arguments("b", false, &o).unwrap(), ["--resume", "a", "--fork-session", "--session-id", "b"]);
         o.worktree = Some("--dangerously-skip-permissions".into());
         assert!(arguments(&o).is_err());
     }

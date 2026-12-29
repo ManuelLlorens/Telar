@@ -353,19 +353,22 @@ main { container-type: inline-size; }
 #d-text .del { background: #ec8f8422; color: var(--bad); }
 #d-text .hunk { color: var(--dim); }
 
-#memory { flex: none; display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
-#memory b { width: 90px; height: 5px; overflow: hidden; border-radius: 3px; background: var(--active); }
-#memory i { display: block; height: 100%; border-radius: 3px; background: var(--claude); }
-#memory span { min-width: 34px; }
-#memory em { font-style: normal; }
-#memory.task b { width: 160px; }
-#memory.task i { transition: width 0.3s; }
-#memory.mid i { background: var(--wait); }
-#memory.mid span { color: var(--wait); }
-#memory.high i { background: var(--bad); }
-#memory.high span { color: var(--bad); }
+#bar #memory { flex: none; display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+#bar #memory { padding: 4px 6px; border: 0; border-radius: 6px; background: none; font-family: inherit; cursor: pointer; }
+#bar #memory[hidden] { display: none; }
+#bar #memory:hover { background: var(--hover); }
+#bar #memory b { width: 90px; height: 5px; overflow: hidden; border-radius: 3px; background: var(--active); }
+#bar #memory i { display: block; height: 100%; border-radius: 3px; background: var(--claude); }
+#bar #memory span { min-width: 34px; }
+#bar #memory em { font-style: normal; }
+#bar #memory.task b { width: 160px; }
+#bar #memory.task i { transition: width 0.3s; }
+#bar #memory.mid i { background: var(--wait); }
+#bar #memory.mid span { color: var(--wait); }
+#bar #memory.high i { background: var(--bad); }
+#bar #memory.high span { color: var(--bad); }
 /* Con poco ancho basta la barra y el porcentaje. */
-@container (max-width: 700px) { #memory { gap: 4px; font-size: 0; } #memory span { font-size: 12px; } #memory b { width: 40px; } }
+@container (max-width: 700px) { #bar #memory { gap: 4px; font-size: 0; } #bar #memory span { font-size: 12px; } #bar #memory b { width: 40px; } }
 
 #version { margin-left: auto; font-size: 11px; font-variant-numeric: tabular-nums; opacity: 0.7; }
 
@@ -497,6 +500,14 @@ main { container-type: inline-size; }
 #btw-box { width: 360px; margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--side); color: var(--text); box-shadow: 0 8px 24px #0008; }
 #btw-text { width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
 #btw-box .hint { margin: 8px 0 0; font-size: 12px; }
+#context-box { width: 340px; margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--side); color: var(--text); box-shadow: 0 8px 24px #0008; }
+#context-box .hint { margin: 0; font-size: 12px; white-space: pre-line; }
+#compact-form { margin: 8px 0; }
+#compact-text { width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+#compact-form div { display: flex; gap: 8px; margin-top: 8px; }
+#compact-form button { flex: 1; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; }
+#compact-form button:hover:not(:disabled) { background: var(--hover); }
+#k-docs .files .create { color: var(--claude); }
 #shells-menu { width: 360px; max-height: 60vh; margin: 0; padding: 6px; overflow-y: auto; scrollbar-width: thin; border: 1px solid var(--line); border-radius: 8px; background: var(--side); color: var(--text); box-shadow: 0 8px 24px #0008; }
 #shells-menu button { display: block; width: 100%; padding: 6px 8px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #shells-menu button:hover:not(:disabled) { background: var(--hover); }

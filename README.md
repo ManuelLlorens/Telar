@@ -37,13 +37,13 @@ installing. You can turn the check off in *Settings* → *System*.
 - **The timeline of each project.** When every session worked or waited for you, with which model and effort, its subagents, background commands, tokens and commits.
 - **Find what was said.** Search inside a session, in your prompts or in Claude’s answers. Copy a message, type it again or export the whole conversation to Markdown.
 - **Saved prompts.** Keep the ones you repeat and type them into any session with a click.
-- **Configure Claude without leaving.** For all projects or for one: CLAUDE.md, memory, permissions, skills, plugins, hooks, subagents and MCP servers. See how many tokens each plugin costs.
-- **Know where your usage goes.** Your plan limits always in sight, a notice at 80% with when they will run out, and tokens by project.
+- **Configure Claude without leaving.** For all projects or for one: CLAUDE.md, memory, permissions, skills, plugins, hooks, subagents and MCP servers. See how many tokens each plugin costs, and create a missing CLAUDE.md with /init.
+- **Know where your usage goes.** Your plan limits always in sight, a notice at 80% with when they will run out, today’s share of the weekly limit, and tokens by project.
 - **Make it yours.** Dark and light themes for the app and the terminal, ligatures and an optional chat view. English and Spanish.
 - **Keyboard first.** Shortcuts for everything you do often, including one to bring Telar up from anywhere.
-- **All your sessions.** Reopened on start, renamed, grouped by project, with favorites, archive and clean-up. Choose model, permissions, effort and worktree when creating one.
+- **All your sessions.** Reopened on start, renamed, grouped by project, with favorites, archive and clean-up. Fork one to try another path without touching the original. Choose model, permissions, effort and worktree when creating one.
 - **Status at a glance.** Working or waiting for you, context used, permission mode and Git branch, with notifications and a tray icon.
-- **Answer without typing.** Reply to Claude’s questions with a button, ask a quick /btw, send a queued message now, rewind or change the effort.
+- **Answer without typing.** Reply to Claude’s questions with a button, ask a quick /btw, send a queued message now, rewind or change the effort. Compact or clear from the context meter.
 - **Continue when the limit resets.** If the usage limit cuts a session, schedule it to carry on by itself when it renews.
 - **Terminals and commands.** A system terminal in any project folder, the project’s commands on a button with their progress, and its development servers.
 - **From your phone.** Remote Control to follow a session and approve permissions, and the computer stays awake while there is work.
@@ -77,13 +77,13 @@ Keep the ones you repeat and type them into any session with a click.
 
 ### Configure Claude without leaving
 
-For all projects or for one: CLAUDE.md, memory, permissions, skills, plugins, hooks, subagents and MCP servers. See how many tokens each plugin costs.
+For all projects or for one: CLAUDE.md, memory, permissions, skills, plugins, hooks, subagents and MCP servers. See how many tokens each plugin costs, and create a missing CLAUDE.md with /init.
 
 ![Configure Claude without leaving](docs/img/en-config.png)
 
 ### Know where your usage goes
 
-Your plan limits always in sight, a notice at 80% with when they will run out, and tokens by project.
+Your plan limits always in sight, a notice at 80% with when they will run out, today’s share of the weekly limit, and tokens by project.
 
 ![Know where your usage goes](docs/img/en-usage.png)
 
