@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.2
 
 - The bar under the session shows its model and effort, and a long path no longer squeezes them out.
 - No macOS installers for now.

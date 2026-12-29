@@ -1,6 +1,6 @@
 # Novedades
 
-## Unreleased
+## 1.3.2
 
 - La barra de debajo de la sesión muestra su modelo y esfuerzo, y una ruta larga ya no los aplasta.
 - De momento no hay instaladores de macOS.

@@ -3,7 +3,7 @@
   "private": true,
   "license": "MIT",
   "repository": "github:ManuelLlorens/Telar",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
