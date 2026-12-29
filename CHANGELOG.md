@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.2.0
+
+- Updating can reopen the sessions that were working and ask them to continue.
+- Timeline: arrows show when there is more on either side, zoom controls sit next to the chart and also work from the keyboard (+, −, 0, arrows).
+- Timeline: token bars keep their height while scrolling.
+- Text can no longer be selected outside terminals and text fields.
+- Timeline: the colour key is right under the chart.
+- Timeline: chevron icon, and collapsed sessions still show their subagents and background commands on one line.
+- After an update, a window lists the changes since the version you had.
+
+- Thin, discreet scrollbar in terminals.
+- Progress of commands in system terminals: a bar over the terminal, the percentage in the sidebar and the taskbar.
+- Project commands: detects the engine (Node.js, Deno, PHP, Rust, Go, Python, .NET, Dart/Flutter, Make, just) and runs its commands from a button, each in its own terminal.
+- Full screen button moved after Details.
+- Timeline: each session can be collapsed on its own.
+- Timeline: the project list has the same scrollbar as the rest of the app.
+
 ## 1.1.1
 
 - Settings redesigned: full width, grouped sections and aligned controls.

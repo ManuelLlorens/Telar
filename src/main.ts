@@ -14,6 +14,9 @@ import "@xterm/xterm/css/xterm.css";
 import { LANG, tr, translateDom } from "./i18n";
 import { OS, WINDOWS } from "./platform";
 import { checkUpdate, initUpdate } from "./update";
+import { showNews } from "./news";
+import { watchProgress } from "./progress";
+import { engines, forgetStacks, type Order, runnable, scan, type Stack, stacksOf } from "./project";
 import { refreshUsage } from "./usage";
 import { contextParts, type Detail, initPanel, loadDetail, planSection, progress, refreshPanel, showOutput } from "./panel";
 import { initMcp, openMcp } from "./mcp";
@@ -24,7 +27,7 @@ import { initTimeline, openTimeline } from "./timeline";
 import { claudeTheme, initSettings, joinLigatures, lightTerminal, openSettings, settings, termOptions, update } from "./settings";
 import {
   Gauge, Maximize, Minimize, Download, MessageSquare, SquareTerminal, Star, Play, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, createElement, FolderOpen,
-  FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ChartColumn, ChartGantt, Globe, History,
+  FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ZoomIn, ZoomOut, ChevronLeft, ChartColumn, ChartGantt, Globe, History,
 } from "lucide";
 
 interface Session { id: string; cwd: string; title: string; model: string | null; modified: number; context: number | null; failed: boolean; recap: string | null; last: string | null; question: string | null; mode: string | null; effort: string | null; fast: boolean; chrome: boolean }
@@ -34,6 +37,10 @@ interface Tab {
   key: string; id: string; cwd: string; title: string; model: string | null; context?: number | null; failed?: boolean; pid: number;
   /** Un terminal del sistema en la carpeta del proyecto, no una sesión de Claude. */
   shell?: boolean;
+  /** Hay que pedirle que continúe en cuanto esté libre: la actualización la cortó. */
+  resumeUntil?: number;
+  /** Porcentaje de lo que se ejecuta en un terminal del sistema. */
+  progress?: number | null;
   /** Esfuerzo pedido desde la barra; manda hasta la siguiente respuesta. */
   effort?: string;
   /** Última vez que se vio, se escribió en ella o trabajó. */
@@ -294,10 +301,11 @@ async function openTab(
 }
 
 /** Un terminal del sistema en la carpeta: se ve y se reparte como el de una sesión. */
-async function openShell(cwd: string, beside = false, id = `shell:${crypto.randomUUID()}`) {
+/** `job`: una orden del proyecto, que se escribe en cuanto el intérprete responde. */
+async function openShell(cwd: string, beside = false, id = `shell:${crypto.randomUUID()}`, job?: { name: string; line: string; path: string }) {
   const key = crypto.randomUUID();
   const { term, fit, head, pane } = makeTerm(key);
-  const base = tr("Terminal · {folder}", { folder: folder(cwd) });
+  const base = job ? `${job.name} · ${folder(cwd)}` : tr("Terminal · {folder}", { folder: folder(cwd) });
   let title = base;
   for (let n = 2; tabs.some((t) => t.title === title); n++) title = `${base} (${n})`;
   const tab: Tab = { shell: true, key, id, cwd, title, model: null, pid: 0, used: Date.now(), since: Date.now(), state: "idle", mascot: "", ready: true, unread: false, term, fit, head, el: pane };
@@ -307,15 +315,62 @@ async function openShell(cwd: string, beside = false, id = `shell:${crypto.rando
   tabs.push(tab);
   unfolded.add(groupKey(cwd));
   select(tab, beside);
+  watchProgress(term, (value) => {
+    tab.progress = value;
+    pane.classList.toggle("progressing", value !== null);
+    pane.style.setProperty("--progress", `${value ?? 0}%`);
+    render();
+    taskbarProgress();
+  });
   const output = new Channel<ArrayBuffer>();
-  output.onmessage = (d) => term.write(new Uint8Array(d));
+  let pending = job?.line;
+  output.onmessage = (d) => {
+    term.write(new Uint8Array(d));
+    if (!pending) return;
+    const data = `${pending}\r`;
+    pending = undefined;
+    setTimeout(() => void invoke("term_write", { key, data }).catch(toast), 400);
+  };
   try {
-    tab.pid = await invoke<number>("shell_open", { key, cwd, program: settings.shellProgram, cols: term.cols, rows: term.rows, output });
+    tab.pid = await invoke<number>("shell_open", { key, cwd: job?.path ?? cwd, program: settings.shellProgram, cols: term.cols, rows: term.rows, output });
     void invoke("term_resize", { key, cols: term.cols, rows: term.rows });
   } catch (e) {
     dispose(tab);
     toast(e);
   }
+}
+
+/** El motor en la barra de estado y el botón de sus órdenes. */
+function drawStacks(cwd: string) {
+  const found = stacksOf(cwd, () => { if (current?.cwd === cwd) drawStacks(cwd); });
+  $("engine").textContent = engines(found);
+  $("run").hidden = !runnable(found);
+}
+
+/** Las órdenes del proyecto, junto al botón que las pide. Cada una abre su terminal. */
+async function runMenu(cwd: string, anchor: HTMLElement, beside: boolean) {
+  const r = anchor.getBoundingClientRect();
+  // Al abrir se vuelve a mirar: los archivos pueden haber cambiado.
+  const found: Stack[] = await scan(cwd);
+  const menu = $("run-menu");
+  const items = found.filter((s) => s.commands.length).flatMap((s) => [
+    el("h4", "", s.dir ? `${s.engine} · ${s.dir}` : s.engine),
+    ...s.commands.map((order: Order) => {
+      const item = el("button");
+      item.append(el("b", "", order.name), el("span", "", order.line));
+      item.title = order.line;
+      item.onclick = () => {
+        menu.hidePopover();
+        void openShell(cwd, beside, undefined, { ...order, path: s.path });
+      };
+      return item;
+    }),
+  ]);
+  if (!items.length) return;
+  menu.replaceChildren(...items);
+  menu.style.inset = `${r.bottom + 4}px auto auto ${Math.max(8, Math.min(r.left, innerWidth - 328))}px`;
+  menu.showPopover();
+  menu.style.maxHeight = `${innerHeight - r.bottom - 16}px`;
 }
 
 /** Muestra un terminal: en el hueco del actual o, con `beside`, en uno nuevo. */
@@ -443,6 +498,31 @@ async function askServers(open: Tab[], title: string, note: string) {
     { title, kind: "warning", buttons: { yes, no, cancel: tr("Cancelar") } },
   );
   return answer === yes || answer === no ? { owners, stop: answer === yes } : undefined;
+}
+
+/**
+ * Antes de actualizar: además de los servidores, qué hacer con las sesiones que trabajan.
+ * Las que haya que continuar se apuntan para cuando vuelva a arrancar la versión nueva.
+ */
+async function confirmUpdate() {
+  const busy = tabs.filter((t) => !t.shell && t.ready && t.state === "busy");
+  const title = tr("Actualizar Telar");
+  const servers = await askServers(tabs, title, "");
+  if (!servers) return false;
+  let ids: string[] = [];
+  if (busy.length) {
+    const [yes, no] = [tr("Actualizar y continuar"), tr("Solo actualizar")];
+    const note = busy.length === 1 ? tr("Hay 1 sesión trabajando. ") : tr("Hay {n} sesiones trabajando. ", { n: busy.length });
+    const answer = await message(
+      note + tr("Actualizar detiene su trabajo. Telar puede reabrirlas al volver y pedirles que continúen."),
+      { title, kind: "warning", buttons: { yes, no, cancel: tr("Cancelar") } },
+    );
+    if (answer !== yes && answer !== no) return false;
+    if (answer === yes) ids = busy.map((t) => t.id);
+  }
+  if (servers.stop) await stopServers(servers.owners);
+  localStorage.setItem("resume", JSON.stringify({ from: await getVersion(), ids }));
+  return true;
 }
 
 const stopServers = (owners: Tab[]) => Promise.all(owners.map((t) => invoke("stop_servers", { pid: t.pid }).catch(toast)));
@@ -677,7 +757,7 @@ function toggleBoard() {
 
 // ---------- lateral ----------
 
-const ICONS = { Gauge, Maximize, Minimize, Download, MessageSquare, SquareTerminal, Star, ChartColumn, ChartGantt, Globe, History, Play, FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X };
+const ICONS = { Gauge, Maximize, Minimize, Download, MessageSquare, SquareTerminal, Star, ChartColumn, ChartGantt, Globe, History, Play, FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ZoomIn, ZoomOut, ChevronLeft };
 const icon = (name: keyof typeof ICONS) => {
   const svg = createElement(ICONS[name]);
   svg.setAttribute("aria-hidden", "true");
@@ -811,6 +891,7 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
   const isArchived = archived.has(s.id);
   const count = state && state !== "ended" ? progress(plans.get(s.id), isBusy(state)) : undefined;
   const tasks = count ? `${count.done}/${count.total}` : "";
+  const percentage = tab?.progress != null ? `${tab.progress} %` : "";
   const k = tab ? tab.key : s.id;
   const shell = !!tab?.shell;
   const behind = tab ? running(s.id).length : 0;
@@ -834,6 +915,7 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
       b.append(mark);
     }
     if (tasks) b.append(el("span", "count", tasks));
+    if (percentage) b.append(el("span", "count", percentage));
     // En las abiertas importa el avance; el modelo queda en la ayuda y en la barra.
     if (!tab && model && settings.showModel) b.append(el("span", "model", model));
     if (!shell || state === "ended") b.append(el("span", `when ${cut ? "wait" : tab ? tab.state : ""}`, label));
@@ -870,7 +952,7 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
     }
     return row;
   };
-  return { k, sig: JSON.stringify([s.title, s.cwd, found, model, tasks, settings.showModel, behind, state, label, !!tab?.unread, isCurrent, isShown, !!current, isArchived]), make };
+  return { k, sig: JSON.stringify([s.title, s.cwd, found, model, tasks, percentage, settings.showModel, behind, state, label, !!tab?.unread, isCurrent, isShown, !!current, isArchived]), make };
 }
 
 /** Proyectos favoritos: clave de grupo → carpeta, para mostrarlos aunque no quede ninguna sesión. */
@@ -886,6 +968,7 @@ function toggleFavorite(k: string, cwd: string) {
 function groupRow(k: string, cwd: string, isOpen: boolean, empty: boolean, above = false): Row {
   const key = `${above ? "o" : "g"}:${k}`;
   const fav = favorites.has(k);
+  const found = stacksOf(cwd, render);
   const make = () => {
     const h = el("div", fav ? "group fav" : "group");
     const name = el("button", "name");
@@ -900,6 +983,8 @@ function groupRow(k: string, cwd: string, isOpen: boolean, empty: boolean, above
         render();
       };
     }
+    const play = runnable(found) && iconButton("Play", tr("Comandos de {folder}", { folder: folder(cwd) }), () => {});
+    if (play) play.onclick = () => void runMenu(cwd, play, false);
     const term = iconButton("SquareTerminal", tr("Abrir un terminal en {folder}", { folder: cwd }), () => {});
     term.onclick = (e) => void openShell(cwd, e.ctrlKey);
     h.append(
@@ -907,12 +992,13 @@ function groupRow(k: string, cwd: string, isOpen: boolean, empty: boolean, above
       iconButton("Star", fav ? tr("Quitar de favoritos") : tr("Marcar como favorito"), () => toggleFavorite(k, cwd), "ib star"),
       iconButton("FolderOpen", tr("Abrir la carpeta {folder}", { folder: cwd }), () => openFolder(cwd)),
       iconButton("ChartGantt", tr("Cronología de {folder}", { folder: folder(cwd) }), () => openTimeline(cwd)),
+      ...(play ? [play] : []),
       term,
       iconButton("Plus", tr("Nueva sesión en {folder}", { folder: cwd }), () => void newSession(cwd)),
     );
     return h;
   };
-  return { k: key, sig: JSON.stringify([cwd, isOpen, empty, fav]), make };
+  return { k: key, sig: JSON.stringify([cwd, isOpen, empty, fav, runnable(found)]), make };
 }
 
 const drawn = new Map<string, { sig: string; node: HTMLElement }>();
@@ -943,6 +1029,7 @@ function render() {
     $("title").classList.toggle("shell", !!current.shell);
     for (const id of ["btw", "rewind", "effort", "remote", "details"]) $(id).hidden = !!current.shell;
     $("cwd").textContent = current.cwd;
+    drawStacks(current.cwd);
     $("model").textContent = modelName(current.model);
     drawMemory();
     $("continue").hidden = !(current.failed && current.ready && current.state === "idle");
@@ -1077,6 +1164,10 @@ async function refreshLive() {
     t.ready = true;
     t.state = next;
     if (waits || ends) notify(t);
+    if (t.resumeUntil && next === "idle") {
+      if (Date.now() < t.resumeUntil) setTimeout(() => keepGoing(t), 1500);
+      t.resumeUntil = undefined;
+    }
   }
   setupMods();
   await Promise.all(tabs.map(async (t) => {
@@ -1188,12 +1279,17 @@ function trayState() {
 }
 
 let progressSig = "";
-/** Avance conjunto de los planes en marcha; en amarillo si alguno te espera. */
+/** Avance conjunto de los planes y las órdenes en marcha; en amarillo si alguno te espera. */
 function taskbarProgress() {
   let done = 0;
   let total = 0;
   let waiting = false;
   for (const t of tabs) {
+    // Una orden con porcentaje cuenta como cien pasos.
+    if (t.progress != null && t.state !== "ended") {
+      done += t.progress;
+      total += 100;
+    }
     if (!t.ready || (t.state !== "busy" && t.state !== "wait")) continue;
     const p = progress(plans.get(t.id), true);
     if (!p) continue;
@@ -1222,14 +1318,25 @@ function saveOpen() {
   } satisfies Saved));
 }
 
+/** Lo que se apuntó al actualizar; solo vale si de verdad ha arrancado otra versión. */
+async function toResume() {
+  const note: { from: string; ids: string[] } | null = JSON.parse(localStorage.getItem("resume") ?? "null");
+  localStorage.removeItem("resume");
+  return note && note.from !== (await getVersion()) ? note.ids : [];
+}
+
 async function restore() {
-  if (settings.restore && saved) {
+  const resume = await toResume();
+  if ((settings.restore || resume.length) && saved) {
     live = await invoke<Live[]>("list_live");
     for (const { id, cwd, shell } of saved.tabs) {
       if (shell) { await openShell(cwd, true, id).catch(toast); continue; }
       // Sin transcripción no hay nada que reanudar; lo abierto en otra ventana se deja allí.
       const s = sessions.find((s) => s.id === id);
       if (s && !live.some((l) => l.sessionId === id)) await openTab(s, true, true).catch(toast);
+      const opened = resume.includes(id) && tabs.find((t) => t.id === id);
+      // Si en dos minutos no queda a la espera, ya no se le escribe nada.
+      if (opened) opened.resumeUntil = Date.now() + 120_000;
     }
     const byId = (id?: string) => tabs.find((t) => t.id === id);
     if (tabs.length) {
@@ -1347,6 +1454,7 @@ window.addEventListener("contextmenu", (e) => {
   if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) e.preventDefault();
 });
 window.addEventListener("focus", () => {
+  forgetStacks();
   for (const t of shown) t.unread = false;
   // Al volver a la vista no se espera al siguiente turno.
   onScreen = true;
@@ -1404,14 +1512,20 @@ $("plans").onclick = toggleBoard;
 $("board-close").onclick = toggleBoard;
 $("split").onclick = toggleSplit;
 $("folder").onclick = () => current && openFolder(current.cwd);
+$("run").onclick = () => current && void runMenu(current.cwd, $("run"), true);
 $("usage").onclick = () => void refreshUsage(true).catch(toast);
-$("continue").onclick = () => {
-  const t = current;
-  if (!t?.failed || t.state !== "idle") return;
+/** Le pide que siga con lo que estaba haciendo. */
+function keepGoing(t: Tab) {
   // El Intro va aparte: junto al texto, Claude Code lo tomaría como parte de lo pegado.
   t.term.paste(tr("continúa"));
   setTimeout(() => void invoke("term_write", { key: t.key, data: "\r" }).catch(toast), 200);
   t.failed = false;
+}
+
+$("continue").onclick = () => {
+  const t = current;
+  if (!t?.failed || t.state !== "idle") return;
+  keepGoing(t);
   t.term.focus();
   render();
 };
@@ -1665,7 +1779,7 @@ initTimeline({
     else toast(tr("No se encuentra esa sesión en la lista."));
   },
 });
-initUpdate({ toast, announce, confirm: confirmQuit });
+initUpdate({ toast, announce, confirm: confirmUpdate });
 for (const a of document.querySelectorAll<HTMLElement>("[data-url]")) a.onclick = (e) => { e.preventDefault(); void openUrl(a.dataset.url!).catch(toast); };
 // Al rato de arrancar, para no competir con la reapertura de sesiones, y luego cada seis horas.
 setTimeout(() => every(6 * 3_600_000, async () => { if (settings.autoUpdate) await checkUpdate(); }), 15_000);
@@ -1701,7 +1815,11 @@ every(15_000, closeIdle);
 every(() => (onScreen ? 8000 : 60_000), async () => { if (onScreen) await refreshGit(); });
 every(() => (onScreen ? 5000 : 30_000), refreshServers);
 every(() => (connected && !failures ? 15_000 : 5000), checkNetwork);
-void getVersion().then((v) => ($("version").textContent = `v${v}`));
+const used = !!saved || localStorage.getItem("settings") !== null;
+void getVersion().then((v) => {
+  $("version").textContent = `v${v}`;
+  showNews(v, used);
+});
 // El estado se sigue siempre, para los avisos y la bandeja; a ciegas, más despacio.
 every(() => (onScreen ? 1000 : 3000), refreshLive);
 every(5000, whileOnScreen(() => refreshUsage()));

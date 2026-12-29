@@ -33,6 +33,7 @@
     <div id="servers-menu" popover></div>
     <div id="shells-menu" popover></div>
     <div id="effort-menu" popover></div>
+    <div id="run-menu" popover></div>
     <div id="btw-box" popover><form id="btw-form"><input id="btw-text" autocomplete="off" autofocus placeholder="Pregunta rápida y pulsa Intro" aria-label="Pregunta rápida" /></form><p class="hint">La respuesta sale en el terminal y no queda en la conversación. Esc la cierra.</p></div>
     <div id="grip" aria-hidden="true"></div>
     <main>
@@ -53,13 +54,14 @@
           <button id="remote" data-icon="Smartphone" title="Control remoto: seguir esta sesión y aprobar permisos desde el móvil">Control remoto</button>
         </span>
         <span class="bar-group" role="group" aria-label="Proyecto">
+          <button id="run" data-icon="Play" title="Comandos del proyecto" hidden>Ejecutar</button>
           <button id="folder" data-icon="FolderOpen" title="Abrir la carpeta del proyecto">Abrir carpeta</button>
         </span>
         <span class="bar-group" role="group" aria-label="Vistas">
           <button id="split" data-icon="LayoutGrid" title="Ver todos o solo uno (Ctrl+Mayús+D)">Ver todos</button>
           <button id="status" data-icon="PanelBottom" title="Mostrar u ocultar la barra de estado" aria-label="Barra de estado"></button>
-          <button id="full" data-icon="Maximize" title="Ver la sesión a pantalla completa (F11)" aria-label="Pantalla completa" aria-pressed="false">Pantalla completa</button>
           <button id="details" data-icon="PanelRight" title="Plan, imágenes y archivos (Ctrl+Mayús+E)">Detalles</button>
+          <button id="full" data-icon="Maximize" title="Ver la sesión a pantalla completa (F11)" aria-label="Pantalla completa" aria-pressed="false">Pantalla completa</button>
         </span>
         <span class="bar-group" role="group" aria-label="Terminal">
           <button id="close" data-icon="X" title="Cerrar terminal (Ctrl+Mayús+W)">Cerrar terminal</button>
@@ -67,7 +69,7 @@
       </header>
       <div id="terms"></div>
       <div id="ask" role="region" aria-label="Pregunta de Claude" hidden></div>
-      <div id="info" hidden><span id="cwd"></span><span id="model" title="Modelo de la última respuesta"></span><span id="modes" class="modes" title="Modos del último mensaje y estado de Git"></span></div>
+      <div id="info" hidden><span id="cwd"></span><span id="engine" title="Motor del proyecto"></span><span id="model" title="Modelo de la última respuesta"></span><span id="modes" class="modes" title="Modos del último mensaje y estado de Git"></span></div>
       <section id="empty">
         <div class="brand"><img src="./icon.svg" alt="" width="56" height="56" /><span>Telar</span></div>
         <h1>Elige una sesión para continuarla</h1>
@@ -265,6 +267,11 @@
       <header><h2 id="o-title"></h2><span id="o-state" role="status"></span><form method="dialog"><button class="ib" data-icon="X" title="Cerrar (Esc)" aria-label="Cerrar"></button></form></header>
       <pre id="o-text"></pre>
     </dialog>
+    <dialog id="news" class="sheet" aria-labelledby="news-title">
+      <h2 id="news-title">Novedades</h2>
+      <div id="news-list"></div>
+      <footer><form method="dialog"><button class="primary">Entendido</button></form></footer>
+    </dialog>
     <dialog id="timeline-dialog" class="sheet" aria-labelledby="c-title">
       <header><h2 id="c-title">Cronología</h2><form method="dialog"><button class="ib" data-icon="X" title="Cerrar (Esc)" aria-label="Cerrar"></button></form></header>
       <div class="filters">
@@ -273,12 +280,20 @@
         <select id="c-measure" aria-label="Qué tokens mostrar"><option value="1">Tokens de salida</option><option value="2">Tokens nuevos</option><option value="3">Tokens de caché</option><option value="4">Tokens de razonamiento</option></select>
         <label><input type="checkbox" id="c-compact" checked /> Ocultar los huecos sin actividad</label>
         <button type="button" id="c-fold" title="Plegar o desplegar las sesiones">Sesiones</button>
-        <button type="button" id="c-reset">Ver todo</button>
       </div>
       <div id="c-tiles"></div>
+      <p class="hint">Amplía con las lupas o con Ctrl + rueda, desplázate con las flechas o arrastrando y pulsa una barra para abrir la sesión. Los tiempos son aproximados. Claude Code borra las conversaciones de más de 30 días, salvo que cambies <code>cleanupPeriodDays</code> en sus ajustes.</p>
+      <div class="zoom">
+        <button type="button" class="ib" id="c-out" data-icon="ZoomOut" title="Alejar (−)" aria-label="Alejar"></button>
+        <button type="button" class="ib" id="c-in" data-icon="ZoomIn" title="Acercar (+)" aria-label="Acercar"></button>
+        <button type="button" id="c-reset" title="Ver todo el periodo (0)">Ver todo</button>
+      </div>
+      <div id="c-wrap">
+        <div id="c-chart"></div>
+        <button type="button" class="more left" id="c-left" data-icon="ChevronLeft" title="Hay más antes (←)" aria-label="Ver antes" hidden></button>
+        <button type="button" class="more right" id="c-right" data-icon="ChevronRight" title="Hay más después (→)" aria-label="Ver después" hidden></button>
+      </div>
       <p class="legend"><span><i class="work"></i>Claude trabajando</span><span><i class="session"></i>Esperándote</span><span><i class="agent"></i>Subagente</span><span><i class="thinking"></i>Razonamiento</span><span><i class="shell"></i>Segundo plano (a rayas: fin desconocido)</span><span>◆ Commit</span></p>
-      <p class="hint">Ctrl + rueda para ampliar, arrastra para desplazarte y pulsa una barra para abrir la sesión. Los tiempos son aproximados. Claude Code borra las conversaciones de más de 30 días, salvo que cambies <code>cleanupPeriodDays</code> en sus ajustes.</p>
-      <div id="c-chart"></div>
       <details open><summary>Consumo por nivel de esfuerzo</summary><div id="c-effort"></div></details>
       <details><summary>Tabla por sesión</summary><div id="c-table"></div></details>
       <div id="c-tip" hidden></div>

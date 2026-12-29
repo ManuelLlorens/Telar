@@ -18,6 +18,8 @@
 :root.oled aside { border-right: 1px solid var(--line); }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+/* Los diálogos modales traen de serie el texto seleccionable. */
+dialog, dialog:modal { user-select: none; }
 body { margin: 0; height: 100vh; display: flex; overflow: hidden; background: var(--bg); color: var(--text); user-select: none; }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; border-radius: 6px; }
@@ -101,11 +103,14 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: r
 #terms.split { gap: 1px; background: var(--line); }
 .term { position: absolute; inset: 0; visibility: hidden; display: flex; flex-direction: column; min-width: 0; background: var(--term-bg, var(--bg)); }
 .term.on { position: static; visibility: visible; }
+.term.on.progressing { position: relative; }
 .screen { flex: 1; min-height: 0; margin: 8px 4px 6px 14px; overflow: hidden; }
 .head { display: none; align-items: center; gap: 10px; padding: 3px 6px 3px 14px; border-top: 2px solid transparent; background: var(--side); color: var(--dim); }
 .split .head { display: flex; }
 .focused .head { border-top-color: var(--claude); color: var(--text); }
 .head .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+/* Avance de la orden que se ejecuta en un terminal del sistema. */
+.term.progressing::after { content: ""; position: absolute; z-index: 2; top: 0; left: 0; width: var(--progress); height: 3px; background: var(--claude); transition: width 0.3s; pointer-events: none; }
 .head .model { flex: none; color: var(--dim); font-size: 12px; }
 .xterm-viewport { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 
@@ -178,14 +183,14 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: r
 #settings footer button:hover { background: var(--hover); }
 #settings footer .primary { border-color: transparent; background: var(--claude); color: #1a1b1e; font-weight: 600; }
 #settings footer .primary:hover { background: #e58a6c; }
-#toast { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); max-width: 80%; padding: 10px 14px; border-radius: 8px; background: #43292a; color: #ffd9d4; user-select: text; z-index: 3; }
+#toast { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); max-width: 80%; padding: 10px 14px; border-radius: 8px; background: #43292a; color: #ffd9d4; z-index: 3; }
 
 #panel { flex: none; width: 300px; overflow-y: auto; padding: 4px 14px 16px; border-left: 1px solid var(--line); background: var(--side); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 #panel h3 { display: flex; justify-content: space-between; margin: 16px 0 8px; font-size: 13px; }
 #panel h3 span, #panel .hint { color: var(--dim); font-weight: 400; }
 #panel .hint { margin: 0; }
 .plan { margin: 0; padding: 0; list-style: none; }
-.plan li { position: relative; padding: 3px 0 3px 24px; user-select: text; }
+.plan li { position: relative; padding: 3px 0 3px 24px; }
 .plan li::before { content: ""; position: absolute; left: 1px; top: 5px; width: 14px; height: 14px; border: 1.5px solid var(--dim); border-radius: 50%; }
 .plan .in_progress { font-weight: 600; color: var(--work); }
 .plan .in_progress::before { border-color: var(--work); background: radial-gradient(var(--work) 40%, transparent 46%); }
@@ -214,7 +219,7 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: r
 #viewer footer button { width: 40px; height: 30px; }
 #viewer footer button:hover, #plan-doc button:hover { background: var(--hover); }
 #plan-doc { width: min(820px, 90vw); max-height: 88vh; padding: 20px 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--side); color: var(--text); }
-#plan-doc pre { margin: 0 0 16px; font: inherit; font-size: 14px; line-height: 1.55; white-space: pre-wrap; user-select: text; }
+#plan-doc pre { margin: 0 0 16px; font: inherit; font-size: 14px; line-height: 1.55; white-space: pre-wrap; }
 #plan-doc button { padding: 6px 14px; border: 1px solid var(--line); }
 
 /* Con poco ancho, los botones de la barra se quedan en el icono. */
@@ -317,6 +322,11 @@ main { container-type: inline-size; }
 .sheet .folder { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 .sheet .folder span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet .hint { color: var(--dim); }
+#news-list { max-height: 60vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#news-list h3 { margin: 12px 0 4px; font-size: 13px; color: var(--dim); }
+#news-list h3:first-child { margin-top: 0; }
+#news-list ul { margin: 0; padding-left: 20px; }
+#news-list li { margin: 4px 0; line-height: 1.45; }
 .sheet footer { display: flex; flex-direction: row-reverse; gap: 8px; margin-top: 18px; }
 .sheet button, #diff-dialog button { padding: 6px 14px; border: 1px solid var(--line); }
 .sheet button:hover, #diff-dialog button:hover { background: var(--hover); }
@@ -325,7 +335,7 @@ main { container-type: inline-size; }
 .sheet .primary { border-color: transparent; background: var(--claude); color: #1a1b1e; font-weight: 600; }
 .sheet .primary:hover { background: #e58a6c; }
 #diff-dialog { width: min(980px, 94vw); max-height: 90vh; }
-#d-text { max-height: calc(90vh - 150px); margin: 0 0 16px; overflow: auto; font: 12px/1.5 "Cascadia Mono", Consolas, monospace; user-select: text; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#d-text { max-height: calc(90vh - 150px); margin: 0 0 16px; overflow: auto; font: 12px/1.5 "Cascadia Mono", Consolas, monospace; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 #d-text span { display: block; width: max-content; min-width: 100%; padding: 0 6px; white-space: pre; }
 #d-text .add { background: #7fc8a922; color: var(--ready); }
 #d-text .del { background: #ec8f8422; color: var(--bad); }
@@ -411,6 +421,8 @@ main { container-type: inline-size; }
 #info { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 4px 16px; border-top: 1px solid var(--line); color: var(--dim); font-size: 13px; white-space: nowrap; }
 #info > span:not(.modes) { overflow: hidden; text-overflow: ellipsis; }
 #info .modes { flex: none; margin-left: auto; }
+#engine:empty { display: none; }
+#info > #engine { flex: none; }
 /* Mientras la sesión trabaja, el aro de la tarea en marcha gira. */
 .card.busy .plan .in_progress::before, #panel.busy .plan .in_progress::before { background: none; border-color: var(--work) var(--work) transparent; animation: spin 1s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .plan .in_progress::before { animation: none !important; } }
@@ -443,7 +455,7 @@ main { container-type: inline-size; }
 #output-dialog header { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 #output-dialog h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #o-state { color: var(--dim); font-size: 13px; }
-#o-text { height: 60vh; margin: 0; overflow: auto; font: 12px/1.5 "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#o-text { height: 60vh; margin: 0; overflow: auto; font: 12px/1.5 "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 
 /* Cabecera y pie a sangre y sombreados, para separarlos del cuerpo. */
 .card { gap: 0; padding: 0; overflow: hidden; }
@@ -495,6 +507,18 @@ main { container-type: inline-size; }
 #timeline-dialog h2 { flex: 1; margin: 0; }
 #timeline-dialog .filters, #timeline-dialog .legend, #c-tiles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 10px; }
 #timeline-dialog .filters select { width: auto; max-width: 260px; }
+/* La lista nativa no admite estilo: se dibuja con CSS donde el motor lo permite (WebView2). */
+@supports (appearance: base-select) {
+  #c-project, #c-project::picker(select) { appearance: base-select; }
+  #timeline-dialog .filters #c-project { min-height: 0; line-height: normal; align-items: center; }
+  #c-project::picker(select) { max-height: 60vh; margin-top: 4px; padding: 4px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--side); color: var(--text); box-shadow: 0 8px 24px #0008; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  #c-project option { min-height: 0; padding: 5px 10px; border-radius: 5px; }
+  #c-project option:hover, #c-project option:focus-visible { background: var(--hover); }
+  #c-project option:checked { background: var(--active); }
+  #c-project option::checkmark { display: none; }
+  /* La misma flecha que las demás listas. */
+  #c-project::picker-icon { content: ""; width: 6px; height: 6px; margin: 0 2px 3px 8px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
+}
 #c-tiles b { display: block; font-size: 20px; font-weight: 600; }
 #c-tiles span, #timeline-dialog .legend, #timeline-dialog .hint { color: var(--dim); }
 #timeline-dialog .hint { margin: 0 0 10px; }
@@ -504,11 +528,27 @@ main { container-type: inline-size; }
 .legend i.agent { background: var(--wait); }
 .legend i.shell { background: var(--ready); }
 .legend i.thinking { background: var(--claude); }
+#timeline-dialog .zoom { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin: 0 0 6px; }
+#timeline-dialog .zoom button { border: 1px solid var(--line); min-height: 30px; }
+#timeline-dialog .zoom #c-reset { padding: 0 10px; }
+#timeline-dialog .zoom button:disabled { opacity: 0.4; cursor: default; }
+#c-wrap { position: relative; }
+/* Solo salen si queda gráfico por ese lado: indican que lo hay y llevan hasta él. */
+#c-wrap .more { position: absolute; top: 1px; bottom: 0; width: 30px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 0; }
+#c-wrap .more svg { width: 20px; height: 20px; }
+#c-wrap .more.left { left: 244px; background: linear-gradient(to right, var(--side) 45%, transparent); }
+#c-wrap .more.right { right: 0; background: linear-gradient(to left, var(--side) 45%, transparent); }
+#c-wrap + .legend { padding-top: 10px; border-top: 1px solid var(--line); }
 #c-chart { overflow: hidden; border-top: 1px solid var(--line); cursor: grab; touch-action: pan-y; }
 #c-chart svg { display: block; }
 #c-chart text { fill: var(--dim); font-size: 11px; }
 #c-chart text.name { fill: var(--text); font-size: 12px; }
-#c-chart [data-session] { cursor: pointer; }
+#c-chart [data-session], #c-chart [data-fold] { cursor: pointer; }
+#c-chart .chevron { fill: transparent; }
+#c-chart .mark { fill: none; stroke: var(--text); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+#timeline-dialog #c-fold { display: flex; align-items: center; gap: 4px; }
+#c-fold svg { width: 16px; height: 16px; }
+#c-fold[aria-expanded="true"] svg { transform: rotate(90deg); }
 #c-chart .rule { stroke: var(--line); }
 #c-chart .tokens { fill: color-mix(in srgb, var(--dim) 55%, var(--bg)); }
 #c-chart .commit { fill: var(--text); }
@@ -549,8 +589,19 @@ body.full aside:not(#panel), body.full #grip { display: none; }
 #effort-menu { width: 180px; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--side); color: var(--text); box-shadow: 0 8px 24px #0008; }
 #effort-menu button { display: block; width: 100%; padding: 6px 8px; text-align: left; }
 #effort-menu button:hover, #effort-menu button[aria-pressed="true"] { background: var(--active); }
+#run-menu { width: 320px; margin: 0; padding: 6px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--side); color: var(--text); box-shadow: 0 8px 24px #0008; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#run-menu h4 { margin: 8px 8px 2px; color: var(--dim); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+#run-menu h4:first-child { margin-top: 2px; }
+#run-menu button { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 5px 8px; text-align: left; }
+#run-menu button:hover, #run-menu button:focus-visible { background: var(--active); }
+#run-menu button b { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#run-menu button span { min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 12px; }
 #effort-menu hr { margin: 6px 2px; border: 0; border-top: 1px solid var(--line); }
 #effort-menu .hint { margin: 6px 8px 2px; color: var(--dim); font-size: 12px; }
 /* En los temas claros el color de acento es oscuro: el texto encima va en blanco. */
 :root.light :is(#new, #update, .primary), :root.light #settings footer .primary { color: #fff; }
 :root.light :is(#new, #update, .primary):hover, :root.light #settings footer .primary:hover { background: color-mix(in srgb, var(--claude) 85%, #000); }
+/* La barra de xterm es suya, no la del sistema: fina y discreta como las demás. Los colores
+   llegan del tema del terminal en una hoja propia, de ahí el !important. */
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider { width: 6px !important; margin-left: 6px; border-radius: 3px; background: color-mix(in srgb, var(--dim) 35%, transparent) !important; }
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider:hover, .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider.active { background: color-mix(in srgb, var(--dim) 60%, transparent) !important; }

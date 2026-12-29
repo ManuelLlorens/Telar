@@ -1,5 +1,6 @@
 // Cronología: cuándo trabajó cada sesión de un proyecto, qué lanzó y cuántos tokens gastó.
 import { invoke } from "@tauri-apps/api/core";
+import { ChevronRight, createElement } from "lucide";
 import { LANG, tr } from "./i18n";
 
 type Span = [number, number];
@@ -24,6 +25,7 @@ interface Deps {
 
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const LEFT = 250, ROW = 22, TOP = 112, SEP = 14;
+const UNDER = 14;
 /** Huecos sin actividad menores que esto no se recortan del eje. */
 const GAP = 15 * 60_000;
 const number = new Intl.NumberFormat(LANG, { notation: "compact", maximumFractionDigits: 1 });
@@ -47,12 +49,16 @@ let data: Session[] = [];
 let commits: Commit[] = [];
 /** Lo que se ve del eje: desde y hasta; nada, todo. */
 let view: Span | undefined;
+let zoomed = false;
 let scale: ReturnType<typeof axis>;
 let asked = 0;
 
 const project = () => get<HTMLSelectElement>("c-project").value;
 /** Con las sesiones plegadas, el proyecto entero cabe en una línea. */
 let folded = localStorage.getItem("timelineFolded") === "1";
+/** Sesiones plegadas una a una: sin sus subagentes ni sus órdenes en segundo plano. */
+const shut = new Set<string>(JSON.parse(localStorage.getItem("timelineShut") ?? "[]"));
+const nested = (s: Session) => s.agents.length + s.shells.length;
 /** Proyecto desde el que se ha abierto. */
 let wanted = "";
 const days = () => Number(get<HTMLSelectElement>("c-days").value);
@@ -61,6 +67,7 @@ const visible = () => data.filter((s) => key(s.cwd) === project()).sort((a, b) =
 
 function message(text: string) {
   get("c-chart").replaceChildren(deps.el("p", "hint", text));
+  get("c-left").hidden = get("c-right").hidden = true;
   get("c-tiles").replaceChildren();
   get("c-table").replaceChildren();
   get("c-effort").replaceChildren();
@@ -88,6 +95,7 @@ async function choose() {
   const mine = asked;
   const chosen = project();
   view = undefined;
+  zoomed = false;
   commits = [];
   const session = visible()[0];
   if (!session) return message(tr("No hay respuestas en ese periodo."));
@@ -138,13 +146,22 @@ function draw() {
   const chart = get("c-chart");
   if (!sessions.length) return;
   scale = axis(sessions);
+  // Sin zoom se ve todo, aunque la sesión en marcha siga alargando el periodo.
+  if (!zoomed) view = undefined;
   const [from, to] = (view ??= [0, scale.end]);
+  get<HTMLButtonElement>("c-reset").disabled = get<HTMLButtonElement>("c-out").disabled = !zoomed;
+  // Con medio segundo de margen: el redondeo no debe dejar una flecha encendida en el borde.
+  get("c-left").hidden = from <= 500;
+  get("c-right").hidden = to >= scale.end - 500;
   const width = Math.max(chart.clientWidth, 560), plot = width - LEFT - 12;
   const px = (t: number) => LEFT + ((scale.to(t) - from) / (to - from)) * plot;
-  const lanes = folded ? 1 : sessions.reduce((n, s) => n + 1 + s.agents.length + s.shells.length, 0);
-  const height = TOP + lanes * ROW + (folded ? 1 : sessions.length) * SEP + 12;
+  const lanes = folded ? 1 : sessions.reduce((n, s) => n + 1 + (shut.has(s.id) ? 0 : nested(s)), 0);
+  // Plegada, lo que lanzó una sesión va en dos carriles bajo su barra.
+  const under = (s: Session) => (nested(s) ? UNDER : 0);
+  const extra = folded ? Math.max(...sessions.map(under)) : sessions.reduce((n, s) => n + (shut.has(s.id) ? under(s) : 0), 0);
+  const height = TOP + lanes * ROW + (folded ? 1 : sessions.length) * SEP + extra + 12;
   get("c-fold").setAttribute("aria-expanded", String(!folded));
-  get("c-fold").textContent = `${folded ? "▸" : "▾"} ${tr("Sesiones")} (${sessions.length})`;
+  get("c-fold").replaceChildren(createElement(ChevronRight), `${tr("Sesiones")} (${sessions.length})`);
 
   chart.replaceChildren();
   const root = svg(chart, "svg", { width, height });
@@ -157,24 +174,24 @@ function draw() {
   // Histograma de tokens, con los mismos intervalos que el eje.
   const measure = Number(get<HTMLSelectElement>("c-measure").value) as 1 | 2 | 3 | 4;
   const bins = Math.floor(plot / 8), size = (to - from) / bins;
-  const totals = new Array<number>(bins).fill(0);
-  // El razonamiento es parte de la salida: solo en ella se puede pintar dentro de la barra.
-  const reasoning = new Array<number>(bins).fill(0);
+  // Los intervalos son fijos y la altura se mide contra todo el periodo: al desplazarse, las
+  // barras solo se mueven. El razonamiento es parte de la salida: solo en ella se puede pintar
+  // dentro de la barra.
+  const totals: number[] = [], reasoning: number[] = [];
   for (const a of sessions.flatMap(all)) {
-    const i = Math.floor((scale.to(a[0]) - from) / size);
-    if (i < 0 || i >= bins) continue;
-    totals[i] += a[measure] ?? 0;
-    if (measure === 1) reasoning[i] += a[4] ?? 0;
+    const i = Math.floor(scale.to(a[0]) / size);
+    totals[i] = (totals[i] ?? 0) + (a[measure] ?? 0);
+    if (measure === 1) reasoning[i] = (reasoning[i] ?? 0) + (a[4] ?? 0);
   }
-  const max = Math.max(...totals, 1);
+  const max = Object.values(totals).reduce((m, n) => Math.max(m, n), 1);
   totals.forEach((n, i) => {
-    if (!n) return;
-    const h = Math.max((n / max) * 56, 2);
-    const x = LEFT + (i * plot) / bins, w = plot / bins - 2;
-    const tip = [when(scale.from(from + i * size)), `${number.format(n)} tokens`,
-      ...(reasoning[i] ? [tr("Razonamiento: {n}", { n: number.format(reasoning[i]) })] : [])].join("\n");
+    if (!n || (i + 1) * size <= from || i * size >= to) return;
+    const h = Math.max((n / max) * 56, 2), thought = reasoning[i] ?? 0;
+    const x = LEFT + ((i * size - from) / (to - from)) * plot, w = plot / bins - 2;
+    const tip = [when(scale.from(i * size)), `${number.format(n)} tokens`,
+      ...(thought ? [tr("Razonamiento: {n}", { n: number.format(thought) })] : [])].join("\n");
     svg(g, "rect", { x, y: 76 - h, width: w, height: h, rx: 2, class: "tokens" }, tip);
-    const inner = Math.min((reasoning[i] / n) * h, h);
+    const inner = Math.min((thought / n) * h, h);
     if (inner) svg(g, "rect", { x, y: 76 - inner, width: w, height: inner, rx: Math.min(2, inner / 2), class: "thinking" }, tip);
   });
   write(root, 0, 30, tr("Tokens por intervalo"), "name");
@@ -200,13 +217,35 @@ function draw() {
     svg(g, "rect", { x, y: top, width: Math.max(px(b) - x, 3), height: h, rx: 3, class: cls }, tip, session);
   };
   const label = (text: string, session: Session, sub = false) => {
-    const max = sub ? 34 : 33;
-    write(root, sub ? 16 : 0, y + 15, text.length > max ? `${text.slice(0, max - 1)}…` : text, sub ? "" : "name", text, session.id);
+    const max = sub ? 32 : 31;
+    write(root, sub ? 28 : 14, y + 15, text.length > max ? `${text.slice(0, max - 1)}…` : text, sub ? "" : "name", text, session.id);
+  };
+  const chevron = (s: Session) => {
+    if (!nested(s)) return;
+    const closed = shut.has(s.id);
+    const tip = closed ? tr("Desplegar la sesión") : tr("Plegar la sesión");
+    // El mismo chevrón de Lucide que en el resto de la app: a la derecha o, abierto, hacia abajo.
+    svg(root, "path", { d: closed ? `M2 ${y + 7}l4 4-4 4` : `M0 ${y + 9}l4 4 4-4`, class: "mark" });
+    svg(root, "rect", { x: -2, y: y + 2, width: 14, height: 18, class: "chevron" }, tip).dataset.fold = s.id;
+  };
+  const agentBar = (s: Session, a: Agent, top: number, h: number) => {
+    for (const [c, d] of a.segments) {
+      bar(c, d, top, h, "agent", `${tr("Subagente: {name}", { name: a.label })}\n${when(c)} · ${length(d - c)}\n${tr("{n} tokens de salida", { n: number.format(sum(a.answers, 1)) })}`, s.id);
+    }
+  };
+  const shellBar = (s: Session, b: Shell, top: number, h: number) => bar(b.start, b.end, top, h, b.unknown ? "shell unknown" : "shell",
+    `${tr("En segundo plano: {name}", { name: b.label })}\n${when(b.start)} · ${b.unknown ? tr("fin desconocido") : length(b.end - b.start)}`, s.id);
+  const below = (s: Session) => {
+    for (const a of s.agents) agentBar(s, a, y + 21, 6);
+    for (const b of s.shells) shellBar(s, b, y + 29, 4);
   };
   for (const s of sessions) {
     svg(root, "line", { x1: 0, x2: width, y1: y + 3, y2: y + 3, class: "rule" });
     y += SEP / 2 + 2;
-    if (!folded) label(s.title, s);
+    if (!folded) {
+      chevron(s);
+      label(s.title, s);
+    }
     for (const [a, b] of s.segments) {
       const inside = s.work.filter((w) => w[0] >= a && w[1] <= b);
       const answered = s.answers.filter((x) => x[0] >= a && x[0] <= b);
@@ -217,19 +256,17 @@ function draw() {
       for (const [c, d] of inside) bar(c, d, y + 4, 14, "work", tip, s.id);
     }
     // Plegadas, todas comparten línea.
-    if (folded) { y -= SEP / 2 + 2; continue; }
+    if (folded) { below(s); y -= SEP / 2 + 2; continue; }
+    if (shut.has(s.id)) { below(s); y += ROW + under(s) + SEP / 2 - 2; continue; }
     y += ROW;
     for (const a of s.agents) {
       label(a.label, s, true);
-      for (const [c, d] of a.segments) {
-        bar(c, d, y + 6, 10, "agent", `${tr("Subagente: {name}", { name: a.label })}\n${when(c)} · ${length(d - c)}\n${tr("{n} tokens de salida", { n: number.format(sum(a.answers, 1)) })}`, s.id);
-      }
+      agentBar(s, a, y + 6, 10);
       y += ROW;
     }
     for (const b of s.shells) {
       label(b.label, s, true);
-      bar(b.start, b.end, y + 8, 6, b.unknown ? "shell unknown" : "shell",
-        `${tr("En segundo plano: {name}", { name: b.label })}\n${when(b.start)} · ${b.unknown ? tr("fin desconocido") : length(b.end - b.start)}`, s.id);
+      shellBar(s, b, y + 8, 6);
       y += ROW;
     }
     y += SEP / 2 - 2;
@@ -311,7 +348,22 @@ function move(from: number, to: number) {
   const span = Math.min(Math.max(to - from, 60_000), scale.end);
   const a = Math.min(Math.max(from, 0), scale.end - span);
   view = [a, a + span];
+  zoomed = span < scale.end;
   draw();
+}
+
+/** Acerca o aleja sin mover el centro de lo que se ve. */
+function zoom(factor: number) {
+  if (!view) return;
+  const middle = (view[0] + view[1]) / 2, half = ((view[1] - view[0]) * factor) / 2;
+  move(middle - half, middle + half);
+}
+
+/** Desplaza media pantalla hacia un lado. */
+function pan(side: number) {
+  if (!view) return;
+  const step = ((view[1] - view[0]) / 2) * side;
+  move(view[0] + step, view[1] + step);
 }
 
 let show: (cwd: string) => void;
@@ -322,7 +374,18 @@ export function initTimeline(d: Deps) {
   const dialog = get<HTMLDialogElement>("timeline-dialog");
   const chart = get("c-chart"), tip = get("c-tip");
   const run = () => void load().catch((e) => { message(""); deps.toast(e); });
-  const redraw = () => { view = undefined; draw(); };
+  const redraw = () => { zoomed = false; draw(); };
+  get("c-in").onclick = () => zoom(0.5);
+  get("c-out").onclick = () => zoom(2);
+  get("c-left").onclick = () => pan(-1);
+  get("c-right").onclick = () => pan(1);
+  const keys: Record<string, () => void> = { "+": () => zoom(0.5), "=": () => zoom(0.5), "-": () => zoom(2), "0": redraw, ArrowLeft: () => pan(-1), ArrowRight: () => pan(1) };
+  dialog.addEventListener("keydown", (e) => {
+    // En las listas, las flechas y las letras son suyas.
+    if (e.ctrlKey || e.altKey || e.metaKey || (e.target as HTMLElement).closest("select, input") || !keys[e.key]) return;
+    e.preventDefault();
+    keys[e.key]();
+  });
   const open = (id: string) => { dialog.close(); deps.open(id); };
 
   show = (cwd) => {
@@ -356,16 +419,22 @@ export function initTimeline(d: Deps) {
   }, { passive: false });
 
   // Arrastrar desplaza; pulsar sin moverse abre la sesión de la barra o del nombre.
-  let drag: { x: number; view: Span; moved: boolean; session?: string } | undefined;
+  let drag: { x: number; view: Span; moved: boolean; session?: string; fold?: string } | undefined;
   chart.onpointerdown = (e) => {
     if (e.button !== 0 || !view) return;
-    drag = { x: e.clientX, view, moved: false, session: (e.target as HTMLElement).dataset?.session };
+    const { session, fold } = (e.target as HTMLElement).dataset ?? {};
+    drag = { x: e.clientX, view, moved: false, session, fold };
     chart.setPointerCapture(e.pointerId);
   };
   chart.onpointerup = () => {
     const done = drag;
     drag = undefined;
-    if (done?.session && !done.moved) open(done.session);
+    if (!done || done.moved) return;
+    if (done.fold) {
+      if (!shut.delete(done.fold)) shut.add(done.fold);
+      localStorage.setItem("timelineShut", JSON.stringify([...shut]));
+      draw();
+    } else if (done.session) open(done.session);
   };
   chart.onpointercancel = () => (drag = undefined);
   chart.onpointermove = (e) => {

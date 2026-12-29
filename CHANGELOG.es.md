@@ -1,0 +1,43 @@
+# Novedades
+
+## 1.2.0
+
+- Al actualizar se pueden reabrir las sesiones que estaban trabajando y pedirles que continúen.
+- Cronología: flechas cuando hay más gráfico a algún lado, controles de zoom junto al gráfico y manejo por teclado (+, −, 0 y flechas).
+- Cronología: las barras de tokens ya no cambian de altura al desplazarse.
+- Ya no se puede seleccionar texto fuera de los terminales y los campos de texto.
+- Cronología: la leyenda de colores está justo debajo del gráfico.
+- Cronología: chevrón, y las sesiones plegadas siguen mostrando sus subagentes y órdenes en segundo plano en una línea.
+- Al arrancar tras actualizar se muestran los cambios acumulados desde la versión que tenías.
+- Barra de scroll fina y discreta en los terminales.
+- Progreso de las órdenes de los terminales del sistema: barra sobre el terminal y porcentaje en el lateral y en la barra de tareas.
+- Comandos del proyecto: detecta el motor (Node.js, Deno, PHP, Rust, Go, Python, .NET, Dart/Flutter, Make, just) y ejecuta sus comandos desde un botón, cada uno en su terminal.
+- El botón de pantalla completa pasa a la derecha de Detalles.
+- Cronología: cada sesión se puede plegar por separado.
+- Cronología: la lista de proyectos usa la misma barra de scroll que el resto de la app.
+
+## 1.1.1
+
+- Ajustes rediseñado: todo el ancho, secciones agrupadas y controles alineados.
+- Cabecera del lateral en una línea: nueva sesión, búsqueda y planes.
+- Texto blanco en los botones destacados de los temas claros.
+- El nivel de esfuerzo se puede elegir al crear una sesión.
+- Ultracode se activa y desactiva desde el botón de esfuerzo.
+- El botón de actualizar sale también en Ajustes, y parece un botón.
+
+## 1.1.0
+
+- Cronología por proyecto: sesiones, subagentes, órdenes en segundo plano, tokens (incluido el razonamiento, por nivel de esfuerzo) y commits.
+- La cronología se abre desde cada proyecto, ya filtrada; sus sesiones se pueden plegar.
+- Terminal del sistema en la carpeta de cualquier proyecto (PowerShell en Windows, configurable), que se ve como una sesión.
+- Sesión a pantalla completa (F11).
+- Botón rápido para cambiar el nivel de esfuerzo.
+
+## 1.0.0
+
+Primera versión pública.
+
+- Interfaz en español e inglés.
+- Windows x64 y ARM64; versiones experimentales para Linux y macOS.
+- Actualizaciones automáticas desde GitHub Releases, firmadas.
+- Lista de sesiones, planes, detalles, respuestas rápidas, consumo, gestión de MCP, temas y vista de chat.
