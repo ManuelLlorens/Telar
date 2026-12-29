@@ -21,12 +21,11 @@ Necesitas [Claude Code](https://code.claude.com/docs/es/setup) instalado y con l
 |---|---|---|
 | Windows 10/11, x64 o ARM64 | `…-setup.exe` | Probado en Windows 11 ARM64 |
 | Linux, x64 | `.AppImage` o `.deb` | Experimental |
-| macOS, Apple Silicon o Intel | `.dmg` | Experimental |
+| macOS | — | Sin instaladores de momento ([compílalo tú](CONTRIBUTING.md)) |
 
 Los instaladores **no están firmados**:
 
 - **Windows** muestra el aviso de SmartScreen: *Más información* → *Ejecutar de todas formas*.
-- **macOS** bloquea la app la primera vez: en *Ajustes del Sistema* → *Privacidad y seguridad*, pulsa *Abrir igualmente*.
 
 Telar busca versiones nuevas en GitHub y ofrece instalarlas; las actualizaciones van firmadas y se comprueban antes
 de instalarse. La búsqueda se puede desactivar en *Ajustes* → *Sistema*.
@@ -45,8 +44,9 @@ de instalarse. La búsqueda se puede desactivar en *Ajustes* → *Sistema*.
   segundo plano y servidores de desarrollo, con avisos e icono en la bandeja.
 - **Consumo** del plan y por proyecto.
 - **Cronología** de cada proyecto: cuándo trabajó o te esperó cada sesión, sus subagentes y órdenes en
-  segundo plano, los tokens y los commits.
-- **Servidores MCP y conectores**, a través de `claude mcp`.
+  segundo plano, el modelo y el esfuerzo de cada momento, los tokens y los commits.
+- **Configurar Claude**, para todos los proyectos o para uno: `CLAUDE.md`, memoria, permisos, skills y plugins,
+  hooks, subagentes, y servidores MCP y conectores.
 - **Aspecto**: temas claros y oscuros para la app y el terminal, que pueden seguir al sistema; vista opcional de la
   conversación como un chat. Interfaz en español e inglés.
 - **Sistema**: seguir en la bandeja, abrir al iniciar sesión, no suspender mientras hay trabajo.

@@ -21,12 +21,11 @@ Download Telar from [Releases](https://github.com/ManuelLlorens/Telar/releases/l
 |---|---|---|
 | Windows 10/11, x64 or ARM64 | `…-setup.exe` | Tested on Windows 11 ARM64 |
 | Linux, x64 | `.AppImage` or `.deb` | Experimental |
-| macOS, Apple Silicon or Intel | `.dmg` | Experimental |
+| macOS | — | No installers for now ([build it yourself](CONTRIBUTING.md)) |
 
 The builds are **not code signed**:
 
 - **Windows** shows a SmartScreen warning: *More info* → *Run anyway*.
-- **macOS** blocks the app the first time: open *System Settings* → *Privacy & Security* and choose *Open Anyway*.
 
 Telar checks GitHub for new versions and offers to install them; updates are signed and verified before
 installing. You can turn the check off in *Settings* → *System*.
@@ -44,8 +43,9 @@ installing. You can turn the check off in *Settings* → *System*.
   commands and development servers, with notifications and a tray icon.
 - **Usage** of your plan and by project.
 - **Timeline** of each project: when every session worked or waited for you, its subagents and background
-  commands, tokens and commits.
-- **MCP servers and connectors**, through `claude mcp`.
+  commands, the model and effort it was using, tokens and commits.
+- **Configure Claude**, for all projects or for one: `CLAUDE.md`, memory, permissions, skills and plugins, hooks,
+  subagents, and MCP servers and connectors.
 - **Looks**: dark and light themes for the app and the terminal, following the system if you want; an optional
   chat view of the conversation. Interface in English and Spanish.
 - **System**: keep running in the tray, open at login, don't sleep while there is work.

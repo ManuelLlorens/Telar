@@ -1,5 +1,11 @@
 # Novedades
 
+## Unreleased
+
+- La barra de debajo de la sesión muestra su modelo y esfuerzo, y una ruta larga ya no los aplasta.
+- De momento no hay instaladores de macOS.
+- Cronología: sobre la barra de cada sesión se ve el modelo y el esfuerzo de cada momento, con una marca en cada cambio.
+
 ## 1.3.1
 
 - Configurar Claude: el botón del lateral muestra lo común a todos, y el de cada proyecto solo lo suyo.

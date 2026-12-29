@@ -52,9 +52,9 @@ struct Shell {
 }
 
 /// Momento; tokens de salida, de entrada sin caché y leídos de ella; los de salida que fueron
-/// razonamiento, si el registro lo dice; y el esfuerzo (`EFFORTS`, o 0 si no consta).
-#[derive(Clone, Copy, Serialize)]
-struct Answer(i64, u64, u64, u64, Option<u64>, u8);
+/// razonamiento, si el registro lo dice; el esfuerzo (`EFFORTS`, o 0 si no consta); y el modelo.
+#[derive(Clone, Serialize)]
+struct Answer(i64, u64, u64, u64, Option<u64>, u8, String);
 
 const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
@@ -157,7 +157,9 @@ fn transcript(path: &Path) -> Transcript {
             // El del turno cuenta por encima del de la sesión.
             let effort = v["perTurnEffort"].as_str().or(v["effort"].as_str());
             let effort = effort.and_then(|e| EFFORTS.iter().position(|x| *x == e)).map_or(0, |i| i as u8 + 1);
-            (id.to_string(), Answer(at, n("output_tokens"), input, n("cache_read_input_tokens"), thinking, effort))
+            // Las respuestas que escribe el propio Claude Code llevan `<synthetic>`.
+            let model = v["message"]["model"].as_str().filter(|m| !m.starts_with('<')).unwrap_or_default();
+            (id.to_string(), Answer(at, n("output_tokens"), input, n("cache_read_input_tokens"), thinking, effort, model.to_string()))
         });
 
         for b in content.as_array().into_iter().flatten() {
@@ -237,7 +239,7 @@ impl Seen {
             times.push((e.at, e.after_wait));
             if let Some((id, a)) = e.answer {
                 if !self.answers.contains(&id) {
-                    let kept = own.entry(id).or_insert(a);
+                    let kept = own.entry(id).or_insert_with(|| a.clone());
                     (kept.1, kept.2, kept.3, kept.4) = (kept.1.max(a.1), kept.2.max(a.2), kept.3.max(a.3), kept.4.max(a.4));
                 }
             }

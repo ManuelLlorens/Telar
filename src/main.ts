@@ -1034,7 +1034,8 @@ function render() {
     for (const id of ["btw", "rewind", "effort", "remote", "details"]) $(id).hidden = !!current.shell;
     $("cwd").textContent = current.cwd;
     drawStacks(current.cwd);
-    $("model").textContent = modelName(current.model);
+    const effort = sessions.find((s) => s.id === current!.id)?.effort;
+    $("model").textContent = current.shell ? "" : [modelName(current.model), effort && (EFFORTS[effort as keyof typeof EFFORTS] ?? effort)].filter(Boolean).join(" · ");
     drawMemory();
     $("continue").hidden = !(current.failed && current.ready && current.state === "idle");
     $("restart").hidden = current.state !== "ended";

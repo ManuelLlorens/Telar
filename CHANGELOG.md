@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The bar under the session shows its model and effort, and a long path no longer squeezes them out.
+- No macOS installers for now.
+- Timeline: each session bar shows the model and effort it was using, and marks every change.
+
 ## 1.3.1
 
 - Configure Claude: the sidebar button shows what applies to all projects, and each project button only what belongs to it.

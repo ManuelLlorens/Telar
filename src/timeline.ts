@@ -4,8 +4,8 @@ import { ChevronRight, createElement } from "lucide";
 import { LANG, tr } from "./i18n";
 
 type Span = [number, number];
-/** Momento; tokens de salida, de entrada sin caché y leídos de ella; razonamiento, si consta; esfuerzo. */
-type Answer = [number, number, number, number, number | null, number];
+/** Momento; tokens de salida, de entrada sin caché y leídos de ella; razonamiento, si consta; esfuerzo; modelo. */
+type Answer = [number, number, number, number, number | null, number, string];
 /** Como los numera el lado nativo; 0 es que no consta. */
 const EFFORTS = ["sin dato", "bajo", "medio", "alto", "muy alto", "máximo"].map((e) => tr(e));
 interface Agent { label: string; segments: Span[]; answers: Answer[] }
@@ -40,6 +40,22 @@ const thinking = (answers: Answer[]) => {
   return `${number.format(thought(known))} (${Math.round((thought(known) / Math.max(sum(known, 1), 1)) * 100)} %)`;
 };
 const efforts = (answers: Answer[]) => [...new Set(answers.map((a) => a[5]))].filter(Boolean).sort().map((e) => EFFORTS[e]).join(", ") || "—";
+/** «claude-sonnet-5-6-20261001» → «Sonnet 5.6». */
+const modelName = (id: string) => {
+  const [family = "", ...version] = id.replace(/^claude-/, "").replace(/\[.*\]$|-\d{8}$/g, "").split("-");
+  return `${family.charAt(0).toUpperCase()}${family.slice(1)} ${version.join(".")}`.trim();
+};
+const models = (answers: Answer[]) => [...new Set(answers.map((a) => modelName(a[6])))].filter(Boolean).join(", ") || "—";
+/** Tramos seguidos con el mismo modelo y esfuerzo: desde cuándo, cuál y su nombre. */
+function runs(answers: Answer[]) {
+  const found: { at: number; text: string; level: number }[] = [];
+  for (const a of [...answers].sort((x, y) => x[0] - y[0])) {
+    if (!a[6]) continue;
+    const text = [modelName(a[6]), a[5] ? EFFORTS[a[5]] : ""].filter(Boolean).join(" · ");
+    if (found.at(-1)?.text !== text) found.push({ at: a[0], text, level: a[5] });
+  }
+  return found;
+}
 const total = (spans: Span[]) => spans.reduce((n, [a, b]) => n + b - a, 0);
 const all = (s: Session) => [s, ...s.agents].flatMap((x) => x.answers);
 const key = (cwd: string) => deps.root(cwd).replace(/[\\/]+$/, "").toLowerCase();
@@ -250,7 +266,7 @@ function draw() {
   };
   const agentBar = (s: Session, a: Agent, top: number, h: number) => {
     for (const [c, d] of a.segments) {
-      bar(c, d, top, h, "agent", `${tr("Subagente: {name}", { name: a.label })}\n${when(c)} · ${length(d - c)}\n${tr("{n} tokens de salida", { n: number.format(sum(a.answers, 1)) })}`, s.id);
+      bar(c, d, top, h, "agent", `${tr("Subagente: {name}", { name: a.label })}\n${when(c)} · ${length(d - c)}\n${tr("{n} tokens de salida", { n: number.format(sum(a.answers, 1)) })}\n${models(a.answers)}`, s.id);
     }
   };
   const shellBar = (s: Session, b: Shell, top: number, h: number) => bar(b.start, b.end, top, h, b.unknown ? "shell unknown" : "shell",
@@ -258,6 +274,24 @@ function draw() {
   const below = (s: Session) => {
     for (const a of s.agents) agentBar(s, a, y + 21, 6);
     for (const b of s.shells) shellBar(s, b, y + 29, 4);
+  };
+  // Sobre la barra, con qué modelo y esfuerzo iba en cada momento. El nombre solo sale si cabe
+  // hasta el siguiente cambio y no pisa al anterior (plegadas, comparten línea).
+  let written = -Infinity, writtenAt = 0;
+  const settings = (s: Session, a: number, b: number, tip: string) => {
+    const list = runs(s.answers.filter((x) => x[0] >= a && x[0] <= b));
+    list.forEach((r, i) => {
+      // El primero vale desde el principio del tramo.
+      const x = px(i ? r.at : a), next = px(list[i + 1]?.at ?? b);
+      const full = `${tip}\n${r.text}`;
+      svg(g, "rect", { x, y: y + 4, width: Math.max(next - x, 0), height: 14, class: "run" }, full, s.id);
+      if (i) svg(g, "line", { x1: x, x2: x, y1: y + 2, y2: y + 20, class: "change" });
+      const at = Math.max(x, LEFT) + 4;
+      if (writtenAt !== y) { written = -Infinity; writtenAt = y; }
+      if (next - at < r.text.length * 5.4 || at < written) return;
+      write(g, at, y + 14.5, r.text, "setting", full, s.id);
+      written = at + r.text.length * 5.8;
+    });
   };
   for (const s of sessions) {
     svg(root, "line", { x1: 0, x2: width, y1: y + 3, y2: y + 3, class: "rule" });
@@ -274,6 +308,7 @@ function draw() {
         tr("Esfuerzo {level}", { level: efforts(answered) })].join("\n");
       bar(a, b, y + 4, 14, "session", tip, s.id);
       for (const [c, d] of inside) bar(c, d, y + 4, 14, "work", tip, s.id);
+      settings(s, a, b, tip);
     }
     // Plegadas, todas comparten línea.
     if (folded) { below(s); y -= SEP / 2 + 2; continue; }
@@ -314,7 +349,7 @@ function summary(sessions: Session[]) {
   }));
   const table = document.createElement("table");
   const head = table.createTHead().insertRow();
-  for (const h of [tr("Sesión"), tr("Inicio"), tr("Claude trabajando"), tr("Salida"), tr("Nuevos"), tr("De caché"), tr("Razonamiento"), tr("Esfuerzo"), tr("Subagentes"), tr("Segundo plano")]) {
+  for (const h of [tr("Sesión"), tr("Inicio"), tr("Claude trabajando"), tr("Salida"), tr("Nuevos"), tr("De caché"), tr("Razonamiento"), tr("Modelo"), tr("Esfuerzo"), tr("Subagentes"), tr("Segundo plano")]) {
     head.append(deps.el("th", "", h));
   }
   const body = table.createTBody();
@@ -324,7 +359,7 @@ function summary(sessions: Session[]) {
     open.dataset.session = s.id;
     row.insertCell().append(open);
     const a = all(s);
-    for (const cell of [when(s.segments[0][0]), length(total(s.work)), number.format(sum(a, 1)), number.format(sum(a, 2)), number.format(sum(a, 3)), thinking(a), efforts(a), s.agents.length, s.shells.length]) {
+    for (const cell of [when(s.segments[0][0]), length(total(s.work)), number.format(sum(a, 1)), number.format(sum(a, 2)), number.format(sum(a, 3)), thinking(a), models(a), efforts(a), s.agents.length, s.shells.length]) {
       row.insertCell().textContent = String(cell);
     }
   }

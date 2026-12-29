@@ -418,6 +418,8 @@ main { container-type: inline-size; }
 #info .modes { flex: none; margin-left: auto; }
 #engine:empty { display: none; }
 #info > #engine { flex: none; }
+#info > #model { flex: none; color: var(--text); }
+#model:empty { display: none; }
 /* Mientras la sesión trabaja, el aro de la tarea en marcha gira. */
 .card.busy .plan .in_progress::before, #panel.busy .plan .in_progress::before { background: none; border-color: var(--work) var(--work) transparent; animation: spin 1s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .plan .in_progress::before { animation: none !important; } }
@@ -565,6 +567,9 @@ main { container-type: inline-size; }
 #c-chart .commit { fill: var(--text); }
 #c-chart rect.thinking { fill: var(--claude); }
 #c-chart rect.work { fill: var(--work); }
+#c-chart rect.run { fill: transparent; }
+#c-chart line.change { stroke: var(--text); stroke-width: 1.5; }
+#c-chart text.setting { fill: var(--text); font-size: 10px; font-weight: 600; paint-order: stroke; stroke: var(--side); stroke-width: 3px; stroke-linejoin: round; }
 #c-chart rect.session { fill: var(--work); fill-opacity: 0.35; }
 #c-chart rect.agent { fill: var(--wait); }
 #c-chart rect.shell { fill: var(--ready); }
