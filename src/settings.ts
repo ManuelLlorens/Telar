@@ -101,6 +101,7 @@ function apply() {
   root.style.colorScheme = look.light ? "light" : "dark";
   root.style.setProperty("--term-bg", currentTheme().background!);
   root.classList.toggle("oled", look === APP_THEMES.oled);
+  root.classList.toggle("light", look.light);
   // La barra de título va a juego; siguiendo a Windows hay que soltarla o no se ve su cambio.
   const wanted = settings.mode === "system" ? null : look.light ? "light" : "dark";
   if (wanted !== windowTheme) {

@@ -242,7 +242,7 @@ function copy(term: Terminal) {
 }
 
 /** Cómo se pidió ver cada sesión, para repetirlo al reanudarla. */
-const views: Record<string, Pick<NewOptions, "fullscreen" | "focus">> = JSON.parse(localStorage.getItem("views") ?? "{}");
+const views: Record<string, Pick<NewOptions, "fullscreen" | "focus" | "effort">> = JSON.parse(localStorage.getItem("views") ?? "{}");
 
 async function openTab(
   s: { id: string; cwd: string; title: string; model?: string | null }, resume: boolean, beside = false, chosen: NewOptions = {},
@@ -263,10 +263,13 @@ async function openTab(
   unfolded.add(groupKey(s.cwd));
   if (showArchived) { showArchived = false; setArchived(s.id, false); }
 
-  if (chosen.fullscreen || chosen.focus) {
-    views[s.id] = { fullscreen: chosen.fullscreen, focus: chosen.focus };
+  if (chosen.fullscreen || chosen.focus || chosen.effort) {
+    views[s.id] = { fullscreen: chosen.fullscreen, focus: chosen.focus, effort: chosen.effort };
     localStorage.setItem("views", JSON.stringify(views));
   }
+  // Al reanudar vale el último nivel usado, que puede haberse cambiado desde que se creó.
+  const view = { ...views[s.id] };
+  if (view.effort) view.effort = sessions.find((x) => x.id === s.id)?.effort ?? view.effort;
   const key = crypto.randomUUID();
   const { term, fit, head, pane } = makeTerm(key);
   const tab: Tab = { failed: sessions.find((x) => x.id === s.id)?.failed, question: sessions.find((x) => x.id === s.id)?.question, key, id: s.id, cwd: s.cwd, title: s.title, model: s.model ?? null, pid: 0, used: Date.now(), since: Date.now(), state: "busy", mascot: settings.mascot, skin: settings.skins ? settings.skinSent : undefined, ready: false, unread: false, term, fit, head, el: pane };
@@ -280,7 +283,7 @@ async function openTab(
   try {
     tab.pid = await invoke<number>("term_open", {
       key, sessionId: s.id, resume, cwd: s.cwd,
-      options: { plan: settings.plan, remote: settings.remoteControl, phonePush: settings.phonePush, mascot: settings.mascot, skins: settings.skins, chat: settings.chat, light: lightTerminal(), claudeTheme: claudeTheme(), ...views[s.id], ...chosen }, cols: term.cols, rows: term.rows, output,
+      options: { plan: settings.plan, remote: settings.remoteControl, phonePush: settings.phonePush, mascot: settings.mascot, skins: settings.skins, chat: settings.chat, light: lightTerminal(), claudeTheme: claudeTheme(), ...view, ...chosen }, cols: term.cols, rows: term.rows, output,
     });
     // El tamaño pudo cambiar mientras arrancaba el proceso.
     void invoke("term_resize", { key, cols: term.cols, rows: term.rows });
@@ -1375,6 +1378,18 @@ $("effort").onclick = () => {
       if (current?.state !== "idle") return;
       command(current, `/effort ${level}`);
       current.effort = level === "auto" ? undefined : level;
+      current.term.focus();
+    };
+    return item;
+  }), el("hr"),
+  // Ultracode no es un nivel: se suma al elegido y solo dura lo que la sesión.
+  ...([[tr("Activar ultracode"), "/effort ultracode"], [tr("Desactivar ultracode"), "/effort ultracode off"]]).map(([text, order]) => {
+    const item = el("button", "", text);
+    item.title = tr("Claude reparte cada tarea entre varios agentes. Gasta bastante más.");
+    item.onclick = () => {
+      menu.hidePopover();
+      if (current?.state !== "idle") return;
+      command(current, order);
       current.term.focus();
     };
     return item;

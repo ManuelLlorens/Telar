@@ -90,6 +90,9 @@ struct Options {
     claude_theme: String,
     model: Option<String>,
     permission: Option<String>,
+    /// Solo para esta sesión: `--effort` no cambia el nivel guardado.
+    #[serde(default)]
+    effort: Option<String>,
     /// Vacío: Claude elige el nombre.
     worktree: Option<String>,
     /// Pedidas para esta sesión; sin marcar, manda la configuración de Claude Code.
@@ -104,7 +107,7 @@ fn arguments(o: &Options) -> Res<Vec<String>> {
     let mut args = vec![];
     let mut add = |a: &[&str]| args.extend(a.iter().map(|s| s.to_string()));
     let safe = |v: &str| !v.starts_with('-') && v.chars().all(|c| c.is_ascii_alphanumeric() || "-_.[]".contains(c));
-    for v in [&o.model, &o.permission, &o.worktree].into_iter().flatten() {
+    for v in [&o.model, &o.permission, &o.effort, &o.worktree].into_iter().flatten() {
         if !safe(v) {
             let why = tr("solo letras sin acentos, números, guiones y puntos", "only unaccented letters, numbers, hyphens and dots");
             return Err(format!("{}: «{v}» ({why}).", tr("Valor no válido", "Invalid value")));
@@ -119,6 +122,9 @@ fn arguments(o: &Options) -> Res<Vec<String>> {
     }
     if let Some(model) = o.model.as_deref().filter(|m| !m.is_empty()) {
         add(&["--model", model]);
+    }
+    if let Some(effort) = o.effort.as_deref().filter(|e| !e.is_empty()) {
+        add(&["--effort", effort]);
     }
     let chosen = o.permission.as_deref().filter(|p| !p.is_empty());
     if let Some(mode) = chosen.or((o.plan == "approve").then_some("plan")) {
@@ -503,7 +509,7 @@ mod tests {
     fn builds_session_arguments() {
         let mut o = Options {
             plan: "approve".into(), remote: true, phone_push: false, mascot: String::new(), skins: false, chat: false, light: false, claude_theme: String::new(),
-            model: Some("opus".into()), permission: Some(String::new()), worktree: Some(String::new()),
+            model: Some("opus".into()), permission: Some(String::new()), effort: None, worktree: Some(String::new()),
             fullscreen: false, focus: true,
         };
         let a = arguments(&o).unwrap();

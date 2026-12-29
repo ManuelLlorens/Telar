@@ -8,9 +8,11 @@
   </head>
   <body>
     <aside>
-      <button id="new" data-icon="Plus">Nueva sesión</button>
-      <label class="search" data-icon="Search"><input id="search" type="search" placeholder="Buscar sesiones" aria-label="Buscar sesiones" spellcheck="false" /></label>
-      <button id="plans" data-icon="ListChecks" title="Planes de las sesiones activas (Ctrl+Mayús+P)" aria-pressed="false">Planes</button>
+      <div class="top">
+        <button id="new" data-icon="Plus" title="Nueva sesión (Ctrl+Mayús+N)" aria-label="Nueva sesión"></button>
+        <label class="search" data-icon="Search"><input id="search" type="search" placeholder="Buscar sesiones" aria-label="Buscar sesiones" spellcheck="false" /></label>
+        <button id="plans" data-icon="ListChecks" title="Planes de las sesiones activas (Ctrl+Mayús+P)" aria-label="Planes de las sesiones activas" aria-pressed="false"></button>
+      </div>
       <div class="tools">
         <span>Proyectos</span>
         <button class="ib" id="archived" data-icon="Archive" title="Ver archivadas" aria-label="Ver archivadas" hidden></button>
@@ -158,44 +160,80 @@
           </div>
           <div class="preview-slot"></div>
           </section>
-          <section role="tabpanel" id="p-sessions" aria-labelledby="t-sessions" hidden>
-            <h3>Al trabajar</h3>
-            <label title="Se aplica a los terminales que abras después.">Plan de trabajo <select id="s-plan"><option value="free">Cuando Claude quiera</option><option value="always">Pedirlo siempre</option><option value="approve">Aprobarlo antes de actuar</option></select></label>
-            <label title="Se aplica a los terminales que abras después. Son proyectos de terceros que se descargan al elegirlos.">Mascota <select id="s-mascot"><option value="">Ninguna</option><option value="clawd">busy-clawd</option><option value="clawd-buddy">Clawd Buddy · gasta tokens si chateas</option><option value="crab-buddy">Crab Buddy (cangrejo)</option><option value="clawd-pet">Clawd Pet · gasta tokens con sus ideas</option><option value="busy-clawd-terminal">busy-clawd para terminal</option></select></label>
-            <p id="s-mascot-note" class="hint" role="status"></p>
-            <h3>Al arrancar y cerrar</h3>
-            <label>Reabrir las sesiones al arrancar <input id="s-restore" type="checkbox" /></label>
-            <label title="Libera memoria: cierra el terminal de las que están paradas y no se ven. Se reanudan con un clic. 0 para no cerrar nunca.">Cerrar las que no uses a los (min) <input id="s-closeIdle" type="number" min="0" max="1440" /></label>
-            <h3>Archivo</h3>
-            <label title="Van a la papelera y desaparecen también de Claude Code. 0 para no borrar nunca.">Borrar las archivadas a los (días) <input id="s-deleteArchived" type="number" min="0" max="3650" /></label>
+          <section role="tabpanel" id="p-sessions" aria-labelledby="t-sessions" class="sets" hidden>
+            <div class="set">
+              <h3>Al trabajar</h3>
+              <div>
+                <label title="Se aplica a los terminales que abras después.">Plan de trabajo <select id="s-plan"><option value="free">Cuando Claude quiera</option><option value="always">Pedirlo siempre</option><option value="approve">Aprobarlo antes de actuar</option></select></label>
+                <label title="Se aplica a los terminales que abras después. Son proyectos de terceros que se descargan al elegirlos.">Mascota <select id="s-mascot"><option value="">Ninguna</option><option value="clawd">busy-clawd</option><option value="clawd-buddy">Clawd Buddy · gasta tokens si chateas</option><option value="crab-buddy">Crab Buddy (cangrejo)</option><option value="clawd-pet">Clawd Pet · gasta tokens con sus ideas</option><option value="busy-clawd-terminal">busy-clawd para terminal</option></select></label>
+                <p id="s-mascot-note" class="hint" role="status"></p>
+              </div>
+            </div>
+            <div class="set">
+              <h3>Al arrancar y cerrar</h3>
+              <div>
+                <label>Reabrir las sesiones al arrancar <input id="s-restore" type="checkbox" /></label>
+                <label title="Libera memoria: cierra el terminal de las que están paradas y no se ven. Se reanudan con un clic. 0 para no cerrar nunca.">Cerrar las que no uses a los (min) <input id="s-closeIdle" type="number" min="0" max="1440" /></label>
+              </div>
+            </div>
+            <div class="set">
+              <h3>Archivo</h3>
+              <div>
+                <label title="Van a la papelera y desaparecen también de Claude Code. 0 para no borrar nunca.">Borrar las archivadas a los (días) <input id="s-deleteArchived" type="number" min="0" max="3650" /></label>
+              </div>
+            </div>
           </section>
-          <section role="tabpanel" id="p-system" aria-labelledby="t-system" hidden>
-            <h3>Ventana</h3>
-            <label title="La ventana se oculta junto al reloj y las sesiones siguen trabajando.">Al cerrar, seguir en la bandeja <input id="s-closeToTray" type="checkbox" /></label>
-            <label title="Trae Telar delante desde cualquier programa; si ya lo está, lo oculta.">Atajo para mostrar u ocultar <select id="s-shortcut"><option value="">Ninguno</option><option value="Ctrl+Alt+T">Ctrl+Alt+T</option><option value="Ctrl+Shift+Space">Ctrl+Mayús+Espacio</option><option value="Ctrl+Alt+Space">Ctrl+Alt+Espacio</option></select></label>
-            <label>Abrir al iniciar sesión <input id="s-autostart" type="checkbox" /></label>
-            <p id="s-autostart-error" class="hint" role="alert"></p>
-            <h3>Avisos</h3>
-            <label>Avisar si una sesión espera o termina <input id="s-notify" type="checkbox" /></label>
-            <h3>Energía</h3>
-            <label title="La pantalla puede apagarse. Cerrar la tapa sigue suspendiendo.">No suspender el PC <select id="s-keepAwake"><option value="never">Nunca</option><option value="busy">Si trabajan o te esperan</option><option value="open">Con terminales abiertos</option></select></label>
-            <label class="windows-only">Sin enchufar <select id="s-minBattery"><option value="0">Tampoco suspender</option><option value="30">Solo con más del 30 %</option><option value="101">Dejar que se suspenda</option></select></label>
-            <h3>Actualizaciones</h3>
-            <label>Buscar versiones nuevas automáticamente <input id="s-autoUpdate" type="checkbox" /></label>
-            <button type="button" id="s-update-check">Buscar ahora</button>
-            <p id="s-update-note" class="hint" role="status"></p>
-            <h3>Acerca de Telar</h3>
-            <nav class="links">
-            <a data-url="https://github.com/ManuelLlorens/Telar" href="#">Repositorio</a>
-            <a data-url="https://github.com/ManuelLlorens/Telar/issues" href="#">Informar de un error</a>
-            <a data-url="https://github.com/ManuelLlorens/Telar/releases" href="#">Versiones</a>
-            <a data-url="https://github.com/ManuelLlorens/Telar/blob/main/LICENSE" href="#">Licencia MIT</a>
-            </nav>
+          <section role="tabpanel" id="p-system" aria-labelledby="t-system" class="sets" hidden>
+            <div class="set">
+              <h3>Ventana</h3>
+              <div>
+                <label title="La ventana se oculta junto al reloj y las sesiones siguen trabajando.">Al cerrar, seguir en la bandeja <input id="s-closeToTray" type="checkbox" /></label>
+                <label title="Trae Telar delante desde cualquier programa; si ya lo está, lo oculta.">Atajo para mostrar u ocultar <select id="s-shortcut"><option value="">Ninguno</option><option value="Ctrl+Alt+T">Ctrl+Alt+T</option><option value="Ctrl+Shift+Space">Ctrl+Mayús+Espacio</option><option value="Ctrl+Alt+Space">Ctrl+Alt+Espacio</option></select></label>
+                <label>Abrir al iniciar sesión <input id="s-autostart" type="checkbox" /></label>
+                <p id="s-autostart-error" class="hint" role="alert"></p>
+              </div>
+            </div>
+            <div class="set">
+              <h3>Avisos</h3>
+              <div>
+                <label>Avisar si una sesión espera o termina <input id="s-notify" type="checkbox" /></label>
+              </div>
+            </div>
+            <div class="set">
+              <h3>Energía</h3>
+              <div>
+                <label title="La pantalla puede apagarse. Cerrar la tapa sigue suspendiendo.">No suspender el PC <select id="s-keepAwake"><option value="never">Nunca</option><option value="busy">Si trabajan o te esperan</option><option value="open">Con terminales abiertos</option></select></label>
+                <label class="windows-only">Sin enchufar <select id="s-minBattery"><option value="0">Tampoco suspender</option><option value="30">Solo con más del 30 %</option><option value="101">Dejar que se suspenda</option></select></label>
+              </div>
+            </div>
+            <div class="set">
+              <h3>Actualizaciones</h3>
+              <div>
+                <label>Buscar versiones nuevas automáticamente <input id="s-autoUpdate" type="checkbox" /></label>
+                <div class="action"><p id="s-update-note" class="hint" role="status"></p><button type="button" id="s-update-check">Buscar ahora</button><button type="button" id="s-update-install" class="primary" data-icon="Download" hidden><span></span></button></div>
+              </div>
+            </div>
+            <div class="set">
+              <h3>Acerca de Telar</h3>
+              <div>
+                <nav class="links">
+                <a data-url="https://github.com/ManuelLlorens/Telar" href="#">Repositorio</a>
+                <a data-url="https://github.com/ManuelLlorens/Telar/issues" href="#">Informar de un error</a>
+                <a data-url="https://github.com/ManuelLlorens/Telar/releases" href="#">Versiones</a>
+                <a data-url="https://github.com/ManuelLlorens/Telar/blob/main/LICENSE" href="#">Licencia MIT</a>
+                </nav>
+              </div>
+            </div>
           </section>
-          <section role="tabpanel" id="p-mobile" aria-labelledby="t-mobile" hidden>
-            <label title="Se aplica a los terminales que abras después.">Control remoto en las sesiones <input id="s-remoteControl" type="checkbox" /></label>
-            <label title="Se aplica a los terminales que abras después.">Avisar al móvil si Claude te espera <input id="s-phonePush" type="checkbox" /></label>
-            <p class="hint">Con Control remoto, las peticiones de permiso se aprueban en la app de Claude o en claude.ai/code. Necesita una cuenta de pago de Claude.</p>
+          <section role="tabpanel" id="p-mobile" aria-labelledby="t-mobile" class="sets" hidden>
+            <div class="set">
+              <h3>Control remoto</h3>
+              <div>
+                <label title="Se aplica a los terminales que abras después.">Control remoto en las sesiones <input id="s-remoteControl" type="checkbox" /></label>
+                <label title="Se aplica a los terminales que abras después.">Avisar al móvil si Claude te espera <input id="s-phonePush" type="checkbox" /></label>
+                <p class="hint">Con Control remoto, las peticiones de permiso se aprueban en la app de Claude o en claude.ai/code. Necesita una cuenta de pago de Claude.</p>
+              </div>
+            </div>
           </section>
       </form>
       <footer><button id="s-reset">Restablecer</button><button form="s-form" class="primary">Listo</button></footer>
@@ -205,6 +243,7 @@
         <h2 id="n-title">Nueva sesión</h2>
         <div class="folder"><span id="n-folder"></span><button type="button" id="n-pick">Cambiar carpeta</button></div>
         <label>Modelo <select id="n-model"><option value="">Predeterminado</option><option value="fable">Fable</option><option value="opus">Opus</option><option value="opusplan">Opus Plan</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option></select></label>
+        <label>Esfuerzo <select id="n-effort"><option value="">Predeterminado</option><option value="low">Bajo</option><option value="medium">Medio</option><option value="high">Alto</option><option value="xhigh">Muy alto</option><option value="max">Máximo</option></select></label>
         <label>Permisos <select id="n-permission"><option value="">Predeterminados</option><option value="manual">Preguntar siempre</option><option value="acceptEdits">Aceptar las ediciones</option><option value="plan">Solo planificar</option><option value="auto">Automático</option></select></label>
         <label title="Claude Code dibuja como un editor: sin parpadeo y con la caja de escribir fija abajo. Sin marcar, lo que tengas en Claude Code.">Pantalla completa <input id="n-fullscreen" type="checkbox" /></label>
         <label title="Solo tu último mensaje, un resumen de lo que hace y la respuesta. Necesita pantalla completa.">Vista focus <input id="n-focus" type="checkbox" /></label>

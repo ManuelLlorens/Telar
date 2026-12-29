@@ -1,12 +1,18 @@
 # Changelog
 
+## 1.1.1
+
+- Settings redesigned: full width, grouped sections and aligned controls.
+- Sidebar header in one line: new session, search and plans.
+- White text on accent buttons in light themes.
+- Effort level can be chosen when creating a session.
+- Ultracode on and off from the effort button.
+- The update button also shows in Settings, and looks like a button.
+
 ## 1.1.0
 
 - Project timeline: sessions, subagents, background commands, tokens (thinking included, by effort level) and commits over time.
-
-## Unreleased
-
-- Project timeline, opened from each project and already filtered; its sessions can be collapsed.
+- The timeline opens from each project, already filtered; its sessions can be collapsed.
 - System terminal in any project folder (PowerShell on Windows, configurable), shown like a session.
 - Full screen for a session (F11).
 - Quick button to change the effort level.
