@@ -1,5 +1,11 @@
 # Novedades
 
+## 1.2.1
+
+- Cronología: chevrones en las secciones de debajo del gráfico.
+- Cronología: las sesiones salen plegadas.
+- El texto de los botones de órdenes en segundo plano y de servidores queda centrado en vertical.
+
 ## 1.2.0
 
 - Al actualizar se pueden reabrir las sesiones que estaban trabajando y pedirles que continúen.

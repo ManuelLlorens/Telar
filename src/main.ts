@@ -1191,13 +1191,13 @@ function serverButtons(ports: number[]) {
   if (!ports.length) return [];
   const b = el("button", "devserver") as HTMLButtonElement;
   if (ports.length === 1) {
-    b.append(icon("Globe"), `:${ports[0]}`);
+    b.append(icon("Globe"), el("span", "", `:${ports[0]}`));
     b.title = tr("Abrir {url}", { url: `http://localhost:${ports[0]}` });
     b.onclick = () => openServer(ports[0]);
     return [b];
   }
   const menu = $("servers-menu");
-  b.append(icon("Globe"), tr("{n} servidores ▾", { n: ports.length }));
+  b.append(icon("Globe"), el("span", "", tr("{n} servidores ▾", { n: ports.length })));
   b.title = ports.map((p) => `localhost:${p}`).join("\n");
   b.popoverTargetElement = menu;
   b.onclick = () => {
@@ -1544,7 +1544,7 @@ function renderShells(id: string) {
   const sig = JSON.stringify([id, list.map((b) => [b.id, b.progress])]);
   if (sig === shellsSig) return;
   shellsSig = sig;
-  button.replaceChildren(icon("SquareTerminal"), String(list.length));
+  button.replaceChildren(icon("SquareTerminal"), el("span", "", String(list.length)));
   button.title = commandCount(list.length);
   $("shells-menu").replaceChildren(...list.map((b) => {
     const item = el("button", "", b.progress == null ? b.label : `${b.label} · ${b.progress} %`);

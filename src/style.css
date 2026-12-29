@@ -389,6 +389,8 @@ main { container-type: inline-size; }
 #servers { display: flex; gap: 6px; }
 .devserver { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--ready) !important; color: var(--ready); }
 .devserver svg { width: 15px; height: 15px; }
+/* Se centra lo que se ve de las cifras, no la caja de la línea, que las deja bajas. */
+.devserver span { text-box: trim-both cap alphabetic; }
 /* Alto y línea fijos: así el texto queda centrado con el icono en botones y avisos. */
 .devserver { box-sizing: border-box; height: 28px; padding: 0 9px; font-size: 13px; line-height: 16px; white-space: nowrap; }
 .devservers { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; }
@@ -533,6 +535,11 @@ main { container-type: inline-size; }
 #timeline-dialog .zoom #c-reset { padding: 0 10px; }
 #timeline-dialog .zoom button:disabled { opacity: 0.4; cursor: default; }
 #c-wrap { position: relative; }
+/* El chevrón de la app en lugar del triángulo del sistema. */
+#timeline-dialog summary { display: flex; align-items: center; gap: 4px; list-style: none; cursor: pointer; }
+#timeline-dialog summary::-webkit-details-marker { display: none; }
+#timeline-dialog summary svg { width: 16px; height: 16px; }
+#timeline-dialog details[open] > summary svg { transform: rotate(90deg); }
 /* Solo salen si queda gráfico por ese lado: indican que lo hay y llevan hasta él. */
 #c-wrap .more { position: absolute; top: 1px; bottom: 0; width: 30px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 0; }
 #c-wrap .more svg { width: 20px; height: 20px; }

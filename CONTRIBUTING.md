@@ -4,7 +4,7 @@ Issues and pull requests are welcome, in English or Spanish.
 
 ```sh
 npm install
-npm run tauri dev
+npm run tauri dev    # or `npm run prueba`, alongside an installed Telar
 ```
 
 Before sending a pull request:

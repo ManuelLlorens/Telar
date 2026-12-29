@@ -88,6 +88,7 @@ Requisitos: Node 22+, Rust (estable) y los [requisitos de Tauri](https://tauri.a
 ```sh
 npm install
 npm run tauri dev      # desarrollo
+npm run prueba         # desarrollo, sin cerrar el Telar instalado
 npm run tauri build    # instaladores en src-tauri/target/release/bundle
 ```
 

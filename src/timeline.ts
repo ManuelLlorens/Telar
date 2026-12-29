@@ -57,7 +57,8 @@ const project = () => get<HTMLSelectElement>("c-project").value;
 /** Con las sesiones plegadas, el proyecto entero cabe en una línea. */
 let folded = localStorage.getItem("timelineFolded") === "1";
 /** Sesiones plegadas una a una: sin sus subagentes ni sus órdenes en segundo plano. */
-const shut = new Set<string>(JSON.parse(localStorage.getItem("timelineShut") ?? "[]"));
+// Las sesiones salen plegadas: se recuerdan las que se han desplegado.
+const opened = new Set<string>(JSON.parse(localStorage.getItem("timelineOpen") ?? "[]"));
 const nested = (s: Session) => s.agents.length + s.shells.length;
 /** Proyecto desde el que se ha abierto. */
 let wanted = "";
@@ -155,10 +156,10 @@ function draw() {
   get("c-right").hidden = to >= scale.end - 500;
   const width = Math.max(chart.clientWidth, 560), plot = width - LEFT - 12;
   const px = (t: number) => LEFT + ((scale.to(t) - from) / (to - from)) * plot;
-  const lanes = folded ? 1 : sessions.reduce((n, s) => n + 1 + (shut.has(s.id) ? 0 : nested(s)), 0);
+  const lanes = folded ? 1 : sessions.reduce((n, s) => n + 1 + (opened.has(s.id) ? nested(s) : 0), 0);
   // Plegada, lo que lanzó una sesión va en dos carriles bajo su barra.
   const under = (s: Session) => (nested(s) ? UNDER : 0);
-  const extra = folded ? Math.max(...sessions.map(under)) : sessions.reduce((n, s) => n + (shut.has(s.id) ? under(s) : 0), 0);
+  const extra = folded ? Math.max(...sessions.map(under)) : sessions.reduce((n, s) => n + (opened.has(s.id) ? 0 : under(s)), 0);
   const height = TOP + lanes * ROW + (folded ? 1 : sessions.length) * SEP + extra + 12;
   get("c-fold").setAttribute("aria-expanded", String(!folded));
   get("c-fold").replaceChildren(createElement(ChevronRight), `${tr("Sesiones")} (${sessions.length})`);
@@ -222,7 +223,7 @@ function draw() {
   };
   const chevron = (s: Session) => {
     if (!nested(s)) return;
-    const closed = shut.has(s.id);
+    const closed = !opened.has(s.id);
     const tip = closed ? tr("Desplegar la sesión") : tr("Plegar la sesión");
     // El mismo chevrón de Lucide que en el resto de la app: a la derecha o, abierto, hacia abajo.
     svg(root, "path", { d: closed ? `M2 ${y + 7}l4 4-4 4` : `M0 ${y + 9}l4 4 4-4`, class: "mark" });
@@ -257,7 +258,7 @@ function draw() {
     }
     // Plegadas, todas comparten línea.
     if (folded) { below(s); y -= SEP / 2 + 2; continue; }
-    if (shut.has(s.id)) { below(s); y += ROW + under(s) + SEP / 2 - 2; continue; }
+    if (!opened.has(s.id)) { below(s); y += ROW + under(s) + SEP / 2 - 2; continue; }
     y += ROW;
     for (const a of s.agents) {
       label(a.label, s, true);
@@ -431,8 +432,8 @@ export function initTimeline(d: Deps) {
     drag = undefined;
     if (!done || done.moved) return;
     if (done.fold) {
-      if (!shut.delete(done.fold)) shut.add(done.fold);
-      localStorage.setItem("timelineShut", JSON.stringify([...shut]));
+      if (!opened.delete(done.fold)) opened.add(done.fold);
+      localStorage.setItem("timelineOpen", JSON.stringify([...opened]));
       draw();
     } else if (done.session) open(done.session);
   };

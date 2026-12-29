@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1
+
+- Timeline: chevrons on the sections below the chart.
+- Timeline: sessions start collapsed.
+- The text in the background commands and server buttons is vertically centred.
+
 ## 1.2.0
 
 - Updating can reopen the sessions that were working and ask them to continue.
