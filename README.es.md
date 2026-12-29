@@ -35,6 +35,8 @@ de instalarse. La búsqueda se puede desactivar en *Ajustes* → *Sistema*.
 
 - **Sesiones**: se reabren al arrancar, se renombran y se buscan por lo que se dijo en ellas; al crearlas se eligen
   modelo, permisos y, en repositorios, un *worktree* propio. Proyectos favoritos, archivo y limpieza.
+- **Terminales y cronología**: un terminal del sistema en la carpeta de cualquier proyecto, junto a tus sesiones, y
+  una cronología de cuándo trabajó cada sesión del proyecto y lo que gastó.
 - **Planes**: la lista de tareas de cada sesión activa, sin ver el terminal.
 - **Detalles**: dónde iba cada sesión, sus imágenes, archivos, enlaces y diffs; comenta líneas y envíaselas a Claude.
 - **Respuestas rápidas** a las preguntas de Claude, **preguntas rápidas** con `/btw`, restaurar y control remoto desde

@@ -204,6 +204,31 @@ fn term_open(
     spawn_terminal(app, &terms, key, cmd, cols, rows, output)
 }
 
+/// El intérprete que se abre si no se elige otro.
+fn default_shell() -> String {
+    if cfg!(windows) {
+        // PowerShell 7 si está instalado; el de Windows siempre está.
+        let modern = std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("pwsh.exe").is_file()));
+        return if modern { "pwsh.exe" } else { "powershell.exe" }.into();
+    }
+    std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into())
+}
+
+/// Un terminal del sistema en la carpeta de un proyecto.
+#[tauri::command(async)]
+fn shell_open(app: AppHandle, terms: State<Terms>, key: String, cwd: String, program: String, cols: u16, rows: u16, output: Channel<InvokeResponseBody>) -> Res<u32> {
+    if !Path::new(&cwd).is_dir() {
+        return Err(format!("{}: {cwd}", tr("La carpeta ya no existe", "The folder no longer exists")));
+    }
+    let program = if program.is_empty() { default_shell() } else { program };
+    let mut cmd = CommandBuilder::new(&program);
+    // Como al abrir un terminal a mano, con el perfil de inicio de sesión.
+    #[cfg(unix)]
+    cmd.arg("-l");
+    prepare(&mut cmd, cwd);
+    spawn_terminal(app, &terms, key, cmd, cols, rows, output)
+}
+
 /// Variables con las que una sesión de Claude identifica a sus procesos hijos.
 fn inherited(name: &std::ffi::OsStr) -> bool {
     // Si Telar se lanzó desde otra sesión de Claude, no heredar su identidad.
@@ -213,6 +238,11 @@ fn inherited(name: &std::ffi::OsStr) -> bool {
 
 fn claude_command(cwd: impl AsRef<std::ffi::OsStr>) -> CommandBuilder {
     let mut cmd = CommandBuilder::new("claude");
+    prepare(&mut cmd, cwd);
+    cmd
+}
+
+fn prepare(cmd: &mut CommandBuilder, cwd: impl AsRef<std::ffi::OsStr>) {
     cmd.cwd(cwd);
     for (k, _) in std::env::vars_os() {
         if inherited(&k) {
@@ -221,7 +251,6 @@ fn claude_command(cwd: impl AsRef<std::ffi::OsStr>) -> CommandBuilder {
     }
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
-    cmd
 }
 
 /// Lanza el proceso en un pseudoterminal y envía su salida a la interfaz.
@@ -238,7 +267,7 @@ fn spawn_terminal(
     let mut child: Box<dyn Child + Send + Sync> = pair
         .slave
         .spawn_command(cmd)
-        .map_err(|e| format!("{}: {e}", tr("No se pudo ejecutar «claude»", "Couldn't run “claude”")))?;
+        .map_err(|e| format!("{}: {e}", tr("No se pudo abrir el terminal", "Couldn't open the terminal")))?;
     drop(pair.slave);
     let pid = child.process_id().unwrap_or(0);
     let mut reader = pair.master.try_clone_reader().map_err(err)?;
@@ -432,7 +461,7 @@ fn main() {
         .manage(search::Latest::default())
         .setup(|app| Ok(system::setup(app.handle())?))
         .invoke_handler(tauri::generate_handler![
-            term_open, term_write, term_resize, term_kill, list_sessions, list_live,
+            term_open, shell_open, term_write, term_resize, term_kill, list_sessions, list_live,
             delete_session, open_folder, list_fonts,
             session_detail, task_output, session_image, open_file, usage, usage_refresh,
             session_diff, is_repo, compact_windows, search::search, notify::notify, system::tray_state,

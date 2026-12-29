@@ -10,7 +10,7 @@ const COLORS = ["background", "foreground", "cursor", "selectionBackground"] as 
 type Color = (typeof COLORS)[number];
 
 const DEFAULTS = {
-  lang: "auto" as LangChoice, autoUpdate: true, font: "Cascadia Mono", size: 14, ligatures: true, lineHeight: 1, letterSpacing: 0,
+  lang: "auto" as LangChoice, shellProgram: "", autoUpdate: true, font: "Cascadia Mono", size: 14, ligatures: true, lineHeight: 1, letterSpacing: 0,
   mode: "fixed" as "fixed" | "system", ui: "", uiLight: "light", uiDark: "", themeLight: "Telar claro", themeDark: "Telar", border: "auto" as "auto" | "always" | "never", skins: false, chat: false, skin: "noir", skinSent: "noir", theme: "Telar", colors: {} as Record<string, Partial<Record<Color, string>>>,
   cursorStyle: "block" as "block" | "bar" | "underline", cursorBlink: true,
   scrollback: 10000, showModel: true, plan: "always" as "free" | "always" | "approve",
@@ -212,6 +212,7 @@ function fill() {
   for (const k of ["size", "lineHeight", "letterSpacing", "scrollback", "deleteArchived", "closeIdle"] as const) get<HTMLInputElement>(`s-${k}`).value = String(settings[k]);
   for (const k of ["autoUpdate", "ligatures", "cursorBlink", "showModel", "notify", "restore", "closeToTray", "remoteControl", "phonePush"] as const) get<HTMLInputElement>(`s-${k}`).checked = settings[k];
   get<HTMLSelectElement>("s-mascot").value = settings.mascot;
+  get<HTMLInputElement>("s-shellProgram").value = settings.shellProgram;
   get("s-mascot-note").textContent = mascotCost(settings.mascot);
   for (const k of COLORS) get<HTMLInputElement>(`s-${k}`).value = t[k]!;
 }
@@ -268,6 +269,7 @@ export function initSettings(onChange: () => void) {
   for (const k of ["autoUpdate", "ligatures", "cursorBlink", "showModel", "notify", "restore", "closeToTray", "remoteControl", "phonePush"] as const) {
     get<HTMLInputElement>(`s-${k}`).onchange = (e) => update({ [k]: (e.target as HTMLInputElement).checked });
   }
+  get<HTMLInputElement>("s-shellProgram").onchange = (e) => update({ shellProgram: (e.target as HTMLInputElement).value.trim() });
   for (const k of COLORS) {
     get<HTMLInputElement>(`s-${k}`).oninput = (e) =>
       update({ colors: { ...settings.colors, [editedTheme()]: { ...settings.colors[editedTheme()], [k]: (e.target as HTMLInputElement).value } } });

@@ -24,13 +24,13 @@
       <button id="usage" hidden></button>
       <button id="mcp" data-icon="Plug">MCP y conectores</button>
       <button id="spend" data-icon="ChartColumn">Consumo por proyecto</button>
-      <button id="timeline" data-icon="ChartGantt">Cronología</button>
       <button id="update" data-icon="Download" hidden><span></span></button>
       <button id="prefs" data-icon="Settings" title="Ctrl+,">Ajustes <span id="version"></span></button>
     </aside>
     <div id="clean-menu" popover></div>
     <div id="servers-menu" popover></div>
     <div id="shells-menu" popover></div>
+    <div id="effort-menu" popover></div>
     <div id="btw-box" popover><form id="btw-form"><input id="btw-text" autocomplete="off" autofocus placeholder="Pregunta rápida y pulsa Intro" aria-label="Pregunta rápida" /></form><p class="hint">La respuesta sale en el terminal y no queda en la conversación. Esc la cierra.</p></div>
     <div id="grip" aria-hidden="true"></div>
     <main>
@@ -47,6 +47,7 @@
           <button id="restart" data-icon="RotateCw" title="Reanudar la sesión" hidden>Reanudar</button>
           <button id="btw" data-icon="MessageSquare" popovertarget="btw-box" title="Pregunta aparte, sin interrumpir ni añadirla a la conversación (/btw)">Pregunta rápida</button>
           <button id="rewind" data-icon="History" title="Volver a un punto anterior de la conversación o del código (/rewind)">Restaurar</button>
+          <button id="effort" data-icon="Gauge" popovertarget="effort-menu" title="Cambiar el esfuerzo (/effort)" aria-label="Cambiar el esfuerzo (/effort)">Esfuerzo</button>
           <button id="remote" data-icon="Smartphone" title="Control remoto: seguir esta sesión y aprobar permisos desde el móvil">Control remoto</button>
         </span>
         <span class="bar-group" role="group" aria-label="Proyecto">
@@ -55,6 +56,7 @@
         <span class="bar-group" role="group" aria-label="Vistas">
           <button id="split" data-icon="LayoutGrid" title="Ver todos o solo uno (Ctrl+Mayús+D)">Ver todos</button>
           <button id="status" data-icon="PanelBottom" title="Mostrar u ocultar la barra de estado" aria-label="Barra de estado"></button>
+          <button id="full" data-icon="Maximize" title="Ver la sesión a pantalla completa (F11)" aria-label="Pantalla completa" aria-pressed="false">Pantalla completa</button>
           <button id="details" data-icon="PanelRight" title="Plan, imágenes y archivos (Ctrl+Mayús+E)">Detalles</button>
         </span>
         <span class="bar-group" role="group" aria-label="Terminal">
@@ -78,6 +80,7 @@
           <dt>Ctrl+Mayús+P</dt><dd>Solo los planes de las sesiones activas</dd>
           <dt>Ctrl+V</dt><dd>Pegar texto o una captura de pantalla</dd>
           <dt>Ctrl+Mayús+W</dt><dd>Cerrar terminal</dd>
+          <dt>F11</dt><dd>Sesión a pantalla completa</dd>
           <dt>Ctrl+,</dt><dd>Ajustes</dd>
         </dl>
         <nav class="links">
@@ -138,6 +141,9 @@
             <label>Interlineado <input id="s-lineHeight" type="number" min="1" max="2" step="0.05" /></label>
             <label>Espacio entre letras <input id="s-letterSpacing" type="number" min="-2" max="6" step="0.5" /></label>
             <label title="Une signos como -> o != en los que la fuente tenga ligaduras (Cascadia Code, Fira Code, JetBrains Mono…). Cascadia Mono no las tiene.">Ligaduras <input id="s-ligatures" type="checkbox" /></label>
+            <h3>Terminal del sistema</h3>
+            <label title="El programa que abre el botón de terminal de cada proyecto. Vacío: PowerShell en Windows y tu intérprete en los demás. Puede ser un nombre o una ruta.">Programa <input id="s-shellProgram" list="shells-list" placeholder="Predeterminado" spellcheck="false" autocomplete="off" /></label>
+            <datalist id="shells-list"><option value="pwsh"></option><option value="powershell"></option><option value="cmd"></option><option value="wsl"></option><option value="bash"></option><option value="zsh"></option></datalist>
             <h3>Cursor</h3>
             <label>Forma <select id="s-cursorStyle"><option value="block">Bloque</option><option value="bar">Barra</option><option value="underline">Subrayado</option></select></label>
             <label>Parpadeo <input id="s-cursorBlink" type="checkbox" /></label>
@@ -227,6 +233,7 @@
         <select id="c-days" aria-label="Periodo"><option value="7">7 días</option><option value="30" selected>30 días</option><option value="90">90 días</option></select>
         <select id="c-measure" aria-label="Qué tokens mostrar"><option value="1">Tokens de salida</option><option value="2">Tokens nuevos</option><option value="3">Tokens de caché</option><option value="4">Tokens de razonamiento</option></select>
         <label><input type="checkbox" id="c-compact" checked /> Ocultar los huecos sin actividad</label>
+        <button type="button" id="c-fold" title="Plegar o desplegar las sesiones">Sesiones</button>
         <button type="button" id="c-reset">Ver todo</button>
       </div>
       <div id="c-tiles"></div>

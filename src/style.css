@@ -122,8 +122,8 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: r
 #toast.info { background: var(--active); color: var(--text); }
 #toast button { margin-left: 12px; padding: 2px 8px; font-weight: 600; text-decoration: underline; }
 #drop { position: absolute; pointer-events: none; display: grid; place-items: center; border: 2px dashed var(--claude); border-radius: 10px; background: color-mix(in srgb, var(--bg) 88%, transparent); font-size: 16px; font-weight: 600; z-index: 3; }
-#mcp, #prefs, #spend, #timeline { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); border-radius: 0; color: var(--dim); }
-#mcp:hover, #prefs:hover, #spend:hover, #timeline:hover { background: var(--hover); color: var(--text); }
+#mcp, #prefs, #spend { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); border-radius: 0; color: var(--dim); }
+#mcp:hover, #prefs:hover, #spend:hover { background: var(--hover); color: var(--text); }
 .item .model { flex: none; color: var(--dim); font-size: 12px; }
 .item:hover .model, .item:has(:focus-visible) .model { display: none; }
 
@@ -516,3 +516,12 @@ main { container-type: inline-size; }
 .level-3 { fill: color-mix(in srgb, var(--claude) 100%, var(--side)); background: color-mix(in srgb, var(--claude) 100%, var(--side)); }
 .level-4 { fill: color-mix(in srgb, var(--claude) 65%, var(--text)); background: color-mix(in srgb, var(--claude) 65%, var(--text)); }
 .level-5 { fill: color-mix(in srgb, var(--claude) 35%, var(--text)); background: color-mix(in srgb, var(--claude) 35%, var(--text)); }
+
+/* Terminales del sistema: punto cuadrado y de otro color. */
+.dot.shell { border-radius: 2px; background: #b98ad8; }
+#title.shell::before, .term.shell .head .t::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 2px; background: #b98ad8; }
+body.full aside:not(#panel), body.full #grip { display: none; }
+#effort-menu { width: 180px; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--side); color: var(--text); box-shadow: 0 8px 24px #0008; }
+#effort-menu button { display: block; width: 100%; padding: 6px 8px; text-align: left; }
+#effort-menu button:hover, #effort-menu button[aria-pressed="true"] { background: var(--active); }
+#effort-menu .hint { margin: 6px 8px 2px; color: var(--dim); font-size: 12px; }

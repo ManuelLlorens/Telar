@@ -16,7 +16,8 @@ use tauri_plugin_window_state::StateFlags;
 
 /// De la ventana se recuerda todo menos si estaba visible: eso lo decide `system_ready`.
 pub fn window_flags() -> StateFlags {
-    StateFlags::all() & !StateFlags::VISIBLE
+    // La pantalla completa es de una sesión concreta: no se recuerda al reabrir.
+    StateFlags::all() & !(StateFlags::VISIBLE | StateFlags::FULLSCREEN)
 }
 
 /// El atajo global: trae Telar delante o, si ya lo está, lo quita de en medio.

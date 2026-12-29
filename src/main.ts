@@ -20,10 +20,10 @@ import { initMcp, openMcp } from "./mcp";
 import { type Ask, answerBox, loadMenu } from "./ask";
 import { askName, askNewSession, type NewOptions } from "./dialogs";
 import { initSpend } from "./spend";
-import { initTimeline } from "./timeline";
+import { initTimeline, openTimeline } from "./timeline";
 import { claudeTheme, initSettings, joinLigatures, lightTerminal, openSettings, settings, termOptions, update } from "./settings";
 import {
-  Download, MessageSquare, SquareTerminal, Star, Play, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, createElement, FolderOpen,
+  Gauge, Maximize, Minimize, Download, MessageSquare, SquareTerminal, Star, Play, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, createElement, FolderOpen,
   FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ChartColumn, ChartGantt, Globe, History,
 } from "lucide";
 
@@ -32,6 +32,10 @@ interface Live { pid: number; sessionId: string; cwd: string; name: string | nul
 type State = "busy" | "idle" | "wait" | "ended";
 interface Tab {
   key: string; id: string; cwd: string; title: string; model: string | null; context?: number | null; failed?: boolean; pid: number;
+  /** Un terminal del sistema en la carpeta del proyecto, no una sesión de Claude. */
+  shell?: boolean;
+  /** Esfuerzo pedido desde la barra; manda hasta la siguiente respuesta. */
+  effort?: string;
   /** Última vez que se vio, se escribió en ella o trabajó. */
   used: number;
   /** Cuándo arrancó este terminal: lo lanzado antes en segundo plano ya no existe. */
@@ -187,6 +191,8 @@ function makeTerm(key: string) {
   const touch = () => { const t = tabs.find((t) => t.key === key); if (t) t.used = Date.now(); };
   for (const type of ["keydown", "paste", "pointerdown", "wheel"]) box.addEventListener(type, touch, { capture: true, passive: true });
 
+  const isShell = () => !!tabs.find((t) => t.key === key)?.shell;
+
   const send = (data: string) => void invoke("term_write", { key, data }).catch(toast);
   term.onData(send);
   term.onBinary(send);
@@ -196,7 +202,7 @@ function makeTerm(key: string) {
     if (isShortcut(e)) return false;
     const ctrl = e.ctrlKey && !e.altKey && !e.metaKey;
     // Mayús+Intro inserta una línea nueva en Claude Code.
-    if (e.key === "Enter" && e.shiftKey && !e.ctrlKey) {
+    if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !isShell()) {
       if (e.type === "keydown") send("\x1b\r");
       e.preventDefault();
       return false;
@@ -215,7 +221,7 @@ function makeTerm(key: string) {
   const pasteImage = () => send(WINDOWS ? "\x1bv" : "\x16");
   box.addEventListener("paste", (e) => {
     const data = e.clipboardData;
-    if (!data || data.getData("text/plain") || ![...data.items].some((i) => i.type.startsWith("image/"))) return;
+    if (isShell() || !data || data.getData("text/plain") || ![...data.items].some((i) => i.type.startsWith("image/"))) return;
     e.preventDefault();
     e.stopPropagation();
     pasteImage();
@@ -224,6 +230,7 @@ function makeTerm(key: string) {
     if (term.hasSelection()) return copy(term);
     const text = await readText().catch(() => "");
     if (text) return term.paste(text);
+    if (isShell()) return;
     await readImage().then((image) => { pasteImage(); return image.close(); }, () => {});
   });
   return { term, fit, head, pane };
@@ -283,6 +290,31 @@ async function openTab(
   }
 }
 
+/** Un terminal del sistema en la carpeta: se ve y se reparte como el de una sesión. */
+async function openShell(cwd: string, beside = false, id = `shell:${crypto.randomUUID()}`) {
+  const key = crypto.randomUUID();
+  const { term, fit, head, pane } = makeTerm(key);
+  const base = tr("Terminal · {folder}", { folder: folder(cwd) });
+  let title = base;
+  for (let n = 2; tabs.some((t) => t.title === title); n++) title = `${base} (${n})`;
+  const tab: Tab = { shell: true, key, id, cwd, title, model: null, pid: 0, used: Date.now(), since: Date.now(), state: "idle", mascot: "", ready: true, unread: false, term, fit, head, el: pane };
+  pane.classList.add("shell");
+  pane.addEventListener("focusin", () => { if (current !== tab) { current = tab; layout(); } });
+  head.append(el("span", "t"), el("span", "model"), iconButton("X", tr("Quitar de la vista (sigue abierto)"), () => hide(tab)));
+  tabs.push(tab);
+  unfolded.add(groupKey(cwd));
+  select(tab, beside);
+  const output = new Channel<ArrayBuffer>();
+  output.onmessage = (d) => term.write(new Uint8Array(d));
+  try {
+    tab.pid = await invoke<number>("shell_open", { key, cwd, program: settings.shellProgram, cols: term.cols, rows: term.rows, output });
+    void invoke("term_resize", { key, cols: term.cols, rows: term.rows });
+  } catch (e) {
+    dispose(tab);
+    toast(e);
+  }
+}
+
 /** Muestra un terminal: en el hueco del actual o, con `beside`, en uno nuevo. */
 function select(tab?: Tab, beside = false) {
   if (tab) board = false;
@@ -319,12 +351,27 @@ function fitShown() {
 
 let statusOpen = localStorage.getItem("status") !== "0";
 
+/** La sesión sola en toda la pantalla: sin el lateral ni las demás. */
+let full = false;
+
+function toggleFull(on = !full) {
+  if (on === full || (on && !current)) return;
+  full = on;
+  document.body.classList.toggle("full", full);
+  $("full").replaceChildren(icon(full ? "Minimize" : "Maximize"), tr("Pantalla completa"));
+  $("full").setAttribute("aria-pressed", String(full));
+  void win.setFullscreen(full).catch(toast);
+  layout();
+}
+
 function layout() {
+  if (full && !current) return toggleFull(false);
+  const visible = full ? [current!] : shown;
   $("empty").hidden = !!current;
   $("bar").hidden = !current || board;
   $("info").hidden = !current || board || !statusOpen;
   $("status").setAttribute("aria-pressed", String(statusOpen));
-  const n = shown.length;
+  const n = visible.length;
   const cols = n <= 3 ? n : Math.ceil(n / 2);
   $("terms").classList.toggle("split", n > 1);
   // Ocultos del todo con los planes delante; con `visibility` xterm seguiría dibujando.
@@ -332,10 +379,10 @@ function layout() {
   $("terms").style.gridTemplateColumns = `repeat(${Math.max(1, cols)}, minmax(0, 1fr))`;
   for (const t of tabs) {
     // Con los planes delante no se dibuja ningún terminal ni ocupa la aceleración gráfica.
-    const on = !board && shown.includes(t);
+    const on = !board && visible.includes(t);
     t.el.classList.toggle("on", on);
     t.el.classList.toggle("focused", t === current);
-    t.el.style.order = String(shown.indexOf(t));
+    t.el.style.order = String(visible.indexOf(t));
     if (on) t.unread = false;
     if (on && !t.gl) {
       try {
@@ -355,7 +402,7 @@ function layout() {
   void updatePanel();
 }
 
-const updatePanel = () => refreshPanel(current, (d) => contextOf(current!.id, d)).catch(console.error);
+const updatePanel = () => refreshPanel(current?.shell ? undefined : current, (d) => contextOf(current!.id, d)).catch(console.error);
 let panelOpen = localStorage.getItem("panel") !== "0";
 
 function togglePanel() {
@@ -516,7 +563,7 @@ function situation(a: Active) {
 
 /** Los terminales de Telar y las sesiones en marcha en otras ventanas. */
 function activeSessions(): Active[] {
-  const mine: Active[] = tabs.filter((t) => t.state !== "ended")
+  const mine: Active[] = tabs.filter((t) => !t.shell && t.state !== "ended")
     .map((t) => ({ id: t.id, title: t.title, cwd: t.cwd, state: t.state, failed: t.failed, open: () => select(t) }));
   const outside = sessions.filter((s) => !tabs.some((t) => t.id === s.id)).flatMap((s) => {
     const l = live.find((l) => l.sessionId === s.id);
@@ -627,7 +674,7 @@ function toggleBoard() {
 
 // ---------- lateral ----------
 
-const ICONS = { Download, MessageSquare, SquareTerminal, Star, ChartColumn, ChartGantt, Globe, History, Play, FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X };
+const ICONS = { Gauge, Maximize, Minimize, Download, MessageSquare, SquareTerminal, Star, ChartColumn, ChartGantt, Globe, History, Play, FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X };
 const icon = (name: keyof typeof ICONS) => {
   const svg = createElement(ICONS[name]);
   svg.setAttribute("aria-hidden", "true");
@@ -762,13 +809,14 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
   const count = state && state !== "ended" ? progress(plans.get(s.id), isBusy(state)) : undefined;
   const tasks = count ? `${count.done}/${count.total}` : "";
   const k = tab ? tab.key : s.id;
+  const shell = !!tab?.shell;
   const behind = tab ? running(s.id).length : 0;
   const tree = WORKTREE.exec(s.cwd)?.[1];
   const found = hits.get(s.id);
   const make = () => {
     const row = el("div", "item in");
     const b = el("button", "main");
-    if (state) b.append(el("span", `dot ${state}`));
+    if (state) b.append(el("span", `dot ${shell && state !== "ended" ? "shell" : state}`));
     b.append(el("span", "t", s.title));
     if (tree) {
       const tag = el("span", "tree");
@@ -785,7 +833,7 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
     if (tasks) b.append(el("span", "count", tasks));
     // En las abiertas importa el avance; el modelo queda en la ayuda y en la barra.
     if (!tab && model && settings.showModel) b.append(el("span", "model", model));
-    b.append(el("span", `when ${cut ? "wait" : tab ? tab.state : ""}`, label));
+    if (!shell || state === "ended") b.append(el("span", `when ${cut ? "wait" : tab ? tab.state : ""}`, label));
     const about = contextOf(s.id);
     const how = modes(s.id).map((m) => m.text).join(" · ");
     b.title = [s.title, s.cwd, found && `«…${found}…»`, about.recap, about.last && tr("Tú: {text}", { text: about.last.slice(0, 200) }), model && tr("Modelo: {model}", { model }), tasks && tr("Tareas: {tasks}", { tasks }), ...(plans.get(s.id)?.tasks.filter((t) => t.status === "in_progress").map((t) => tr("En marcha: {text}", { text: t.text })) ?? []), how, out && tr("Abierta en otra ventana")].filter(Boolean).join("\n");
@@ -799,8 +847,10 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
     else if (current && !isCurrent && !isArchived) {
       actions.append(iconButton("Columns2", tr("Ver al lado (Ctrl+clic)"), () => (tab ? select(tab, true) : void openTab(s, true, true))));
     }
-    actions.append(iconButton("Pencil", tr("Renombrar (F2)"), () => void rename(s.id, s.title)));
-    b.onkeydown = (e) => { if (e.key === "F2") void rename(s.id, s.title); };
+    if (!shell) {
+      actions.append(iconButton("Pencil", tr("Renombrar (F2)"), () => void rename(s.id, s.title)));
+      b.onkeydown = (e) => { if (e.key === "F2") void rename(s.id, s.title); };
+    }
     if (tab) {
       actions.append(iconButton("X", tr("Cerrar terminal"), () => void closeTab(tab)));
       b.onauxclick = (e) => { if (e.button === 1) void closeTab(tab); };
@@ -847,10 +897,14 @@ function groupRow(k: string, cwd: string, isOpen: boolean, empty: boolean, above
         render();
       };
     }
+    const term = iconButton("SquareTerminal", tr("Abrir un terminal en {folder}", { folder: cwd }), () => {});
+    term.onclick = (e) => void openShell(cwd, e.ctrlKey);
     h.append(
       name,
       iconButton("Star", fav ? tr("Quitar de favoritos") : tr("Marcar como favorito"), () => toggleFavorite(k, cwd), "ib star"),
       iconButton("FolderOpen", tr("Abrir la carpeta {folder}", { folder: cwd }), () => openFolder(cwd)),
+      iconButton("ChartGantt", tr("Cronología de {folder}", { folder: folder(cwd) }), () => openTimeline(cwd)),
+      term,
       iconButton("Plus", tr("Nueva sesión en {folder}", { folder: cwd }), () => void newSession(cwd)),
     );
     return h;
@@ -883,6 +937,8 @@ function reconcile(list: HTMLElement, rows: Row[]) {
 function render() {
   if (current) {
     $("title").textContent = current.title;
+    $("title").classList.toggle("shell", !!current.shell);
+    for (const id of ["btw", "rewind", "effort", "remote", "details"]) $(id).hidden = !!current.shell;
     $("cwd").textContent = current.cwd;
     $("model").textContent = modelName(current.model);
     drawMemory();
@@ -898,6 +954,7 @@ function render() {
     $<HTMLButtonElement>("rewind").disabled = !(current.ready && current.state === "idle");
     // Escribir la orden durante un permiso o un trabajo podría contestarlo sin querer.
     $<HTMLButtonElement>("remote").disabled = !(current.ready && current.state === "idle");
+    $<HTMLButtonElement>("effort").disabled = !(current.ready && current.state === "idle");
     $("split").hidden = tabs.length < 2;
     $("split").lastChild!.textContent = shown.length > 1 ? tr("Ver solo este") : tr("Ver todos");
     for (const t of shown) {
@@ -910,7 +967,7 @@ function render() {
   const q = norm($<HTMLInputElement>("search").value.trim());
   const match = (s: { id: string; title: string; cwd: string }) =>
     !q || hits.has(s.id) || q.split(/\s+/).every((w) => norm(`${s.title} ${s.cwd}`).includes(w));
-  $("panel").hidden = !current || !panelOpen || board;
+  $("panel").hidden = !current || !panelOpen || board || !!current.shell;
   renderBoard();
   renderAsk();
   $("details").setAttribute("aria-pressed", String(panelOpen));
@@ -1150,7 +1207,7 @@ function taskbarProgress() {
   void win.setProgressBar({ status, progress: value }).catch(console.error);
 }
 
-interface Saved { tabs: { id: string; cwd: string }[]; shown: string[]; current?: string }
+interface Saved { tabs: { id: string; cwd: string; shell?: boolean }[]; shown: string[]; current?: string }
 /** Lo que había abierto la última vez; se lee antes de que nada lo sobrescriba. */
 const saved: Saved | null = JSON.parse(localStorage.getItem("open") ?? "null");
 let restored = false;
@@ -1158,14 +1215,15 @@ let restored = false;
 function saveOpen() {
   if (!restored) return;
   localStorage.setItem("open", JSON.stringify({
-    tabs: tabs.map((t) => ({ id: t.id, cwd: t.cwd })), shown: shown.map((t) => t.id), current: current?.id,
+    tabs: tabs.map((t) => ({ id: t.id, cwd: t.cwd, shell: t.shell })), shown: shown.map((t) => t.id), current: current?.id,
   } satisfies Saved));
 }
 
 async function restore() {
   if (settings.restore && saved) {
     live = await invoke<Live[]>("list_live");
-    for (const { id } of saved.tabs) {
+    for (const { id, cwd, shell } of saved.tabs) {
+      if (shell) { await openShell(cwd, true, id).catch(toast); continue; }
       // Sin transcripción no hay nada que reanudar; lo abierto en otra ventana se deja allí.
       const s = sessions.find((s) => s.id === id);
       if (s && !live.some((l) => l.sessionId === id)) await openTab(s, true, true).catch(toast);
@@ -1185,6 +1243,8 @@ async function closeIdle() {
   const now = Date.now();
   const limit = now - settings.closeIdle * 60_000;
   for (const t of [...tabs]) {
+    // Un terminal del sistema puede tener algo en marcha sin que se note.
+    if (t.shell) continue;
     // Lo que está a la vista, trabajando, esperándote o sin ver no se toca.
     if (t.state !== "idle" || t.unread || t.failed || (onScreen && shown.includes(t))) {
       if (t.state !== "ended") t.used = now;
@@ -1253,6 +1313,7 @@ const whileOnScreen = (fn: () => Promise<void>) => async () => { if (onScreen) a
 
 function isShortcut(e: KeyboardEvent) {
   const k = e.key.toLowerCase();
+  if (k === "f11") return true;
   return e.ctrlKey && !e.altKey && (k === "tab" || (e.shiftKey && ["n", "f", "w", "d", "e", "p"].includes(k)) || ["+", "-", "0", ","].includes(k));
 }
 
@@ -1271,6 +1332,7 @@ window.addEventListener("keydown", (e) => {
   else if (k === "d") toggleSplit();
   else if (k === "e") togglePanel();
   else if (k === "p") toggleBoard();
+  else if (k === "f11") toggleFull();
   else if (k === ",") void openSettings().catch(toast);
   else if (k === "f") $<HTMLInputElement>("search").select();
   else if (k === "w" && current && !board) void closeTab(current);
@@ -1298,6 +1360,26 @@ $("unfold").onclick = () => unfoldOnly(groupRank.keys());
 $("active").onclick = () => unfoldOnly(activeGroups());
 $("archived").onclick = () => { showArchived = !showArchived; $("list").scrollTop = 0; render(); };
 $("details").onclick = togglePanel;
+$("full").onclick = () => { toggleFull(); current?.term.focus(); };
+$("effort").onclick = () => {
+  const r = $("effort").getBoundingClientRect();
+  const menu = $("effort-menu");
+  menu.style.inset = `${r.bottom + 4}px auto auto ${Math.max(8, Math.min(r.left, innerWidth - 188))}px`;
+  const now = current?.effort ?? sessions.find((s) => s.id === current?.id)?.effort;
+  menu.replaceChildren(...["low", "medium", "high", "xhigh", "max", "auto"].map((level) => {
+    const text = level === "auto" ? tr("el del modelo") : EFFORTS[level];
+    const item = el("button", "", text[0].toUpperCase() + text.slice(1));
+    item.setAttribute("aria-pressed", String(level === now));
+    item.onclick = () => {
+      menu.hidePopover();
+      if (current?.state !== "idle") return;
+      command(current, `/effort ${level}`);
+      current.effort = level === "auto" ? undefined : level;
+      current.term.focus();
+    };
+    return item;
+  }), el("p", "hint", tr("Claude Code recuerda el nivel para este modelo, salvo «máximo».")));
+};
 $("status").onclick = () => {
   statusOpen = !statusOpen;
   localStorage.setItem("status", statusOpen ? "1" : "0");
@@ -1364,7 +1446,7 @@ function command(t: Tab, text: string) {
 /** Órdenes pendientes para los mods, de una en una y solo en terminales libres. */
 function setupMods() {
   for (const t of tabs) {
-    if (!t.ready || t.state !== "idle" || Date.now() - t.since < 10_000) continue;
+    if (t.shell || !t.ready || t.state !== "idle" || Date.now() - t.since < 10_000) continue;
     // Claude Code recuerda ambas cosas: los terminales siguientes ya arrancan así.
     if (t.mascot === "clawd-pet" && !settings.petQuiet) {
       // Por defecto pide sugerencias a un modelo tras las respuestas, con cargo a tu cuota.
@@ -1428,7 +1510,13 @@ $("search").onkeydown = (e) => {
   if (e.key === "Enter") $("list").querySelector<HTMLElement>(".item .main")?.click();
 };
 $("close").onclick = () => current && void closeTab(current);
-$("restart").onclick = () => current && void openTab(current, sessions.some((s) => s.id === current!.id));
+$("restart").onclick = () => {
+  const t = current;
+  if (!t) return;
+  if (!t.shell) return void openTab(t, sessions.some((s) => s.id === t.id));
+  dispose(t);
+  void openShell(t.cwd);
+};
 
 $("grip").onpointerdown = (e) => {
   $("grip").setPointerCapture(e.pointerId);
@@ -1456,8 +1544,11 @@ void listen<string>("goto", ({ payload: key }) => {
 void listen<[string, number]>("term-exit", ({ payload: [key, code] }) => {
   const t = tabs.find((t) => t.key === key);
   if (!t) return;
+  // Al salir del intérprete con «exit», su terminal sobra.
+  if (t.shell && !code) return dispose(t);
   t.state = "ended";
-  const ended = code ? tr("Claude Code ha terminado (código {code}).", { code }) : tr("Claude Code ha terminado.");
+  const ended = t.shell ? tr("El terminal ha terminado (código {code}).", { code })
+    : code ? tr("Claude Code ha terminado (código {code}).", { code }) : tr("Claude Code ha terminado.");
   t.term.write(`\r\n\x1b[?25l\x1b[2m${ended}\x1b[0m\r\n`);
   render();
 });
@@ -1551,7 +1642,6 @@ initPanel({
 initSpend({ el, toast, root, folder });
 initTimeline({
   el, toast, root, folder,
-  here: () => current?.cwd,
   name: (id) => names[id],
   open(id) {
     const tab = tabs.find((t) => t.id === id);

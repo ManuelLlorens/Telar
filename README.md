@@ -35,6 +35,8 @@ installing. You can turn the check off in *Settings* → *System*.
 
 - **Sessions**: reopened on start, renamed, searched by what was said in them; when you create one you pick the
   model, the permissions and, in repositories, a *worktree* of its own. Favorite projects, archive and clean-up.
+- **Terminals and timeline**: a system terminal in any project folder, next to your sessions, and a timeline
+  of when each project's sessions worked and what they spent.
 - **Plans**: the task list of every active session, without looking at the terminal.
 - **Details**: where each session was, its images, files, links and diffs; comment on diff lines and send them to Claude.
 - **Quick answers** to Claude's questions, **quick questions** with `/btw`, rewind, and Remote Control for your phone.

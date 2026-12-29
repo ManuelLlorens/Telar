@@ -17,8 +17,6 @@ interface Deps {
   /** Agrupa los worktrees con su proyecto. */
   root: (cwd: string) => string;
   folder: (cwd: string) => string;
-  /** Proyecto de la sesión que se está viendo. */
-  here: () => string | undefined;
   /** Nombre puesto en Telar, si lo tiene. */
   name: (id: string) => string | undefined;
   open: (id: string) => void;
@@ -53,6 +51,10 @@ let scale: ReturnType<typeof axis>;
 let asked = 0;
 
 const project = () => get<HTMLSelectElement>("c-project").value;
+/** Con las sesiones plegadas, el proyecto entero cabe en una línea. */
+let folded = localStorage.getItem("timelineFolded") === "1";
+/** Proyecto desde el que se ha abierto. */
+let wanted = "";
 const days = () => Number(get<HTMLSelectElement>("c-days").value);
 const compact = () => get<HTMLInputElement>("c-compact").checked;
 const visible = () => data.filter((s) => key(s.cwd) === project()).sort((a, b) => a.segments[0][0] - b.segments[0][0]);
@@ -71,15 +73,14 @@ async function load() {
   if (mine !== asked) return;
   data = rows.map((s) => ({ ...s, title: deps.name(s.id) ?? s.title }));
   const select = get<HTMLSelectElement>("c-project");
-  const before = select.value || key(deps.here() ?? "");
+  const before = select.value || key(wanted);
   const projects = new Map(data.map((s) => [key(s.cwd), deps.root(s.cwd)]));
+  // El pedido se muestra aunque no tenga actividad en el periodo.
+  if (!projects.has(before)) projects.set(before, deps.root(wanted));
   select.replaceChildren(...[...projects]
     .sort(([, a], [, b]) => deps.folder(a).localeCompare(deps.folder(b)))
     .map(([k, cwd]) => Object.assign(new Option(deps.folder(cwd), k), { title: cwd })));
-  if (!data.length) return message(tr("No hay respuestas en ese periodo."));
-  // Si la de ahora no tiene actividad, la del proyecto más reciente.
-  const latest = data.reduce((a, b) => (b.segments.at(-1)![1] > a.segments.at(-1)![1] ? b : a));
-  select.value = projects.has(before) ? before : key(latest.cwd);
+  select.value = before;
   await choose();
 }
 
@@ -88,9 +89,9 @@ async function choose() {
   const chosen = project();
   view = undefined;
   commits = [];
-  draw();
   const session = visible()[0];
-  if (!session) return;
+  if (!session) return message(tr("No hay respuestas en ese periodo."));
+  draw();
   const found = await invoke<Commit[]>("timeline_commits", { path: deps.root(session.cwd), days: days() });
   if (mine !== asked || chosen !== project()) return;
   commits = found;
@@ -140,8 +141,10 @@ function draw() {
   const [from, to] = (view ??= [0, scale.end]);
   const width = Math.max(chart.clientWidth, 560), plot = width - LEFT - 12;
   const px = (t: number) => LEFT + ((scale.to(t) - from) / (to - from)) * plot;
-  const lanes = sessions.reduce((n, s) => n + 1 + s.agents.length + s.shells.length, 0);
-  const height = TOP + lanes * ROW + sessions.length * SEP + 12;
+  const lanes = folded ? 1 : sessions.reduce((n, s) => n + 1 + s.agents.length + s.shells.length, 0);
+  const height = TOP + lanes * ROW + (folded ? 1 : sessions.length) * SEP + 12;
+  get("c-fold").setAttribute("aria-expanded", String(!folded));
+  get("c-fold").textContent = `${folded ? "▸" : "▾"} ${tr("Sesiones")} (${sessions.length})`;
 
   chart.replaceChildren();
   const root = svg(chart, "svg", { width, height });
@@ -203,7 +206,7 @@ function draw() {
   for (const s of sessions) {
     svg(root, "line", { x1: 0, x2: width, y1: y + 3, y2: y + 3, class: "rule" });
     y += SEP / 2 + 2;
-    label(s.title, s);
+    if (!folded) label(s.title, s);
     for (const [a, b] of s.segments) {
       const inside = s.work.filter((w) => w[0] >= a && w[1] <= b);
       const answered = s.answers.filter((x) => x[0] >= a && x[0] <= b);
@@ -213,6 +216,8 @@ function draw() {
       bar(a, b, y + 4, 14, "session", tip, s.id);
       for (const [c, d] of inside) bar(c, d, y + 4, 14, "work", tip, s.id);
     }
+    // Plegadas, todas comparten línea.
+    if (folded) { y -= SEP / 2 + 2; continue; }
     y += ROW;
     for (const a of s.agents) {
       label(a.label, s, true);
@@ -229,6 +234,7 @@ function draw() {
     }
     y += SEP / 2 - 2;
   }
+  if (folded) write(root, 0, TOP + SEP / 2 + 17, deps.folder(deps.root(sessions[0].cwd)), "name");
   summary(sessions);
 }
 
@@ -308,6 +314,9 @@ function move(from: number, to: number) {
   draw();
 }
 
+let show: (cwd: string) => void;
+export const openTimeline = (cwd: string) => show(cwd);
+
 export function initTimeline(d: Deps) {
   deps = d;
   const dialog = get<HTMLDialogElement>("timeline-dialog");
@@ -316,10 +325,16 @@ export function initTimeline(d: Deps) {
   const redraw = () => { view = undefined; draw(); };
   const open = (id: string) => { dialog.close(); deps.open(id); };
 
-  get("timeline").onclick = () => {
+  show = (cwd) => {
+    wanted = cwd;
     get<HTMLSelectElement>("c-project").replaceChildren();
     dialog.showModal();
     run();
+  };
+  get("c-fold").onclick = () => {
+    folded = !folded;
+    localStorage.setItem("timelineFolded", folded ? "1" : "0");
+    draw();
   };
   get("c-days").onchange = run;
   get("c-project").onchange = () => void choose().catch(deps.toast);
