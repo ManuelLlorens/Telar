@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.2
+
+- “Send now” button at the bottom right while a message of yours is queued.
+
 ## 1.4.1
 
 - Timeline: a thin line follows the pointer and shows the date and time.

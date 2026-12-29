@@ -32,7 +32,7 @@ import {
   FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ZoomIn, ZoomOut, ChevronLeft, SlidersHorizontal, ChartColumn, ChartGantt, Globe, History,
 } from "lucide";
 
-interface Session { id: string; cwd: string; title: string; model: string | null; modified: number; context: number | null; failed: boolean; recap: string | null; last: string | null; question: string | null; mode: string | null; effort: string | null; fast: boolean; chrome: boolean }
+interface Session { id: string; cwd: string; title: string; model: string | null; modified: number; context: number | null; failed: boolean; recap: string | null; last: string | null; question: string | null; mode: string | null; effort: string | null; fast: boolean; chrome: boolean; queued: boolean }
 interface Live { pid: number; sessionId: string; cwd: string; name: string | null; status: string }
 type State = "busy" | "idle" | "wait" | "ended";
 interface Tab {
@@ -432,6 +432,7 @@ function layout() {
   $("empty").hidden = !!current;
   $("bar").hidden = !current || board;
   $("info").hidden = !current || board || !statusOpen;
+  if (!current || board) $("queued").hidden = true;
   $("status").setAttribute("aria-pressed", String(statusOpen));
   const n = visible.length;
   const cols = n <= 3 ? n : Math.ceil(n / 2);
@@ -1038,6 +1039,8 @@ function render() {
     const effort = sessions.find((s) => s.id === current!.id)?.effort;
     $("model").textContent = current.shell ? "" : [modelName(current.model), effort && (EFFORTS[effort as keyof typeof EFFORTS] ?? effort)].filter(Boolean).join(" · ");
     drawMemory();
+    // Solo tiene sentido mientras trabaja: después, la cola se entrega sola.
+    $("queued").hidden = board || current.state !== "busy" || !sessions.find((s) => s.id === current!.id)?.queued;
     $("continue").hidden = !(current.failed && current.ready && current.state === "idle");
     $("restart").hidden = current.state !== "ended";
     renderShells(current.id);
@@ -1534,6 +1537,12 @@ $("continue").onclick = () => {
   keepGoing(t);
   t.term.focus();
   render();
+};
+$("send-now").onclick = () => {
+  if (!current) return;
+  void invoke("term_write", { key: current.key, data: "\x18\x13" }).catch(toast);
+  $("queued").hidden = true;
+  current.term.focus();
 };
 $("find").onclick = () => { if (current) openFind(current.id); };
 $("rewind").onclick = () => {

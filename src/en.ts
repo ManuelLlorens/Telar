@@ -573,4 +573,6 @@ export const EN: Record<string, string> = {
   "Resultados: {n}": "Results: {n}",
   "Los 200 más recientes: afina la búsqueda para ver otros.": "The 200 most recent: narrow the search to see others.",
   "Tú": "You",
+  "Enviar ya el mensaje en cola (Ctrl+X Ctrl+S)": "Send the queued message now (Ctrl+X Ctrl+S)",
+  "Enviar ahora": "Send now",
 };

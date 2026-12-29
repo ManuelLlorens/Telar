@@ -1,5 +1,9 @@
 # Novedades
 
+## 1.4.2
+
+- Botón «Enviar ahora» abajo a la derecha mientras tienes un mensaje en cola.
+
 ## 1.4.1
 
 - Cronología: una línea fina sigue al cursor y muestra la fecha y la hora.

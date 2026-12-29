@@ -40,6 +40,8 @@ pub struct Session {
     fast: bool,
     /// Ha usado Claude in Chrome desde tu último mensaje.
     chrome: bool,
+    /// Hay un mensaje tuyo esperando a que Claude lo recoja.
+    queued: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -214,6 +216,26 @@ fn chrome_of(line: &str) -> Option<bool> {
     recap_of(line).filter(Option::is_none).map(|_| false)
 }
 
+/// Aplica un movimiento de la cola de mensajes. Los avisos internos empiezan por "<".
+fn queue_step(queue: &mut Vec<String>, line: &str) {
+    if !line.starts_with("{\"type\":\"queue-operation\"") {
+        return;
+    }
+    let Ok(v) = serde_json::from_str::<Value>(line) else { return };
+    let content = v["content"].as_str().unwrap_or_default();
+    match v["operation"].as_str() {
+        Some("enqueue") => queue.push(content.to_string()),
+        Some("dequeue") if !queue.is_empty() => drop(queue.remove(0)),
+        Some("remove") => {
+            if let Some(i) = queue.iter().position(|q| q == content) {
+                queue.remove(i);
+            }
+        }
+        Some("popAll") => queue.clear(),
+        _ => {}
+    }
+}
+
 fn last_prompt_of(line: &str) -> Option<String> {
     if !line.contains("\"type\":\"last-prompt\"") {
         return None;
@@ -230,6 +252,7 @@ fn parse(path: &Path, len: u64, modified: u64) -> Option<Session> {
     let (mut custom, mut ai, mut relocated) = (None, None, None);
 
     let mut context = None;
+    let mut queue = Vec::new();
     let mut failed = false;
     let (mut recap, mut last_prompt, mut question) = (None, None, None);
     let (mut mode, mut effort, mut fast) = (None, None, false);
@@ -252,6 +275,11 @@ fn parse(path: &Path, len: u64, modified: u64) -> Option<Session> {
             (effort, fast) = (e.map(str::to_string), f);
         }
         chrome = text.lines().rev().find_map(chrome_of).unwrap_or(chrome);
+        // Solo cuenta el último trozo leído: entre ambos puede faltar la salida de la cola.
+        queue.clear();
+        for line in text.lines() {
+            queue_step(&mut queue, line);
+        }
         last_prompt = text.lines().rev().find_map(last_prompt_of).or(last_prompt.take());
         for line in text.lines() {
             if let Some(m) = model_of(line).map(str::to_string).or_else(|| switched_model(line)) {
@@ -297,6 +325,7 @@ fn parse(path: &Path, len: u64, modified: u64) -> Option<Session> {
         effort,
         fast,
         chrome,
+        queued: queue.iter().any(|q| !q.starts_with('<')),
     })
 }
 
@@ -459,6 +488,18 @@ fn alive(pid: u32, _: Option<u64>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn follows_the_message_queue() {
+        let op = |o: &str, c: &str| format!(r#"{{"type":"queue-operation","operation":"{o}","content":"{c}"}}"#);
+        let mut queue = vec![];
+        for line in [op("enqueue", "<aviso>"), op("enqueue", "sigue"), op("dequeue", "")] {
+            queue_step(&mut queue, &line);
+        }
+        assert_eq!(queue, ["sigue"]);
+        queue_step(&mut queue, &op("remove", "sigue"));
+        assert!(queue.is_empty());
+    }
 
     #[test]
     fn keeps_the_recap_until_you_write_again() {
