@@ -32,7 +32,7 @@ installing. You can turn the check off in *Settings* → *System*.
 
 ## What it does
 
-- **Sessions**: reopened on start, renamed, searched by what was said in them; when you create one you pick the
+- **Sessions**: reopened on start, renamed, searched by what was said in them (all at once, or inside one: your prompts or Claude's answers); when you create one you pick the
   model, the permissions and, in repositories, a *worktree* of its own. Favorite projects, archive and clean-up.
 - **Terminals and timeline**: a system terminal in any project folder, next to your sessions, and a timeline
   of when each project's sessions worked and what they spent.

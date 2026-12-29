@@ -32,7 +32,7 @@ de instalarse. La búsqueda se puede desactivar en *Ajustes* → *Sistema*.
 
 ## Qué hace
 
-- **Sesiones**: se reabren al arrancar, se renombran y se buscan por lo que se dijo en ellas; al crearlas se eligen
+- **Sesiones**: se reabren al arrancar, se renombran y se buscan por lo que se dijo en ellas (en todas, o dentro de una: en tus prompts o en las respuestas de Claude); al crearlas se eligen
   modelo, permisos y, en repositorios, un *worktree* propio. Proyectos favoritos, archivo y limpieza.
 - **Terminales y cronología**: un terminal del sistema en la carpeta de cualquier proyecto, junto a tus sesiones, y
   una cronología de cuándo trabajó cada sesión del proyecto y lo que gastó.

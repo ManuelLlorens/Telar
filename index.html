@@ -49,6 +49,7 @@
           <button id="continue" data-icon="Play" title="El último turno se cortó por un error: pedir a Claude que continúe" hidden>Continuar</button>
           <button id="restart" data-icon="RotateCw" title="Reanudar la sesión" hidden>Reanudar</button>
           <button id="btw" data-icon="MessageSquare" popovertarget="btw-box" title="Pregunta aparte, sin interrumpir ni añadirla a la conversación (/btw)">Pregunta rápida</button>
+          <button id="find" data-icon="Search" title="Buscar en esta sesión" aria-label="Buscar en esta sesión">Buscar</button>
           <button id="rewind" data-icon="History" title="Volver a un punto anterior de la conversación o del código (/rewind)">Restaurar</button>
           <button id="effort" data-icon="Gauge" popovertarget="effort-menu" title="Cambiar el esfuerzo (/effort)" aria-label="Cambiar el esfuerzo (/effort)">Esfuerzo</button>
           <button id="remote" data-icon="Smartphone" title="Control remoto: seguir esta sesión y aprobar permisos desde el móvil">Control remoto</button>
@@ -271,6 +272,15 @@
       <h2 id="news-title">Novedades</h2>
       <div id="news-list"></div>
       <footer><form method="dialog"><button class="primary">Entendido</button></form></footer>
+    </dialog>
+    <dialog id="find-dialog" class="sheet" aria-labelledby="f-title">
+      <header><h2 id="f-title">Buscar en esta sesión</h2><form method="dialog"><button class="ib" data-icon="X" title="Cerrar (Esc)" aria-label="Cerrar"></button></form></header>
+      <div class="filters">
+        <input id="f-query" type="search" placeholder="Palabras" aria-label="Palabras" autocomplete="off" />
+        <select id="f-who" aria-label="Quién lo dijo"><option value="all">Todo</option><option value="mine">Mis prompts</option><option value="claude">Respuestas de Claude</option></select>
+      </div>
+      <p id="f-count" class="hint" role="status"></p>
+      <div id="f-list"></div>
     </dialog>
     <dialog id="timeline-dialog" class="sheet" aria-labelledby="c-title">
       <header><h2 id="c-title">Cronología</h2><form method="dialog"><button class="ib" data-icon="X" title="Cerrar (Esc)" aria-label="Cerrar"></button></form></header>

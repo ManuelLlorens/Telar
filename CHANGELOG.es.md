@@ -1,5 +1,9 @@
 # Novedades
 
+## 1.4.0
+
+- Buscador dentro de la sesión (lupa en su barra superior): en tus prompts, en las respuestas de Claude o en ambos.
+
 ## 1.3.3
 
 - Cronología: el modelo y el esfuerzo van en dos líneas propias bajo la barra de cada sesión, sin taparla.

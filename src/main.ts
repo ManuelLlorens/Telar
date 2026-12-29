@@ -21,6 +21,7 @@ import { refreshUsage } from "./usage";
 import { contextParts, type Detail, initPanel, loadDetail, planSection, progress, refreshPanel, showOutput } from "./panel";
 import { initClaude, openClaude } from "./claude";
 import { initMcp } from "./mcp";
+import { initFind, openFind } from "./find";
 import { type Ask, answerBox, loadMenu } from "./ask";
 import { askName, askNewSession, type NewOptions } from "./dialogs";
 import { initSpend } from "./spend";
@@ -1031,7 +1032,7 @@ function render() {
   if (current) {
     $("title").textContent = current.title;
     $("title").classList.toggle("shell", !!current.shell);
-    for (const id of ["btw", "rewind", "effort", "remote", "details"]) $(id).hidden = !!current.shell;
+    for (const id of ["btw", "find", "rewind", "effort", "remote", "details"]) $(id).hidden = !!current.shell;
     $("cwd").textContent = current.cwd;
     drawStacks(current.cwd);
     const effort = sessions.find((s) => s.id === current!.id)?.effort;
@@ -1534,6 +1535,7 @@ $("continue").onclick = () => {
   t.term.focus();
   render();
 };
+$("find").onclick = () => { if (current) openFind(current.id); };
 $("rewind").onclick = () => {
   if (current?.state !== "idle") return;
   void invoke("term_write", { key: current.key, data: "/rewind\r" }).catch(toast);
@@ -1790,6 +1792,7 @@ for (const a of document.querySelectorAll<HTMLElement>("[data-url]")) a.onclick 
 setTimeout(() => every(6 * 3_600_000, async () => { if (settings.autoUpdate) await checkUpdate(); }), 15_000);
 initMcp({ el, toast });
 initClaude({ el });
+initFind({ el });
 let shortcut: string | undefined;
 function applySystem() {
   void invoke("system_apply", { closeToTray: settings.closeToTray, keepAwake: settings.keepAwake, minBattery: Number(settings.minBattery) }).catch(toast);

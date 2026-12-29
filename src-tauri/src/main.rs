@@ -476,7 +476,7 @@ fn main() {
             term_open, shell_open, term_write, term_resize, term_kill, list_sessions, list_live,
             delete_session, open_folder, list_fonts,
             session_detail, task_output, session_image, open_file, usage, usage_refresh,
-            session_diff, is_repo, compact_windows, search::search, notify::notify, system::tray_state,
+            session_diff, is_repo, compact_windows, search::search, search::session_search, notify::notify, system::tray_state,
             ask::question, git::git_status, servers::servers, servers::stop_servers, plugins::plugin_install, spend::spend, timeline::timeline, timeline::timeline_commits, project::project_commands, net::online, system::set_offline, system::set_shortcut, system::system_apply, system::system_ready, system::autostart_get, system::autostart_set, system::window_colors, system::set_language,
             mcp::mcp_list, mcp::mcp_add, mcp::mcp_remove, mcp::mcp_login,
             claude::claude_overview, claude::claude_read, claude::claude_write, claude::claude_forget, claude::claude_permissions,

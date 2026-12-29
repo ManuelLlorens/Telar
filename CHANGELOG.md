@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.0
+
+- Search inside a session (magnifier in its top bar): your prompts, Claude's answers or both.
+
 ## 1.3.3
 
 - Timeline: model and effort on two lines of their own under each session bar, no longer covering it.

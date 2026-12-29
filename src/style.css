@@ -312,6 +312,20 @@ main { container-type: inline-size; }
 .sheet .folder { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 .sheet .folder span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet .hint { color: var(--dim); }
+#find-dialog { width: min(760px, 94vw); height: 86vh; }
+#find-dialog[open] { display: flex; flex-direction: column; }
+#find-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#find-dialog .filters { display: flex; gap: 8px; }
+#find-dialog #f-query { flex: 1; width: auto; }
+#find-dialog .hint { margin: 8px 0; font-size: 12px; }
+#f-list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#f-list details { border-bottom: 1px solid var(--line); padding: 6px 0; }
+#f-list summary { cursor: pointer; overflow-wrap: anywhere; }
+#f-list summary b { margin-right: 8px; }
+#f-list summary b.claude { color: var(--claude); }
+#f-list summary .when { color: var(--dim); font-size: 12px; margin-right: 8px; }
+#f-list mark { background: color-mix(in srgb, var(--claude) 40%, transparent); color: inherit; border-radius: 2px; }
+#f-list pre { margin: 8px 0 2px; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 13px; }
 #news-list { max-height: 60vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 #news-list h3 { margin: 12px 0 4px; font-size: 13px; color: var(--dim); }
 #news-list h3:first-child { margin-top: 0; }
