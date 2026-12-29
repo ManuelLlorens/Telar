@@ -383,17 +383,27 @@ pub fn claude_cleanup(days: u32) -> Res<()> {
     save(&path, settings)
 }
 
-/// Las del proyecto se apagan en sus ajustes locales, como hace `/skills`.
+/// Con un proyecto elegido el cambio va a sus ajustes locales y solo le afecta a él.
 #[tauri::command(async)]
-pub fn claude_skill(project: Option<String>, name: String, scope: String, on: bool) -> Res<()> {
-    let path = settings_file(project.as_deref(), if scope == "project" { "local" } else { "user" })?;
+pub fn claude_skill(project: Option<String>, names: Vec<String>, on: bool) -> Res<()> {
+    let path = settings_file(project.as_deref(), own(&project))?;
     let mut settings = load(&path)?;
-    put(&mut settings, "skillOverrides", &name, (!on).then(|| json!("off")));
+    for name in &names {
+        put(&mut settings, "skillOverrides", name, (!on).then(|| json!("off")));
+    }
     save(&path, settings.clone())?;
     // Si la apaga otro ajuste, quitar el de aquí no basta.
-    if on && skills(&base()?, project.as_deref().map(Path::new)).iter().any(|s| s.name == name && !s.on) {
-        put(&mut settings, "skillOverrides", &name, Some(json!("on")));
-        save(&path, settings)?;
+    if on {
+        let off: Vec<_> = skills(&base()?, project.as_deref().map(Path::new))
+            .into_iter()
+            .filter(|s| !s.on && names.contains(&s.name))
+            .collect();
+        if !off.is_empty() {
+            for s in off {
+                put(&mut settings, "skillOverrides", &s.name, Some(json!("on")));
+            }
+            save(&path, settings)?;
+        }
     }
     Ok(())
 }
@@ -404,9 +414,18 @@ pub fn claude_plugins(project: Option<String>) -> Res<Value> {
 }
 
 #[tauri::command(async)]
-pub fn claude_plugin(project: Option<String>, id: String, on: bool) -> Res<()> {
-    let action = if on { "enable" } else { "disable" };
-    mcp::run(project, &["plugin", action, mcp::check(&id)?]).map(drop)
+pub fn claude_plugin(project: Option<String>, ids: Vec<String>, on: bool) -> Res<()> {
+    // Se escribe aquí y no con `claude plugin disable`, que apaga en todas partes los instalados para el usuario.
+    let path = settings_file(project.as_deref(), own(&project))?;
+    let mut settings = load(&path)?;
+    for id in &ids {
+        put(&mut settings, "enabledPlugins", id, Some(json!(on)));
+    }
+    save(&path, settings)
+}
+
+fn own(project: &Option<String>) -> &'static str {
+    if project.is_some() { "local" } else { "user" }
 }
 
 #[cfg(test)]

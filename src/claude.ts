@@ -118,18 +118,19 @@ async function savePermissions() {
     project, scope: get<HTMLSelectElement>("k-scope").value,
     allow: rules("allow"), ask: rules("ask"), deny: rules("deny"), mode: get<HTMLSelectElement>("k-mode").value || null,
   });
-  data = await invoke<Overview>("claude_overview", { project });
+  data.permissions = (await invoke<Overview>("claude_overview", { project })).permissions.filter(mine);
   drawScope();
 }
 
 // ---------- skills, plugins, hooks y subagentes ----------
 
 /** Una fila con casilla: activado o no. */
-function toggle(name: string, about: string, on: boolean, change: (on: boolean) => Promise<unknown>) {
+function toggle(name: string, about: string, on: boolean, change: (on: boolean) => Promise<unknown>, key: string) {
   const label = deps.el("label", "toggle");
   const box = deps.el("input") as HTMLInputElement;
   box.type = "checkbox";
   box.checked = on;
+  box.value = key;
   box.onchange = () => {
     box.disabled = true;
     run(change(box.checked).catch((e) => { box.checked = !box.checked; throw e; }).finally(() => { box.disabled = false; }));
@@ -142,25 +143,25 @@ function toggle(name: string, about: string, on: boolean, change: (on: boolean) 
 }
 
 async function plugins() {
-  const mine = asked;
+  const turn = asked;
   const box = get("k-plugins");
   box.replaceChildren(hint(tr("Consultando los plugins…")));
   const same = (p?: string) => !!p && !!project && p.replace(/\\/g, "/").toLowerCase() === project.replace(/\\/g, "/").toLowerCase();
   try {
     const list = (await invoke<Plugin[]>("claude_plugins", { project })).filter((p) => !p.projectPath || same(p.projectPath));
-    if (mine !== asked) return;
+    if (turn !== asked) return;
     box.replaceChildren(...list.map((p) => toggle(p.id.split("@")[0], `${p.id.split("@")[1] ?? ""} · ${p.scope}`, p.enabled,
-      (on) => invoke("claude_plugin", { project, id: p.id, on }))));
+      (on) => invoke("claude_plugin", { project, ids: [p.id], on }), p.id)));
     if (!list.length) box.append(hint(tr("No hay plugins instalados.")));
   } catch (e) {
-    if (mine === asked) box.replaceChildren(hint(String(e)));
+    if (turn === asked) box.replaceChildren(hint(String(e)));
   }
 }
 
 function drawLists() {
   const skills = get("k-skill-list");
   skills.replaceChildren(...data.skills.map((s) => toggle(s.name, `${SCOPE[s.scope]} · ${s.about}`, s.on,
-    (on) => invoke("claude_skill", { project, name: s.name, scope: s.scope, on }))));
+    (on) => invoke("claude_skill", { project, names: [s.name], on }), s.name)));
   if (!data.skills.length) skills.append(hint(tr("No hay skills propias.")));
 
   const hooks = get("k-hook-list");
@@ -182,19 +183,38 @@ function drawLists() {
   if (!data.agents.length) agents.append(hint(tr("No hay subagentes propios.")));
 }
 
+/** Marca o desmarca de una vez todo lo de una lista, en una sola escritura. */
+async function all(list: string, on: boolean) {
+  const boxes = [...get(list).querySelectorAll<HTMLInputElement>("input")];
+  if (!boxes.length) return;
+  const keys = boxes.map((b) => b.value);
+  const buttons = get("k-skills").querySelectorAll<HTMLButtonElement>("button");
+  for (const b of [...buttons, ...boxes]) b.disabled = true;
+  try {
+    if (list === "k-plugins") await invoke("claude_plugin", { project, ids: keys, on });
+    else await invoke("claude_skill", { project, names: keys, on });
+    for (const b of boxes) b.checked = on;
+  } finally {
+    for (const b of [...buttons, ...boxes]) b.disabled = false;
+  }
+}
+
+/** Cada panel enseña lo suyo: el común, lo del usuario; el de un proyecto, lo del proyecto. */
+const mine = (x: { scope: Scope }) => (x.scope === "user") === !project;
+
 // ---------- el panel ----------
 
 async function load() {
-  const mine = ++asked;
+  const turn = ++asked;
   const found = await invoke<Overview>("claude_overview", { project });
-  if (mine !== asked) return;
-  data = found;
+  if (turn !== asked) return;
+  data = { ...found, docs: found.docs.filter(mine), permissions: found.permissions.filter(mine), agents: found.agents.filter(mine), hooks: found.hooks.filter(mine) };
   files("docs", data.docs, "");
-  files("memory", data.memory, project ? tr("Claude aún no ha guardado nada de este proyecto.") : tr("La memoria es de cada proyecto: abre el panel desde uno."));
+  files("memory", data.memory, project ? tr("Claude aún no ha guardado nada de este proyecto.") : "");
   const scope = get<HTMLSelectElement>("k-scope");
   const before = scope.value;
   scope.replaceChildren(...data.permissions.map((p) => new Option(SCOPE[p.scope], p.scope)));
-  scope.value = data.permissions.some((p) => p.scope === before) ? before : "user";
+  scope.value = data.permissions.some((p) => p.scope === before) ? before : data.permissions[0].scope;
   drawScope();
   get<HTMLInputElement>("k-days").value = String(data.cleanup ?? 30);
   drawLists();
@@ -217,7 +237,8 @@ function tab(id: string) {
   }
 }
 
-export function openClaude(folder: string | undefined, section = "k-docs") {
+/** Sin carpeta, el panel de lo común; con ella, el de ese proyecto. */
+export function openClaude(folder?: string) {
   const dialog = get<HTMLDialogElement>("claude-dialog");
   if (dialog.open) return;
   project = folder;
@@ -227,8 +248,15 @@ export function openClaude(folder: string | undefined, section = "k-docs") {
     get(`k-${kind}`).querySelector<HTMLElement>(".editor")!.hidden = true;
   }
   get("k-error").textContent = "";
-  get("k-folder").textContent = folder ? tr("Proyecto: {folder}. Los cambios se aplican a las sesiones que abras después.", { folder }) : tr("Sin proyecto: solo lo común a todos.");
-  tab(section);
+  get("k-title").textContent = folder
+    ? tr("Claude en {folder}", { folder: folder.split(/[\\/]/).filter(Boolean).pop() ?? folder })
+    : tr("Claude en todos los proyectos");
+  get("k-folder").textContent = folder ? tr("{folder}. Los cambios se aplican a las sesiones que abras después.", { folder }) : tr("Lo común a todos. Los cambios se aplican a las sesiones que abras después.");
+  get("k-reach").textContent = folder ? tr("Activar o desactivar aquí solo afecta a este proyecto.") : tr("Activar o desactivar aquí afecta a todos los proyectos que no digan otra cosa.");
+  // La memoria es de cada proyecto y la conservación de las conversaciones, común.
+  get("kt-memory").hidden = !folder;
+  get("kt-chats").hidden = !!folder;
+  tab("k-docs");
   dialog.showModal();
   run(load());
   run(showMcp(folder));
@@ -241,15 +269,19 @@ export function initClaude(d: Deps) {
   get("k-close").onclick = close;
   dialog.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
   dialog.addEventListener("close", () => { asked++; endMcp(); });
-  const tabs = [...get("k-tabs").children] as HTMLElement[];
-  for (const t of tabs) t.onclick = () => tab(t.getAttribute("aria-controls")!);
+  const shown = () => ([...get("k-tabs").children] as HTMLElement[]).filter((t) => !t.hidden);
+  for (const t of get("k-tabs").children as HTMLCollectionOf<HTMLElement>) t.onclick = () => tab(t.getAttribute("aria-controls")!);
   get("k-tabs").onkeydown = (e) => {
     const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
     if (!step) return;
+    const tabs = shown();
     const next = tabs[(tabs.indexOf(e.target as HTMLElement) + step + tabs.length) % tabs.length];
     next.click();
     next.focus();
   };
+  for (const b of dialog.querySelectorAll<HTMLElement>("[data-all], [data-none]")) {
+    b.onclick = () => run(all((b.dataset.all ?? b.dataset.none)!, !!b.dataset.all));
+  }
   for (const kind of ["docs", "memory"] as const) get(`k-${kind}`).querySelector<HTMLElement>(".save")!.onclick = () => run(save(kind));
   get("k-memory").querySelector<HTMLElement>(".forget")!.onclick = () => run(forget());
   let scope = "user";

@@ -1608,7 +1608,7 @@ $("btw-form").onsubmit = (e) => {
   $("btw-box").hidePopover();
   t.term.focus();
 };
-$("mcp").onclick = () => openClaude(current && root(current.cwd));
+$("mcp").onclick = () => openClaude();
 $("remote").onclick = () => {
   if (!current?.ready || current.state !== "idle") return;
   void invoke("term_write", { key: current.key, data: "/remote-control\r" }).catch(toast);

@@ -1,5 +1,11 @@
 # Novedades
 
+## 1.3.1
+
+- Configurar Claude: el botón del lateral muestra lo común a todos, y el de cada proyecto solo lo suyo.
+- Seleccionar o deseleccionar de una vez todas las skills y los plugins.
+- Desactivar skills y plugins en un proyecto solo afecta a ese proyecto.
+
 ## 1.3.0
 
 - Configurar Claude: un panel por proyecto con CLAUDE.md, memoria, permisos, skills y plugins, conservación de las conversaciones, hooks y subagentes, y servidores MCP.

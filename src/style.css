@@ -624,6 +624,8 @@ body.full aside:not(#panel), body.full #grip { display: none; }
 #claude-dialog h2 { margin: 0; font-size: 18px; }
 #claude-dialog h3 { margin: 16px 0 6px; font-size: 13px; }
 #claude-dialog .hint, #claude-dialog .sub { margin: 6px 0; color: var(--dim); font-size: 12px; }
+#k-skills header h3 { margin-right: auto; }
+#claude-dialog #k-tabs button[hidden] { display: none; }
 #k-error { margin: 0; color: var(--bad); user-select: text; }
 #k-error:empty { display: none; }
 #k-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }

@@ -9,7 +9,6 @@ import { tr } from "./i18n";
 import { termOptions } from "./settings";
 
 interface Server { name: string; target: string; state: "ok" | "auth" | "error" | "other"; detail: string }
-interface Group { folder: string | null; servers: Server[] }
 interface Deps {
   el: (tag: string, cls?: string, text?: string) => HTMLElement;
   toast: (msg: unknown) => void;
@@ -29,21 +28,17 @@ async function load() {
   const list = get("m-list");
   list.replaceChildren(deps.el("p", "hint", tr("Comprobando los servidores… puede tardar unos segundos.")));
   try {
-    const groups = await invoke<Group[]>("mcp_list", { cwd });
+    const servers = await invoke<Server[]>("mcp_list", { cwd });
     if (mine !== request) return;
-    // Cada grupo se gestiona desde su carpeta: de ella depende lo que ve «claude mcp».
-    list.replaceChildren(...groups.filter((g) => g.servers.length).flatMap((g) => {
-      const title = deps.el("h3", "", g.folder ? g.folder.split(/[\\/]/).filter(Boolean).pop() : tr("En todos los proyectos"));
-      title.title = g.folder ?? "";
-      return [title, ...g.servers.map((s) => row(s, g.folder ?? undefined))];
-    }));
-    if (!list.childElementCount) list.append(deps.el("p", "hint", tr("No hay servidores configurados.")));
+    list.replaceChildren(...servers.map(row));
+    if (!servers.length) list.append(deps.el("p", "hint", tr("No hay servidores configurados.")));
   } catch (e) {
     if (mine === request) list.replaceChildren(deps.el("p", "hint", String(e)));
   }
 }
 
-function row(s: Server, folder: string | undefined) {
+function row(s: Server) {
+  const folder = cwd;
   const connector = s.name.startsWith("claude.ai ");
   const plugin = s.name.startsWith("plugin:");
   const origin = connector ? tr("Conector de claude.ai") : plugin ? tr("De un plugin") : "";
@@ -166,7 +161,10 @@ export function initMcp(d: Deps) {
 export async function showMcp(folder: string | undefined) {
   cwd = folder;
   get("m-folder").textContent = "";
-  for (const o of get<HTMLSelectElement>("m-scope").options) o.disabled = !folder && o.value !== "user";
+  // Cada panel añade en su ámbito: el común, para el usuario; el del proyecto, en el proyecto.
+  const scope = get<HTMLSelectElement>("m-scope");
+  for (const o of scope.options) o.disabled = o.hidden = folder ? o.value === "user" : o.value !== "user";
+  scope.value = [...scope.options].find((o) => !o.disabled)!.value;
   await load();
 }
 

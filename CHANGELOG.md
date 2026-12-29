@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1
+
+- Configure Claude: the sidebar button shows what applies to all projects, and each project button only what belongs to it.
+- Select or deselect all skills and plugins at once.
+- Turning skills and plugins off in a project only affects that project.
+
 ## 1.3.0
 
 - Configure Claude: a panel per project for CLAUDE.md, memory, permissions, skills and plugins, how long conversations are kept, hooks and subagents, and MCP servers.

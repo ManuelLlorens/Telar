@@ -7,13 +7,6 @@ use tauri::{
     AppHandle, State,
 };
 
-/// Los servidores de una carpeta; sin ella, los de todos los proyectos.
-#[derive(Serialize)]
-pub struct Group {
-    folder: Option<String>,
-    servers: Vec<Server>,
-}
-
 #[derive(Serialize)]
 pub struct Server {
     name: String,
@@ -105,52 +98,31 @@ fn names(v: &serde_json::Value) -> impl Iterator<Item = String> + '_ {
     v["mcpServers"].as_object().into_iter().flat_map(|o| o.keys().cloned())
 }
 
-/// Carpetas con servidores propios (ámbito local o `.mcp.json`) y sus nombres. De sus archivos
-/// solo se miran los nombres: el resto puede llevar claves.
-fn projects(extra: Option<String>) -> Vec<(String, Vec<String>)> {
+/// Nombres de los servidores propios de una carpeta (ámbito local o `.mcp.json`). De esos
+/// archivos solo se miran los nombres: el resto puede llevar claves.
+fn own(folder: &str) -> Vec<String> {
     let config = crate::usage::config_file().map(|p| json(&p)).unwrap_or_default();
-    let home = std::env::home_dir();
     let key = |p: &str| {
         let p = p.replace('\\', "/");
         let p = p.trim_end_matches('/');
         if cfg!(windows) { p.to_lowercase() } else { p.to_string() }
     };
-    let mut found: Vec<(String, Vec<String>)> = Vec::new();
-    let known = config["projects"].as_object().into_iter().flat_map(|o| o.iter().map(|(p, c)| (p.clone(), c.clone())));
-    for (path, entry) in known.chain(extra.map(|p| (p, serde_json::Value::Null))) {
-        let dir = PathBuf::from(&path);
-        if !dir.is_dir() || home.as_deref() == Some(&dir) {
-            continue;
-        }
-        let mut own: Vec<String> = names(&entry).chain(names(&json(&dir.join(".mcp.json")))).collect();
-        match found.iter_mut().find(|(p, _)| key(p) == key(&path)) {
-            Some((_, n)) => n.append(&mut own),
-            None if !own.is_empty() => found.push((path, own)),
-            None => {}
-        }
-    }
-    found
+    let local = config["projects"].as_object().into_iter().flatten().filter(|(p, _)| key(p) == key(folder));
+    local.flat_map(|(_, entry)| names(entry)).chain(names(&json(&PathBuf::from(folder).join(".mcp.json")))).collect()
 }
 
-/// `claude mcp list` solo ve lo de la carpeta desde la que se lanza: se pregunta en cada una, a la vez.
+/// Con carpeta, solo los suyos; sin ella, los comunes a todos los proyectos.
 #[tauri::command(async)]
-pub fn mcp_list(cwd: Option<String>) -> Res<Vec<Group>> {
-    let folders = projects(cwd);
-    std::thread::scope(|scope| {
-        let others: Vec<_> = folders
-            .iter()
-            .map(|(folder, own)| {
-                scope.spawn(move || {
-                    let mut list = servers(Some(folder.clone())).unwrap_or_default();
-                    list.retain(|s| own.contains(&s.name));
-                    Group { folder: Some(folder.clone()), servers: list }
-                })
-            })
-            .collect();
-        let mut groups = vec![Group { folder: None, servers: servers(None)? }];
-        groups.extend(others.into_iter().filter_map(|t| t.join().ok()).filter(|g| !g.servers.is_empty()));
-        Ok(groups)
-    })
+pub fn mcp_list(cwd: Option<String>) -> Res<Vec<Server>> {
+    let Some(folder) = cwd else { return servers(None) };
+    let own = own(&folder);
+    // Sin servidores propios no hace falta preguntar.
+    if own.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut list = servers(Some(folder))?;
+    list.retain(|s| own.contains(&s.name));
+    Ok(list)
 }
 
 #[tauri::command(async)]
