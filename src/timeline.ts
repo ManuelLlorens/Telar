@@ -74,10 +74,28 @@ function message(text: string) {
   get("c-effort").replaceChildren();
 }
 
+/** Icono de carga y el hueco de cada parte, para que se vea que viene algo y dónde. */
+function loading() {
+  message("");
+  data = [];
+  view = undefined;
+  const box = (cls: string) => deps.el("i", `skeleton ${cls}`);
+  const note = deps.el("p", "loading");
+  note.setAttribute("role", "status");
+  note.append(deps.el("i"), tr("Leyendo las sesiones…"));
+  get("c-chart").replaceChildren(note, box("bars"), box("row"), box("row"), box("row"));
+  get("c-tiles").replaceChildren(...Array.from({ length: 7 }, () => box("tile")));
+  get("c-effort").replaceChildren(box("pie"));
+  for (const id of ["c-out", "c-in", "c-reset"]) get<HTMLButtonElement>(id).disabled = true;
+}
+
 async function load() {
   const mine = ++asked;
-  message(tr("Leyendo las sesiones…"));
-  const rows = await invoke<Session[]>("timeline", { days: days() });
+  loading();
+  const rows = await invoke<Session[]>("timeline", { days: days() }).catch((e) => {
+    if (mine === asked) message(String(e));
+    throw e;
+  });
   if (mine !== asked) return;
   data = rows.map((s) => ({ ...s, title: deps.name(s.id) ?? s.title }));
   const select = get<HTMLSelectElement>("c-project");
@@ -150,6 +168,7 @@ function draw() {
   // Sin zoom se ve todo, aunque la sesión en marcha siga alargando el periodo.
   if (!zoomed) view = undefined;
   const [from, to] = (view ??= [0, scale.end]);
+  get<HTMLButtonElement>("c-in").disabled = false;
   get<HTMLButtonElement>("c-reset").disabled = get<HTMLButtonElement>("c-out").disabled = !zoomed;
   // Con medio segundo de margen: el redondeo no debe dejar una flecha encendida en el borde.
   get("c-left").hidden = from <= 500;

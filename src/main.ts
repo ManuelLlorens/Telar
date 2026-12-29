@@ -19,7 +19,8 @@ import { watchProgress } from "./progress";
 import { engines, forgetStacks, type Order, runnable, scan, type Stack, stacksOf } from "./project";
 import { refreshUsage } from "./usage";
 import { contextParts, type Detail, initPanel, loadDetail, planSection, progress, refreshPanel, showOutput } from "./panel";
-import { initMcp, openMcp } from "./mcp";
+import { initClaude, openClaude } from "./claude";
+import { initMcp } from "./mcp";
 import { type Ask, answerBox, loadMenu } from "./ask";
 import { askName, askNewSession, type NewOptions } from "./dialogs";
 import { initSpend } from "./spend";
@@ -27,7 +28,7 @@ import { initTimeline, openTimeline } from "./timeline";
 import { claudeTheme, initSettings, joinLigatures, lightTerminal, openSettings, settings, termOptions, update } from "./settings";
 import {
   Gauge, Maximize, Minimize, Download, MessageSquare, SquareTerminal, Star, Play, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, createElement, FolderOpen,
-  FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ZoomIn, ZoomOut, ChevronLeft, ChartColumn, ChartGantt, Globe, History,
+  FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ZoomIn, ZoomOut, ChevronLeft, SlidersHorizontal, ChartColumn, ChartGantt, Globe, History,
 } from "lucide";
 
 interface Session { id: string; cwd: string; title: string; model: string | null; modified: number; context: number | null; failed: boolean; recap: string | null; last: string | null; question: string | null; mode: string | null; effort: string | null; fast: boolean; chrome: boolean }
@@ -132,11 +133,15 @@ function memory(t: { context?: number | null; model?: string | null }) {
 }
 
 function drawMemory() {
-  const m = current && memory(current);
+  // Un terminal del sistema no tiene contexto: ahí va el progreso de su orden, si lo dice.
+  const task = current?.shell && current.state !== "ended" && current.progress != null ? current.progress : undefined;
+  const m = task !== undefined ? { level: "task", pct: task, detail: tr("Progreso de la orden en marcha") } : current && memory(current);
   const box = $("memory");
   box.hidden = !m;
   if (!m) return;
   box.className = m.level;
+  box.querySelector("em")!.textContent = task !== undefined ? tr("Progreso") : tr("Contexto");
+  box.setAttribute("aria-label", task !== undefined ? tr("Progreso de la orden en marcha") : tr("Contexto de la sesión"));
   box.title = m.detail;
   box.setAttribute("aria-valuenow", String(m.pct));
   box.querySelector<HTMLElement>("i")!.style.width = `${m.pct}%`;
@@ -317,8 +322,6 @@ async function openShell(cwd: string, beside = false, id = `shell:${crypto.rando
   select(tab, beside);
   watchProgress(term, (value) => {
     tab.progress = value;
-    pane.classList.toggle("progressing", value !== null);
-    pane.style.setProperty("--progress", `${value ?? 0}%`);
     render();
     taskbarProgress();
   });
@@ -757,7 +760,7 @@ function toggleBoard() {
 
 // ---------- lateral ----------
 
-const ICONS = { Gauge, Maximize, Minimize, Download, MessageSquare, SquareTerminal, Star, ChartColumn, ChartGantt, Globe, History, Play, FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ZoomIn, ZoomOut, ChevronLeft };
+const ICONS = { Gauge, Maximize, Minimize, Download, MessageSquare, SquareTerminal, Star, ChartColumn, ChartGantt, Globe, History, Play, FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ZoomIn, ZoomOut, ChevronLeft, SlidersHorizontal };
 const icon = (name: keyof typeof ICONS) => {
   const svg = createElement(ICONS[name]);
   svg.setAttribute("aria-hidden", "true");
@@ -992,6 +995,7 @@ function groupRow(k: string, cwd: string, isOpen: boolean, empty: boolean, above
       iconButton("Star", fav ? tr("Quitar de favoritos") : tr("Marcar como favorito"), () => toggleFavorite(k, cwd), "ib star"),
       iconButton("FolderOpen", tr("Abrir la carpeta {folder}", { folder: cwd }), () => openFolder(cwd)),
       iconButton("ChartGantt", tr("Cronología de {folder}", { folder: folder(cwd) }), () => openTimeline(cwd)),
+      iconButton("SlidersHorizontal", tr("Configurar Claude en {folder}", { folder: folder(cwd) }), () => openClaude(root(cwd))),
       ...(play ? [play] : []),
       term,
       iconButton("Plus", tr("Nueva sesión en {folder}", { folder: cwd }), () => void newSession(cwd)),
@@ -1050,7 +1054,7 @@ function render() {
     for (const t of shown) {
       t.head.children[0].textContent = t.title;
       const m = memory(t);
-      t.head.children[1].textContent = [modelName(t.model), m && `${m.pct} %`].filter(Boolean).join(" · ");
+      t.head.children[1].textContent = [modelName(t.model), m && `${m.pct} %`, t.shell && t.progress != null && `${t.progress} %`].filter(Boolean).join(" · ");
       (t.head.children[1] as HTMLElement).title = m?.detail ?? "";
     }
   }
@@ -1604,7 +1608,7 @@ $("btw-form").onsubmit = (e) => {
   $("btw-box").hidePopover();
   t.term.focus();
 };
-$("mcp").onclick = () => void openMcp(current?.cwd).catch(toast);
+$("mcp").onclick = () => openClaude(current && root(current.cwd));
 $("remote").onclick = () => {
   if (!current?.ready || current.state !== "idle") return;
   void invoke("term_write", { key: current.key, data: "/remote-control\r" }).catch(toast);
@@ -1784,6 +1788,7 @@ for (const a of document.querySelectorAll<HTMLElement>("[data-url]")) a.onclick 
 // Al rato de arrancar, para no competir con la reapertura de sesiones, y luego cada seis horas.
 setTimeout(() => every(6 * 3_600_000, async () => { if (settings.autoUpdate) await checkUpdate(); }), 15_000);
 initMcp({ el, toast });
+initClaude({ el });
 let shortcut: string | undefined;
 function applySystem() {
   void invoke("system_apply", { closeToTray: settings.closeToTray, keepAwake: settings.keepAwake, minBattery: Number(settings.minBattery) }).catch(toast);

@@ -7,6 +7,13 @@ use tauri::{
     AppHandle, State,
 };
 
+/// Los servidores de una carpeta; sin ella, los de todos los proyectos.
+#[derive(Serialize)]
+pub struct Group {
+    folder: Option<String>,
+    servers: Vec<Server>,
+}
+
 #[derive(Serialize)]
 pub struct Server {
     name: String,
@@ -35,9 +42,9 @@ fn folder(cwd: Option<String>) -> Res<PathBuf> {
         .ok_or_else(|| tr("No se encuentra la carpeta.", "Folder not found.").into())
 }
 
-fn run(cwd: Option<String>, args: &[&str]) -> Res<String> {
+pub fn run(cwd: Option<String>, args: &[&str]) -> Res<String> {
     let mut cmd = Command::new("claude");
-    cmd.arg("mcp").args(args).current_dir(folder(cwd)?).stdin(std::process::Stdio::null());
+    cmd.args(args).current_dir(folder(cwd)?).stdin(std::process::Stdio::null());
     for (k, _) in std::env::vars_os() {
         if crate::inherited(&k) {
             cmd.env_remove(&k);
@@ -79,16 +86,71 @@ fn parse(line: &str) -> Option<Server> {
 }
 
 /// Ni los nombres ni los valores pueden colarse como opciones de la orden.
-fn check(value: &str) -> Res<&str> {
+pub fn check(value: &str) -> Res<&str> {
     if value.trim().is_empty() || value.starts_with('-') {
         return Err(format!("{}: «{value}»", tr("Valor no válido", "Invalid value")));
     }
     Ok(value)
 }
 
+fn servers(cwd: Option<String>) -> Res<Vec<Server>> {
+    Ok(run(cwd, &["mcp", "list"])?.lines().filter_map(parse).collect())
+}
+
+fn json(path: &std::path::Path) -> serde_json::Value {
+    std::fs::read_to_string(path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+}
+
+fn names(v: &serde_json::Value) -> impl Iterator<Item = String> + '_ {
+    v["mcpServers"].as_object().into_iter().flat_map(|o| o.keys().cloned())
+}
+
+/// Carpetas con servidores propios (ámbito local o `.mcp.json`) y sus nombres. De sus archivos
+/// solo se miran los nombres: el resto puede llevar claves.
+fn projects(extra: Option<String>) -> Vec<(String, Vec<String>)> {
+    let config = crate::usage::config_file().map(|p| json(&p)).unwrap_or_default();
+    let home = std::env::home_dir();
+    let key = |p: &str| {
+        let p = p.replace('\\', "/");
+        let p = p.trim_end_matches('/');
+        if cfg!(windows) { p.to_lowercase() } else { p.to_string() }
+    };
+    let mut found: Vec<(String, Vec<String>)> = Vec::new();
+    let known = config["projects"].as_object().into_iter().flat_map(|o| o.iter().map(|(p, c)| (p.clone(), c.clone())));
+    for (path, entry) in known.chain(extra.map(|p| (p, serde_json::Value::Null))) {
+        let dir = PathBuf::from(&path);
+        if !dir.is_dir() || home.as_deref() == Some(&dir) {
+            continue;
+        }
+        let mut own: Vec<String> = names(&entry).chain(names(&json(&dir.join(".mcp.json")))).collect();
+        match found.iter_mut().find(|(p, _)| key(p) == key(&path)) {
+            Some((_, n)) => n.append(&mut own),
+            None if !own.is_empty() => found.push((path, own)),
+            None => {}
+        }
+    }
+    found
+}
+
+/// `claude mcp list` solo ve lo de la carpeta desde la que se lanza: se pregunta en cada una, a la vez.
 #[tauri::command(async)]
-pub fn mcp_list(cwd: Option<String>) -> Res<Vec<Server>> {
-    Ok(run(cwd, &["list"])?.lines().filter_map(parse).collect())
+pub fn mcp_list(cwd: Option<String>) -> Res<Vec<Group>> {
+    let folders = projects(cwd);
+    std::thread::scope(|scope| {
+        let others: Vec<_> = folders
+            .iter()
+            .map(|(folder, own)| {
+                scope.spawn(move || {
+                    let mut list = servers(Some(folder.clone())).unwrap_or_default();
+                    list.retain(|s| own.contains(&s.name));
+                    Group { folder: Some(folder.clone()), servers: list }
+                })
+            })
+            .collect();
+        let mut groups = vec![Group { folder: None, servers: servers(None)? }];
+        groups.extend(others.into_iter().filter_map(|t| t.join().ok()).filter(|g| !g.servers.is_empty()));
+        Ok(groups)
+    })
 }
 
 #[tauri::command(async)]
@@ -108,12 +170,13 @@ pub fn mcp_add(cwd: Option<String>, server: NewServer) -> Res<()> {
         args.extend(["--", first]);
         args.extend(rest.iter().map(String::as_str));
     }
+    args.insert(0, "mcp");
     run(cwd, &args).map(drop)
 }
 
 #[tauri::command(async)]
 pub fn mcp_remove(cwd: Option<String>, name: String) -> Res<()> {
-    run(cwd, &["remove", check(&name)?]).map(drop)
+    run(cwd, &["mcp", "remove", check(&name)?]).map(drop)
 }
 
 /// La autenticación abre el navegador y puede pedir datos: necesita un terminal.

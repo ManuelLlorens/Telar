@@ -24,7 +24,7 @@
       <nav id="list" aria-label="Sesiones"></nav>
       <p id="offline" role="status" hidden>Sin conexión a Internet</p>
       <button id="usage" hidden></button>
-      <button id="mcp" data-icon="Plug">MCP y conectores</button>
+      <button id="mcp" data-icon="SlidersHorizontal">Configurar Claude</button>
       <button id="spend" data-icon="ChartColumn">Consumo por proyecto</button>
       <button id="update" data-icon="Download" hidden><span></span></button>
       <button id="prefs" data-icon="Settings" title="Ctrl+,">Ajustes <span id="version"></span></button>
@@ -39,7 +39,7 @@
     <main>
       <header id="bar" hidden>
         <div class="names"><strong id="title"></strong></div>
-        <div id="memory" role="meter" aria-label="Contexto de la sesión" aria-valuemin="0" aria-valuemax="100" hidden>Contexto <b><i></i></b> <span></span></div>
+        <div id="memory" role="meter" aria-label="Contexto de la sesión" aria-valuemin="0" aria-valuemax="100" hidden><em>Contexto</em> <b><i></i></b> <span></span></div>
         <span class="bar-group" role="group" aria-label="Actividad">
           <button id="shells" class="devserver" data-icon="SquareTerminal" popovertarget="shells-menu" hidden></button>
           <span id="chrome-mark" class="devserver" data-icon="Globe" title="Claude está usando Chrome en esta sesión" role="status" hidden>Chrome</span>
@@ -303,23 +303,83 @@
       <div id="g-table" aria-live="polite"></div>
       <p class="hint">Tokens de este equipo. El peso es una estimación: cuenta la salida por cinco y lo releído de caché por una décima, sin distinguir modelos.</p>
     </dialog>
-    <dialog id="mcp-dialog" aria-labelledby="m-title">
-      <header><h2 id="m-title">MCP y conectores</h2><button id="m-reload" class="plain">Actualizar</button></header>
-      <p id="m-folder" class="hint"></p>
-      <div id="m-list" aria-live="polite"></div>
-      <div id="m-term" hidden></div>
-      <details>
-        <summary>Añadir un servidor MCP</summary>
-        <form id="m-form">
-          <label>Nombre <input id="m-name" required pattern="[A-Za-z0-9_\-]+" title="Letras, números, guiones y guiones bajos" spellcheck="false" /></label>
-          <label>Tipo <select id="m-transport"><option value="http">HTTP</option><option value="sse">SSE</option><option value="stdio">Comando local</option></select></label>
-          <label>Ámbito <select id="m-scope"><option value="user">Todos mis proyectos</option><option value="local">Solo este proyecto</option><option value="project">Este proyecto, compartido (.mcp.json)</option></select></label>
-          <label><span id="m-target-label">URL</span> <input id="m-target" required spellcheck="false" /></label>
-          <label class="tall"><span id="m-extra-label">Cabeceras</span> <textarea id="m-extra" rows="2" spellcheck="false"></textarea></label>
-          <button class="primary">Añadir</button>
+    <dialog id="claude-dialog" class="sheet" aria-labelledby="k-title">
+      <header><h2 id="k-title">Configurar Claude</h2><button type="button" class="ib" id="k-close" data-icon="X" title="Cerrar (Esc)" aria-label="Cerrar"></button></header>
+      <p id="k-folder" class="hint"></p>
+      <p id="k-error" role="alert"></p>
+      <div id="k-tabs" role="tablist">
+        <button type="button" role="tab" id="kt-docs" aria-controls="k-docs" aria-selected="false">CLAUDE.md</button>
+        <button type="button" role="tab" id="kt-memory" aria-controls="k-memory" aria-selected="false">Memoria</button>
+        <button type="button" role="tab" id="kt-permissions" aria-controls="k-permissions" aria-selected="false">Permisos</button>
+        <button type="button" role="tab" id="kt-skills" aria-controls="k-skills" aria-selected="false">Skills y plugins</button>
+        <button type="button" role="tab" id="kt-chats" aria-controls="k-chats" aria-selected="false">Conversaciones</button>
+        <button type="button" role="tab" id="kt-hooks" aria-controls="k-hooks" aria-selected="false">Hooks y agentes</button>
+        <button type="button" role="tab" id="kt-mcp" aria-controls="k-mcp" aria-selected="false">MCP</button>
+      </div>
+      <section role="tabpanel" id="k-docs" aria-labelledby="kt-docs" class="split-files">
+        <div class="files"></div>
+        <div class="editor" hidden>
+          <p class="hint path"></p>
+          <textarea spellcheck="false" aria-label="Contenido del archivo"></textarea>
+          <footer><button type="button" class="primary save">Guardar</button></footer>
+        </div>
+      </section>
+      <section role="tabpanel" id="k-memory" aria-labelledby="kt-memory" class="split-files" hidden>
+        <div class="files"></div>
+        <div class="editor" hidden>
+          <p class="hint path"></p>
+          <textarea spellcheck="false" aria-label="Contenido del archivo"></textarea>
+          <footer><button type="button" class="plain forget">Borrar este recuerdo</button><button type="button" class="primary save">Guardar</button></footer>
+        </div>
+      </section>
+      <section role="tabpanel" id="k-permissions" aria-labelledby="kt-permissions" hidden>
+        <label>Ámbito <select id="k-scope"></select></label>
+        <p class="hint" id="k-path"></p>
+        <label>Modo por defecto <select id="k-mode"><option value="">Sin fijar</option><option value="default">Preguntar (default)</option><option value="acceptEdits">Aceptar ediciones (acceptEdits)</option><option value="plan">Planificar (plan)</option><option value="auto">Automático (auto)</option><option value="dontAsk">No preguntar (dontAsk)</option><option value="bypassPermissions">Sin permisos (bypassPermissions)</option></select></label>
+        <p class="hint">Una regla por línea.</p>
+        <label>Permitir sin preguntar <textarea id="k-allow" rows="4" spellcheck="false" placeholder="Bash(npm run test:*)"></textarea></label>
+        <label>Preguntar siempre <textarea id="k-ask" rows="4" spellcheck="false" placeholder="Bash(git push:*)"></textarea></label>
+        <label>Bloquear <textarea id="k-deny" rows="4" spellcheck="false" placeholder="Read(./.env)"></textarea></label>
+        <footer><button type="button" class="primary" id="k-save-permissions">Guardar</button></footer>
+      </section>
+      <section role="tabpanel" id="k-skills" aria-labelledby="kt-skills" hidden>
+        <h3>Skills</h3>
+        <div id="k-skill-list"></div>
+        <h3>Plugins</h3>
+        <div id="k-plugins"></div>
+      </section>
+      <section role="tabpanel" id="k-chats" aria-labelledby="kt-chats" hidden>
+        <form id="k-days-form">
+          <label>Días que se conservan las conversaciones <input id="k-days" type="number" min="1" max="36500" required /></label>
+          <button class="primary">Guardar</button>
+          <span class="hint" id="k-saved" role="status" hidden>Guardado</span>
         </form>
-      </details>
-      <footer><button id="m-web" class="plain">Gestionar conectores en claude.ai</button><button id="m-close" class="plain">Cerrar</button></footer>
+        <p class="hint">Claude Code borra las más antiguas al arrancar (30 días si no se cambia). La Cronología y la búsqueda solo ven las que quedan.</p>
+      </section>
+      <section role="tabpanel" id="k-hooks" aria-labelledby="kt-hooks" hidden>
+        <p class="hint">Solo consulta. Los de los plugins no salen aquí.</p>
+        <h3>Hooks</h3>
+        <div id="k-hook-list"></div>
+        <h3>Subagentes</h3>
+        <div id="k-agent-list"></div>
+      </section>
+      <section role="tabpanel" id="k-mcp" aria-labelledby="kt-mcp" hidden>
+        <header><p id="m-folder" class="hint"></p><button type="button" id="m-reload" class="plain">Actualizar</button></header>
+        <div id="m-list" aria-live="polite"></div>
+        <div id="m-term" hidden></div>
+        <details>
+          <summary>Añadir un servidor MCP</summary>
+          <form id="m-form">
+            <label>Nombre <input id="m-name" required pattern="[A-Za-z0-9_\-]+" title="Letras, números, guiones y guiones bajos" spellcheck="false" /></label>
+            <label>Tipo <select id="m-transport"><option value="http">HTTP</option><option value="sse">SSE</option><option value="stdio">Comando local</option></select></label>
+            <label>Ámbito <select id="m-scope"><option value="user">Todos mis proyectos</option><option value="local">Solo este proyecto</option><option value="project">Este proyecto, compartido (.mcp.json)</option></select></label>
+            <label><span id="m-target-label">URL</span> <input id="m-target" required spellcheck="false" /></label>
+            <label class="tall"><span id="m-extra-label">Cabeceras</span> <textarea id="m-extra" rows="2" spellcheck="false"></textarea></label>
+            <button class="primary">Añadir</button>
+          </form>
+        </details>
+        <footer><button type="button" id="m-web" class="plain">Gestionar conectores en claude.ai</button></footer>
+      </section>
     </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>

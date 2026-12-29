@@ -1,5 +1,12 @@
 # Novedades
 
+## 1.3.0
+
+- Configurar Claude: un panel por proyecto con CLAUDE.md, memoria, permisos, skills y plugins, conservación de las conversaciones, hooks y subagentes, y servidores MCP.
+- Se listan los servidores MCP de todos los proyectos, no solo los de la sesión abierta.
+- Cronología: icono de carga y huecos del contenido mientras carga.
+- El progreso de las órdenes de los terminales pasa a la barra superior, con su porcentaje.
+
 ## 1.2.1
 
 - Cronología: chevrones en las secciones de debajo del gráfico.

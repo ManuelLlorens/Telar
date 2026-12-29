@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+- Configure Claude: a panel per project for CLAUDE.md, memory, permissions, skills and plugins, how long conversations are kept, hooks and subagents, and MCP servers.
+- MCP servers of every project are listed, not only those of the open session.
+- Timeline: loading spinner and placeholders.
+- Command progress in system terminals moves to the top bar, with its percentage.
+
 ## 1.2.1
 
 - Timeline: chevrons on the sections below the chart.

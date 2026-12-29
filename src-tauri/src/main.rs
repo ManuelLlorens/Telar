@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ask;
+mod claude;
 mod detail;
 mod git;
 mod i18n;
@@ -477,7 +478,9 @@ fn main() {
             session_detail, task_output, session_image, open_file, usage, usage_refresh,
             session_diff, is_repo, compact_windows, search::search, notify::notify, system::tray_state,
             ask::question, git::git_status, servers::servers, servers::stop_servers, plugins::plugin_install, spend::spend, timeline::timeline, timeline::timeline_commits, project::project_commands, net::online, system::set_offline, system::set_shortcut, system::system_apply, system::system_ready, system::autostart_get, system::autostart_set, system::window_colors, system::set_language,
-            mcp::mcp_list, mcp::mcp_add, mcp::mcp_remove, mcp::mcp_login
+            mcp::mcp_list, mcp::mcp_add, mcp::mcp_remove, mcp::mcp_login,
+            claude::claude_overview, claude::claude_read, claude::claude_write, claude::claude_forget, claude::claude_permissions,
+            claude::claude_cleanup, claude::claude_skill, claude::claude_plugins, claude::claude_plugin
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo iniciar Telar")

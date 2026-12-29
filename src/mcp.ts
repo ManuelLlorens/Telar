@@ -9,6 +9,7 @@ import { tr } from "./i18n";
 import { termOptions } from "./settings";
 
 interface Server { name: string; target: string; state: "ok" | "auth" | "error" | "other"; detail: string }
+interface Group { folder: string | null; servers: Server[] }
 interface Deps {
   el: (tag: string, cls?: string, text?: string) => HTMLElement;
   toast: (msg: unknown) => void;
@@ -18,7 +19,7 @@ const WEB = "https://claude.ai/customize/connectors";
 const DETAIL = { ok: tr("Conectado"), auth: tr("Falta autenticar"), error: tr("No conecta"), other: "" };
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 let deps: Deps;
-/** Carpeta de la sesión actual: de ella dependen los servidores de ámbito local y de proyecto. */
+/** Carpeta del proyecto del panel: en ella se añaden los de ámbito local y de proyecto. */
 let cwd: string | undefined;
 let request = 0;
 let login: { key: string; term: Terminal } | undefined;
@@ -28,15 +29,21 @@ async function load() {
   const list = get("m-list");
   list.replaceChildren(deps.el("p", "hint", tr("Comprobando los servidores… puede tardar unos segundos.")));
   try {
-    const servers = await invoke<Server[]>("mcp_list", { cwd });
+    const groups = await invoke<Group[]>("mcp_list", { cwd });
     if (mine !== request) return;
-    list.replaceChildren(...(servers.length ? servers.map(row) : [deps.el("p", "hint", tr("No hay servidores configurados."))]));
+    // Cada grupo se gestiona desde su carpeta: de ella depende lo que ve «claude mcp».
+    list.replaceChildren(...groups.filter((g) => g.servers.length).flatMap((g) => {
+      const title = deps.el("h3", "", g.folder ? g.folder.split(/[\\/]/).filter(Boolean).pop() : tr("En todos los proyectos"));
+      title.title = g.folder ?? "";
+      return [title, ...g.servers.map((s) => row(s, g.folder ?? undefined))];
+    }));
+    if (!list.childElementCount) list.append(deps.el("p", "hint", tr("No hay servidores configurados.")));
   } catch (e) {
     if (mine === request) list.replaceChildren(deps.el("p", "hint", String(e)));
   }
 }
 
-function row(s: Server) {
+function row(s: Server, folder: string | undefined) {
   const connector = s.name.startsWith("claude.ai ");
   const plugin = s.name.startsWith("plugin:");
   const origin = connector ? tr("Conector de claude.ai") : plugin ? tr("De un plugin") : "";
@@ -50,24 +57,24 @@ function row(s: Server) {
   line.append(deps.el("span", `dot ${s.state}`), info);
   if (s.state === "auth") {
     const b = deps.el("button", "", tr("Autenticar"));
-    b.onclick = () => void authenticate(s.name).catch(deps.toast);
+    b.onclick = () => void authenticate(s.name, folder).catch(deps.toast);
     line.append(b);
   }
   // Los conectores se quitan en claude.ai y los de un plugin, con el plugin.
   if (!connector && !plugin) {
     const b = deps.el("button", "", tr("Quitar"));
-    b.onclick = () => void remove(s.name).catch(deps.toast);
+    b.onclick = () => void remove(s.name, folder).catch(deps.toast);
     line.append(b);
   }
   return line;
 }
 
-async function remove(name: string) {
+async function remove(name: string, folder: string | undefined) {
   const ok = await ask(tr("Se quitará «{name}» de la configuración de Claude Code.", { name }), {
     title: tr("Quitar servidor MCP"), kind: "warning", okLabel: tr("Quitar"), cancelLabel: tr("Cancelar"),
   });
   if (!ok) return;
-  await invoke("mcp_remove", { cwd, name });
+  await invoke("mcp_remove", { cwd: folder, name });
   await load();
 }
 
@@ -79,7 +86,7 @@ function endLogin() {
   get("m-term").hidden = true;
 }
 
-async function authenticate(name: string) {
+async function authenticate(name: string, folder: string | undefined) {
   endLogin();
   const key = crypto.randomUUID();
   const term = new Terminal({ ...termOptions(), fontSize: 12 });
@@ -96,7 +103,7 @@ async function authenticate(name: string) {
   const output = new Channel<ArrayBuffer>();
   output.onmessage = (d) => { if (login?.key === key) term.write(new Uint8Array(d)); };
   try {
-    await invoke("mcp_login", { key, name, cwd, cols: term.cols, rows: term.rows, output });
+    await invoke("mcp_login", { key, name, cwd: folder, cols: term.cols, rows: term.rows, output });
     term.focus();
   } catch (e) {
     endLogin();
@@ -140,16 +147,13 @@ async function add(form: HTMLFormElement) {
 
 export function initMcp(d: Deps) {
   deps = d;
-  const dialog = get<HTMLDialogElement>("mcp-dialog");
   const form = get<HTMLFormElement>("m-form");
   // El aviso flotante queda detrás de un diálogo modal: los errores se muestran dentro.
   deps = { ...d, toast: (msg) => { get("m-folder").textContent = String(msg); } };
   get("m-reload").onclick = () => void load();
-  get("m-close").onclick = () => dialog.close();
   get("m-web").onclick = () => void openUrl(WEB).catch(deps.toast);
   get("m-transport").onchange = transportChanged;
   form.onsubmit = (e) => { e.preventDefault(); void add(form).catch(deps.toast); };
-  dialog.addEventListener("close", () => { request++; endLogin(); });
   transportChanged();
   void listen<[string, number]>("term-exit", ({ payload: [key, code] }) => {
     if (login?.key !== key) return;
@@ -158,14 +162,15 @@ export function initMcp(d: Deps) {
   });
 }
 
-export async function openMcp(folder: string | undefined) {
-  const dialog = get<HTMLDialogElement>("mcp-dialog");
-  if (dialog.open) return;
+/** La pestaña MCP del panel «Claude»; «Añadir» usa la carpeta del proyecto. */
+export async function showMcp(folder: string | undefined) {
   cwd = folder;
-  get("m-folder").textContent = folder
-    ? tr("Proyecto: {folder}. Los cambios se aplican a las sesiones que abras después.", { folder })
-    : tr("Sin sesión abierta: solo se gestionan los servidores de todos tus proyectos.");
+  get("m-folder").textContent = "";
   for (const o of get<HTMLSelectElement>("m-scope").options) o.disabled = !folder && o.value !== "user";
-  dialog.showModal();
   await load();
+}
+
+export function endMcp() {
+  request++;
+  endLogin();
 }

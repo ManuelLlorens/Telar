@@ -103,14 +103,12 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: r
 #terms.split { gap: 1px; background: var(--line); }
 .term { position: absolute; inset: 0; visibility: hidden; display: flex; flex-direction: column; min-width: 0; background: var(--term-bg, var(--bg)); }
 .term.on { position: static; visibility: visible; }
-.term.on.progressing { position: relative; }
 .screen { flex: 1; min-height: 0; margin: 8px 4px 6px 14px; overflow: hidden; }
 .head { display: none; align-items: center; gap: 10px; padding: 3px 6px 3px 14px; border-top: 2px solid transparent; background: var(--side); color: var(--dim); }
 .split .head { display: flex; }
 .focused .head { border-top-color: var(--claude); color: var(--text); }
 .head .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 /* Avance de la orden que se ejecuta en un terminal del sistema. */
-.term.progressing::after { content: ""; position: absolute; z-index: 2; top: 0; left: 0; width: var(--progress); height: 3px; background: var(--claude); transition: width 0.3s; pointer-events: none; }
 .head .model { flex: none; color: var(--dim); font-size: 12px; }
 .xterm-viewport { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 
@@ -264,14 +262,8 @@ main { container-type: inline-size; }
 .action button.primary:hover { background: #e58a6c; }
 .action button[hidden] { display: none; }
 #settings .set .links { padding: 11px 0; }
-#mcp-dialog { width: min(720px, 92vw); max-height: 90vh; padding: 20px 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--side); color: var(--text); }
-#mcp-dialog::backdrop { background: #0009; }
-#mcp-dialog header, #mcp-dialog footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-#mcp-dialog footer { margin-top: 20px; }
-#mcp-dialog h2 { margin: 0; font-size: 18px; }
-#mcp-dialog .hint { margin: 6px 0; color: var(--dim); }
-#mcp-dialog .plain, .server button { padding: 6px 12px; border: 1px solid var(--line); }
-#mcp-dialog .plain:hover, .server button:hover { background: var(--hover); }
+#claude-dialog .plain, .server button { padding: 6px 12px; border: 1px solid var(--line); }
+#claude-dialog .plain:hover, .server button:hover { background: var(--hover); }
 .server { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .server .info { flex: 1; min-width: 0; display: grid; }
 .server .info span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -281,8 +273,6 @@ main { container-type: inline-size; }
 .server .dot.error { background: var(--bad); }
 .server .dot.other { border: 1.5px solid var(--dim); }
 #m-term { height: 220px; margin-top: 12px; padding: 8px; overflow: hidden; border-radius: 8px; background: var(--term-bg); }
-#mcp-dialog details { margin-top: 16px; }
-#mcp-dialog summary { cursor: pointer; font-weight: 600; }
 #m-form { display: grid; gap: 8px; margin-top: 10px; }
 #m-form label { display: grid; grid-template-columns: 150px 1fr; align-items: center; color: var(--dim); }
 #m-form label.tall { align-items: start; }
@@ -306,7 +296,7 @@ main { container-type: inline-size; }
 .card h3 span, .card .hint, #cards > .hint { margin: 0; color: var(--dim); font-weight: 400; }
 
 /* Las ventanas usan la misma barra fina que las listas. */
-#settings, #mcp-dialog, #plan-doc, #cards, #m-form textarea { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#settings, #claude-dialog section, #claude-dialog textarea, #plan-doc, #cards, #m-form textarea { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 
 .item.found { flex-wrap: wrap; }
 .item .snippet { width: 100%; margin: -4px 0 0; padding: 0 8px 6px 36px; overflow: hidden; color: var(--dim); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
@@ -345,6 +335,9 @@ main { container-type: inline-size; }
 #memory b { width: 90px; height: 5px; overflow: hidden; border-radius: 3px; background: var(--active); }
 #memory i { display: block; height: 100%; border-radius: 3px; background: var(--claude); }
 #memory span { min-width: 34px; }
+#memory em { font-style: normal; }
+#memory.task b { width: 160px; }
+#memory.task i { transition: width 0.3s; }
 #memory.mid i { background: var(--wait); }
 #memory.mid span { color: var(--wait); }
 #memory.high i { background: var(--bad); }
@@ -535,6 +528,17 @@ main { container-type: inline-size; }
 #timeline-dialog .zoom #c-reset { padding: 0 10px; }
 #timeline-dialog .zoom button:disabled { opacity: 0.4; cursor: default; }
 #c-wrap { position: relative; }
+/* Mientras se leen las conversaciones: el hueco de lo que va a salir. */
+.skeleton { display: block; border-radius: 6px; background: var(--active); animation: skeleton 1.2s ease-in-out infinite alternate; }
+.skeleton.tile { width: 90px; height: 40px; }
+.skeleton.row { height: 16px; margin: 14px 0; }
+.skeleton.bars { height: 60px; margin: 14px 0; }
+.skeleton.pie { width: 160px; height: 160px; margin: 10px 0; border-radius: 50%; }
+.loading { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; color: var(--dim); }
+.loading i { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: var(--claude); border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes skeleton { to { opacity: 0.45; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } .loading i { animation-duration: 3s; } }
 /* El chevrón de la app en lugar del triángulo del sistema. */
 #timeline-dialog summary { display: flex; align-items: center; gap: 4px; list-style: none; cursor: pointer; }
 #timeline-dialog summary::-webkit-details-marker { display: none; }
@@ -612,3 +616,48 @@ body.full aside:not(#panel), body.full #grip { display: none; }
    llegan del tema del terminal en una hoja propia, de ahí el !important. */
 .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider { width: 6px !important; margin-left: 6px; border-radius: 3px; background: color-mix(in srgb, var(--dim) 35%, transparent) !important; }
 .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider:hover, .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider.active { background: color-mix(in srgb, var(--dim) 60%, transparent) !important; }
+
+/* Panel «Claude»: alto fijo, para que no salte al cambiar de pestaña. */
+#claude-dialog { width: min(920px, 94vw); height: 88vh; }
+#claude-dialog[open] { display: flex; flex-direction: column; }
+#claude-dialog > header, #claude-dialog section header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#claude-dialog h2 { margin: 0; font-size: 18px; }
+#claude-dialog h3 { margin: 16px 0 6px; font-size: 13px; }
+#claude-dialog .hint, #claude-dialog .sub { margin: 6px 0; color: var(--dim); font-size: 12px; }
+#k-error { margin: 0; color: var(--bad); user-select: text; }
+#k-error:empty { display: none; }
+#k-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+#k-tabs button { padding: 7px 12px; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0; color: var(--dim); }
+#k-tabs button:hover { background: var(--hover); color: var(--text); }
+#k-tabs button[aria-selected="true"] { border-bottom-color: var(--claude); color: var(--text); font-weight: 600; }
+#claude-dialog section { flex: 1; min-height: 0; overflow-y: auto; }
+#claude-dialog section footer { display: flex; justify-content: flex-end; gap: 12px; margin-top: 12px; }
+#claude-dialog section.split-files:not([hidden]) { display: grid; grid-template-columns: 200px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 14px; overflow: hidden; }
+#claude-dialog .files { overflow-y: auto; }
+#claude-dialog .files button { display: block; width: 100%; padding: 6px 8px; text-align: left; overflow-wrap: anywhere; }
+#claude-dialog .files button:hover { background: var(--hover); }
+#claude-dialog .files button[aria-current="true"] { background: var(--active); }
+#claude-dialog .files .sub { display: block; margin: 2px 0 0; }
+#claude-dialog .files .missing { opacity: 0.55; }
+#claude-dialog .editor { display: flex; flex-direction: column; min-height: 0; }
+#claude-dialog .editor .path { margin-top: 0; overflow-wrap: anywhere; }
+#claude-dialog .editor footer .forget { margin-right: auto; }
+#claude-dialog textarea, #claude-dialog select, #claude-dialog input[type="number"] { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+#claude-dialog .editor textarea { flex: 1; min-height: 0; resize: none; font: 12px/1.5 "Cascadia Mono", Consolas, monospace; }
+#k-permissions label { display: grid; grid-template-columns: 180px minmax(0, 1fr); align-items: start; margin: 8px 0; }
+#k-permissions textarea { resize: vertical; font: 12px/1.5 "Cascadia Mono", Consolas, monospace; }
+#claude-dialog label.toggle { display: flex; align-items: flex-start; gap: 8px; padding: 5px 0; }
+#claude-dialog .toggle .info { min-width: 0; }
+#claude-dialog .toggle .info span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; }
+#claude-dialog .entry { margin: 6px 0; }
+#claude-dialog .entry code { display: block; margin: 2px 0; overflow-wrap: anywhere; }
+#claude-dialog .entry pre { max-height: 240px; overflow: auto; white-space: pre-wrap; font-size: 12px; }
+#claude-dialog summary { cursor: pointer; font-weight: 600; }
+#k-mcp details { margin-top: 16px; }
+#k-days-form { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+#k-days { width: 100px; margin-left: 8px; }
+#claude-dialog .toggle { justify-content: flex-start; }
+#claude-dialog .toggle .info { flex: 1; text-align: left; }
+#claude-dialog #k-tabs button { border: 0; border-bottom: 2px solid transparent; }
+#claude-dialog #k-tabs button[aria-selected="true"] { border-bottom-color: var(--claude); }
+#claude-dialog .files button { border: 0; }

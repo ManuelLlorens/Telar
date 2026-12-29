@@ -12,7 +12,7 @@ pub struct Usage {
     limits: Value,
 }
 
-fn config_file() -> Option<PathBuf> {
+pub fn config_file() -> Option<PathBuf> {
     match std::env::var_os("CLAUDE_CONFIG_DIR") {
         Some(_) => Some(claude_dir()?.join(".claude.json")),
         None => Some(std::env::home_dir()?.join(".claude.json")),
