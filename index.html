@@ -34,6 +34,10 @@
     <div id="shells-menu" popover></div>
     <div id="effort-menu" popover></div>
     <div id="run-menu" popover></div>
+    <div id="prompts-menu" popover>
+      <div id="p-list"></div>
+      <form id="p-form"><textarea id="p-new" rows="3" placeholder="Nuevo prompt" aria-label="Nuevo prompt"></textarea><button>Guardar</button></form>
+    </div>
     <div id="btw-box" popover><form id="btw-form"><input id="btw-text" autocomplete="off" autofocus placeholder="Pregunta rápida y pulsa Intro" aria-label="Pregunta rápida" /></form><p class="hint">La respuesta sale en el terminal y no queda en la conversación. Esc la cierra.</p></div>
     <div id="grip" aria-hidden="true"></div>
     <main>
@@ -49,6 +53,8 @@
           <button id="continue" data-icon="Play" title="El último turno se cortó por un error: pedir a Claude que continúe" hidden>Continuar</button>
           <button id="restart" data-icon="RotateCw" title="Reanudar la sesión" hidden>Reanudar</button>
           <button id="btw" data-icon="MessageSquare" popovertarget="btw-box" title="Pregunta aparte, sin interrumpir ni añadirla a la conversación (/btw)">Pregunta rápida</button>
+          <button id="prompts" data-icon="Bookmark" popovertarget="prompts-menu" title="Prompts guardados" aria-label="Prompts guardados">Prompts</button>
+          <button id="later" data-icon="Clock" hidden>Continuar al renovarse</button>
           <button id="find" data-icon="Search" title="Buscar en esta sesión" aria-label="Buscar en esta sesión">Buscar</button>
           <button id="rewind" data-icon="History" title="Volver a un punto anterior de la conversación o del código (/rewind)">Restaurar</button>
           <button id="effort" data-icon="Gauge" popovertarget="effort-menu" title="Cambiar el esfuerzo (/effort)" aria-label="Cambiar el esfuerzo (/effort)">Esfuerzo</button>
@@ -279,6 +285,7 @@
       <div class="filters">
         <input id="f-query" type="search" placeholder="Palabras" aria-label="Palabras" autocomplete="off" />
         <select id="f-who" aria-label="Quién lo dijo"><option value="all">Todo</option><option value="mine">Mis prompts</option><option value="claude">Respuestas de Claude</option></select>
+        <button type="button" id="f-export" title="Guardar toda la conversación como Markdown">Exportar</button>
       </div>
       <p id="f-count" class="hint" role="status"></p>
       <div id="f-list"></div>

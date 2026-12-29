@@ -81,7 +81,7 @@ fn said(line: &str) -> Option<(bool, String, Vec<String>)> {
 
 /// Los mensajes de una sesión con todas las palabras, del más reciente al más antiguo; sin
 /// palabras, todos. `who` es «mine», «claude» o cualquier otra cosa para ambos.
-fn messages(lines: impl Iterator<Item = String>, words: &[String], who: &str) -> Vec<Message> {
+fn messages(lines: impl Iterator<Item = String>, words: &[String], who: &str, most: usize, long: usize) -> Vec<Message> {
     let mut found: Vec<Message> = lines
         .filter_map(|l| said(&l))
         .filter(|(mine, ..)| if *mine { who != "claude" } else { who != "mine" })
@@ -89,13 +89,13 @@ fn messages(lines: impl Iterator<Item = String>, words: &[String], who: &str) ->
         .filter_map(|(mine, at, text)| {
             let start = || text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(110).collect();
             let snippet = if words.is_empty() { start() } else { snippet(&text, words)? };
-            Some(Message { mine, at, snippet, text: text.chars().take(LONG).collect() })
+            Some(Message { mine, at, snippet, text: text.chars().take(long).collect() })
         })
         .collect();
     // Un prompt encolado puede quedar además como mensaje: el mismo, en el mismo minuto.
     found.dedup_by(|a, b| a.mine == b.mine && a.text == b.text && a.at.get(..16) == b.at.get(..16));
     found.reverse();
-    found.truncate(FOUND);
+    found.truncate(most);
     found
 }
 
@@ -105,7 +105,30 @@ pub fn session_search(cache: State<Cache>, id: String, query: String, who: Strin
     // Una sesión recién abierta aún no tiene transcripción.
     let Some(path) = sessions::path_of(&cache, &id) else { return Ok(vec![]) };
     let file = File::open(path).map_err(|e| e.to_string())?;
-    Ok(messages(BufReader::new(file).lines().map_while(Result::ok), &words, &who))
+    Ok(messages(BufReader::new(file).lines().map_while(Result::ok), &words, &who, FOUND, LONG))
+}
+
+/// La conversación entera, en orden, como Markdown.
+fn markdown(title: &str, mut all: Vec<Message>) -> String {
+    all.reverse();
+    let mut out = format!("# {title}\n");
+    for m in all {
+        let who = if m.mine { crate::i18n::tr("Tú", "You") } else { "Claude" };
+        out.push_str(&format!("\n## {who} · {}\n\n{}\n", m.at.get(..16).unwrap_or_default().replace('T', " "), m.text.trim()));
+    }
+    out
+}
+
+#[tauri::command(async)]
+pub fn session_export(cache: State<Cache>, id: String, title: String, path: String) -> Result<(), String> {
+    // Solo Markdown: la orden no debe servir para escribir cualquier archivo.
+    if !path.to_lowercase().ends_with(".md") {
+        return Err(crate::i18n::tr("El archivo debe terminar en .md", "The file must end in .md").into());
+    }
+    let source = sessions::path_of(&cache, &id).ok_or_else(|| crate::i18n::tr("La sesión aún no tiene conversación.", "The session has no conversation yet."))?;
+    let file = File::open(source).map_err(|e| e.to_string())?;
+    let all = messages(BufReader::new(file).lines().map_while(Result::ok), &[], "all", usize::MAX, usize::MAX);
+    std::fs::write(path, markdown(&title, all)).map_err(|e| e.to_string())
 }
 
 /// Fragmento alrededor de la primera palabra, si el texto las contiene todas.
@@ -183,7 +206,7 @@ mod tests {
             r#"{"type":"attachment","attachment":{"type":"queued_command","prompt":"Otra lupa"}}"#,
             r#"{"type":"user","isMeta":true,"message":{"content":"lupa interna"}}"#,
         ];
-        let got = |who| -> Vec<String> { messages(lines.iter().map(|l| l.to_string()), &["lupa".into()], who).into_iter().map(|m| m.text).collect() };
+        let got = |who| -> Vec<String> { messages(lines.iter().map(|l| l.to_string()), &["lupa".into()], who, FOUND, LONG).into_iter().map(|m| m.text).collect() };
         assert_eq!(got("all"), ["Otra lupa", "Lupa puesta", "Pon la lupa"]);
         assert_eq!(got("mine"), ["Otra lupa", "Pon la lupa"]);
         assert_eq!(got("claude"), ["Lupa puesta"]);

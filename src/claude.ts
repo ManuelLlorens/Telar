@@ -1,7 +1,7 @@
 // El panel «Claude»: lo que Claude Code permite configurar, para un proyecto y para todos.
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
-import { tr } from "./i18n";
+import { LANG, tr } from "./i18n";
 import { endMcp, showMcp } from "./mcp";
 
 type Scope = "user" | "project" | "local";
@@ -152,7 +152,23 @@ async function plugins() {
     if (turn !== asked) return;
     box.replaceChildren(...list.map((p) => toggle(p.id.split("@")[0], `${p.id.split("@")[1] ?? ""} · ${p.scope}`, p.enabled,
       (on) => invoke("claude_plugin", { project, ids: [p.id], on }), p.id)));
-    if (!list.length) box.append(hint(tr("No hay plugins instalados.")));
+    if (!list.length) return void box.append(hint(tr("No hay plugins instalados.")));
+    const total = hint(tr("Calculando cuántos tokens añade cada uno…"));
+    box.prepend(total);
+    const costs = await invoke<Record<string, number>>("claude_plugin_costs", { project, ids: list.map((p) => p.id) });
+    if (turn !== asked) return;
+    const number = new Intl.NumberFormat(LANG);
+    for (const input of box.querySelectorAll<HTMLInputElement>("input")) {
+      const cost = costs[input.value];
+      const sub = input.parentElement!.querySelector(".sub")!;
+      if (cost !== undefined) sub.textContent += ` · ${tr("~{n} tokens por sesión", { n: number.format(cost) })}`;
+    }
+    const sum = () => {
+      const on = [...box.querySelectorAll<HTMLInputElement>("input:checked")].reduce((n, b) => n + (costs[b.value] ?? 0), 0);
+      total.textContent = tr("Los plugins activados añaden ~{n} tokens a cada sesión.", { n: number.format(on) });
+    };
+    box.onchange = sum;
+    sum();
   } catch (e) {
     if (turn === asked) box.replaceChildren(hint(String(e)));
   }

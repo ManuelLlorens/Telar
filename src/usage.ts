@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { tr } from "./i18n";
+import { LANG, tr } from "./i18n";
 
 interface Limit { kind: string; percent: number; resets_at: string | null; severity?: string; scope?: unknown }
 interface Usage { fetchedAt: number; limits: Limit[] }
@@ -9,6 +9,35 @@ const NAMES: Record<string, string> = { session: tr("5 horas"), weekly_all: tr("
 let asking = false;
 let lastAsk = 0;
 let sig = "";
+let warn: (text: string) => void = () => {};
+/** La ventana de 5 horas, para programar el «continúa». */
+let session: { percent: number; resets: number } | undefined;
+export const sessionLimit = () => (session && session.resets > Date.now() ? session : undefined);
+export const initUsage = (announce: (text: string) => void) => { warn = announce; };
+
+const clock = (t: number) => new Date(t).toLocaleString(LANG, { weekday: t - Date.now() > 86_400_000 ? "short" : undefined, hour: "2-digit", minute: "2-digit" });
+
+/** Cuándo se agota si se sigue como desde que empezó la ventana; nada, si llega a la renovación. */
+function runsOut(l: Limit) {
+  if (!l.resets_at || l.percent <= 0 || l.percent >= 100) return;
+  const reset = Date.parse(l.resets_at), length = l.kind === "session" ? 5 * 3_600_000 : 7 * 86_400_000;
+  const elapsed = Date.now() - (reset - length);
+  // Con la ventana recién empezada, cualquier cuenta es ruido.
+  if (elapsed < length / 10) return;
+  const at = Date.now() + ((100 - l.percent) * elapsed) / l.percent;
+  return at < reset ? at : undefined;
+}
+
+/** Avisa una vez por ventana al pasar del 80 %. */
+function check(l: Limit) {
+  if (l.percent < 80 || !l.resets_at) return;
+  const key = `warned ${l.kind} ${nameOf(l)}`, window = String(Math.round(Date.parse(l.resets_at) / 3_600_000));
+  if (localStorage.getItem(key) === window) return;
+  localStorage.setItem(key, window);
+  const at = runsOut(l);
+  warn([tr("Llevas el {pct} % de «{name}».", { pct: Math.round(l.percent), name: nameOf(l) }),
+    at ? tr("A este ritmo se agota a las {time}.", { time: clock(at) }) : ""].join(" ").trim());
+}
 
 function until(iso: string | null) {
   if (!iso) return "";
@@ -30,7 +59,10 @@ function draw(u: Usage) {
   const box = document.getElementById("usage")!;
   // Una ventana ya reiniciada no dice nada del consumo actual.
   const limits = u.limits.filter((l) => !l.resets_at || Date.parse(l.resets_at) > Date.now());
-  const rows = limits.map((l) => ({ name: nameOf(l), pct: Math.round(l.percent), left: until(l.resets_at) }));
+  const five = limits.find((l) => l.kind === "session" && l.resets_at);
+  session = five && { percent: five.percent, resets: Date.parse(five.resets_at!) };
+  limits.forEach(check);
+  const rows = limits.map((l) => ({ name: nameOf(l), pct: Math.round(l.percent), left: until(l.resets_at), out: runsOut(l) }));
   const age = Math.floor((Date.now() - u.fetchedAt) / 60000);
   const next = JSON.stringify([rows, age, asking]);
   if (next === sig) return;
@@ -39,7 +71,7 @@ function draw(u: Usage) {
   box.classList.toggle("asking", asking);
   box.title = [
     tr("Uso de tu plan de Claude"),
-    ...rows.map((r) => `${r.name}: ${r.pct} %${r.left ? tr(", se reinicia en {left}", { left: r.left }) : ""}`),
+    ...rows.map((r) => `${r.name}: ${r.pct} %${r.left ? tr(", se reinicia en {left}", { left: r.left }) : ""}${r.out ? `. ${tr("A este ritmo se agota a las {time}.", { time: clock(r.out) })}` : ""}`),
     age < 1 ? tr("Actualizado ahora. Clic para actualizar.") : tr("Actualizado hace {age} min. Clic para actualizar.", { age }),
   ].join("\n");
   box.replaceChildren(...rows.map((r) => {

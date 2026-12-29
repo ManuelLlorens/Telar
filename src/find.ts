@@ -1,13 +1,20 @@
 // Buscar en lo dicho en una sesión: tus prompts y las respuestas de Claude.
 import { invoke } from "@tauri-apps/api/core";
+import { save } from "@tauri-apps/plugin-dialog";
+import { savePrompt } from "./prompts";
 import { LANG, tr } from "./i18n";
 
 interface Message { mine: boolean; at: string; snippet: string; text: string }
-interface Deps { el: (tag: string, cls?: string, text?: string) => HTMLElement }
+interface Deps {
+  el: (tag: string, cls?: string, text?: string) => HTMLElement;
+  /** Deja el texto escrito en la sesión abierta, sin enviarlo. */
+  paste: (text: string) => boolean;
+}
 
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 let deps: Deps;
 let session = "";
+let title = "";
 let asked = 0;
 let timer = 0;
 
@@ -49,14 +56,37 @@ async function search() {
     head.append(deps.el("b", m.mine ? "" : "claude", m.mine ? tr("Tú") : "Claude"), deps.el("span", "when", when), marked(m.snippet, words));
     const body = deps.el("pre");
     item.append(head, body);
-    item.ontoggle = () => { if (item.open && !body.hasChildNodes()) body.append(marked(m.text, words)); };
+    item.ontoggle = () => { if (item.open && !body.hasChildNodes()) { body.append(marked(m.text, words)); item.append(actions(m)); } };
     return item;
   }));
   list.scrollTop = 0;
 }
 
-export function openFind(id: string) {
+function actions(m: Message) {
+  const bar = deps.el("div", "actions");
+  const add = (label: string, run: (b: HTMLElement) => void) => {
+    const b = deps.el("button", "", label);
+    b.onclick = () => run(b);
+    bar.append(b);
+  };
+  add(tr("Copiar"), (b) => void navigator.clipboard.writeText(m.text).then(() => { b.textContent = tr("Copiado"); }));
+  if (m.mine) {
+    add(tr("Escribir en la sesión"), () => { if (deps.paste(m.text)) get<HTMLDialogElement>("find-dialog").close(); });
+    add(tr("Guardar como prompt"), (b) => { savePrompt(m.text); b.textContent = tr("Guardado"); });
+  }
+  return bar;
+}
+
+async function exportAll() {
+  const path = await save({ defaultPath: `${title.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 60) || "sesion"}.md`, filters: [{ name: "Markdown", extensions: ["md"] }] });
+  if (!path) return;
+  await invoke("session_export", { id: session, title, path });
+  get("f-count").textContent = tr("Conversación exportada.");
+}
+
+export function openFind(id: string, name = "") {
   session = id;
+  title = name;
   get("f-list").replaceChildren();
   get("f-count").textContent = "";
   get<HTMLInputElement>("f-query").value = "";
@@ -69,4 +99,5 @@ export function initFind(d: Deps) {
   deps = d;
   get("f-query").oninput = () => { clearTimeout(timer); timer = window.setTimeout(() => void search(), 200); };
   get("f-who").onchange = () => void search();
+  get("f-export").onclick = () => void exportAll().catch((e) => { get("f-count").textContent = String(e); });
 }

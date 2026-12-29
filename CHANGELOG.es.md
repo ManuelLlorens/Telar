@@ -1,5 +1,13 @@
 # Novedades
 
+## 1.5.0
+
+- Continuar al renovarse: a una sesión cortada por el límite de uso se le puede pedir que siga cuando se renueve.
+- Aviso al llegar al 80 % de un límite, y cuándo se agotará a este ritmo.
+- Prompts guardados.
+- Los resultados del buscador se pueden copiar, escribir en la sesión o guardar como prompt; la conversación se puede exportar a Markdown.
+- Configurar Claude muestra cuántos tokens añade cada plugin a cada sesión.
+
 ## 1.4.2
 
 - Botón «Enviar ahora» abajo a la derecha mientras tienes un mensaje en cola.

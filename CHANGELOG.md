@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.0
+
+- Continue on reset: a session cut by the usage limit can be told to carry on when it renews.
+- A notification at 80% of a limit, and when it will run out at the current pace.
+- Saved prompts.
+- Search results can be copied, typed into the session or saved as prompts; the conversation can be exported to Markdown.
+- Configure Claude shows how many tokens each plugin adds to every session.
+
 ## 1.4.2
 
 - “Send now” button at the bottom right while a message of yours is queued.

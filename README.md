@@ -32,39 +32,70 @@ installing. You can turn the check off in *Settings* → *System*.
 
 ## What it does
 
-- **Sessions**: reopened on start, renamed, searched by what was said in them (all at once, or inside one: your prompts or Claude's answers); when you create one you pick the
-  model, the permissions and, in repositories, a *worktree* of its own. Favorite projects, archive and clean-up.
-- **Terminals and timeline**: a system terminal in any project folder, next to your sessions, and a timeline
-  of when each project's sessions worked and what they spent.
-- **Plans**: the task list of every active session, without looking at the terminal.
-- **Details**: where each session was, its images, files, links and diffs; comment on diff lines and send them to Claude.
-- **Quick answers** to Claude's questions, **quick questions** with `/btw`, rewind, and Remote Control for your phone.
-- **Status** of each session: working or waiting for you, context used, permission mode, Git branch, background
-  commands and development servers, with notifications and a tray icon.
-- **Usage** of your plan and by project.
-- **Timeline** of each project: when every session worked or waited for you, its subagents and background
-  commands, the model and effort it was using, tokens and commits.
-- **Configure Claude**, for all projects or for one: `CLAUDE.md`, memory, permissions, skills and plugins, hooks,
-  subagents, and MCP servers and connectors.
-- **Looks**: dark and light themes for the app and the terminal, following the system if you want; an optional
-  chat view of the conversation. Interface in English and Spanish.
-- **System**: keep running in the tray, open at login, don't sleep while there is work.
+- **Pick up where you left off.** The terminal next to where the session was, its plan, links, images, files and diffs. Comment on diff lines and send them to Claude.
+- **All the plans at once.** The task list of every active session, with its status and context, without looking at its terminal.
+- **The timeline of each project.** When every session worked or waited for you, with which model and effort, its subagents, background commands, tokens and commits.
+- **Find what was said.** Search inside a session, in your prompts or in Claude’s answers. Copy a message, type it again or export the whole conversation to Markdown.
+- **Saved prompts.** Keep the ones you repeat and type them into any session with a click.
+- **Configure Claude without leaving.** For all projects or for one: CLAUDE.md, memory, permissions, skills, plugins, hooks, subagents and MCP servers. See how many tokens each plugin costs.
+- **Know where your usage goes.** Your plan limits always in sight, a notice at 80% with when they will run out, and tokens by project.
+- **Make it yours.** Dark and light themes for the app and the terminal, ligatures and an optional chat view. English and Spanish.
+- **Keyboard first.** Shortcuts for everything you do often, including one to bring Telar up from anywhere.
+- **All your sessions.** Reopened on start, renamed, grouped by project, with favorites, archive and clean-up. Choose model, permissions, effort and worktree when creating one.
+- **Status at a glance.** Working or waiting for you, context used, permission mode and Git branch, with notifications and a tray icon.
+- **Answer without typing.** Reply to Claude’s questions with a button, ask a quick /btw, send a queued message now, rewind or change the effort.
+- **Continue when the limit resets.** If the usage limit cuts a session, schedule it to carry on by itself when it renews.
+- **Terminals and commands.** A system terminal in any project folder, the project’s commands on a button with their progress, and its development servers.
+- **From your phone.** Remote Control to follow a session and approve permissions, and the computer stays awake while there is work.
+- **Updates on its own.** Signed updates that can reopen the sessions that were working, and show what changed.
 
 ## Screenshots
 
-**All the plans at once.** The task list of every active session, without looking at its terminal.
+### All the plans at once
+
+The task list of every active session, with its status and context, without looking at its terminal.
 
 ![All the plans at once](docs/img/en-plans.png)
 
-**Know where your usage goes.** Tokens by project over the last 7 or 30 days.
+### The timeline of each project
+
+When every session worked or waited for you, with which model and effort, its subagents, background commands, tokens and commits.
+
+![The timeline of each project](docs/img/en-timeline.png)
+
+### Find what was said
+
+Search inside a session, in your prompts or in Claude’s answers. Copy a message, type it again or export the whole conversation to Markdown.
+
+![Find what was said](docs/img/en-search.png)
+
+### Saved prompts
+
+Keep the ones you repeat and type them into any session with a click.
+
+![Saved prompts](docs/img/en-prompts.png)
+
+### Configure Claude without leaving
+
+For all projects or for one: CLAUDE.md, memory, permissions, skills, plugins, hooks, subagents and MCP servers. See how many tokens each plugin costs.
+
+![Configure Claude without leaving](docs/img/en-config.png)
+
+### Know where your usage goes
+
+Your plan limits always in sight, a notice at 80% with when they will run out, and tokens by project.
 
 ![Know where your usage goes](docs/img/en-usage.png)
 
-**Make it yours.** Dark and light themes for the app and the terminal. English and Spanish.
+### Make it yours
+
+Dark and light themes for the app and the terminal, ligatures and an optional chat view. English and Spanish.
 
 ![Make it yours](docs/img/en-settings.png)
 
-**Keyboard first.** Shortcuts for everything you do often.
+### Keyboard first
+
+Shortcuts for everything you do often, including one to bring Telar up from anywhere.
 
 ![Keyboard first](docs/img/en-home.png)
 

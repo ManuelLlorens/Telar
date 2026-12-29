@@ -17,7 +17,9 @@ import { checkUpdate, initUpdate } from "./update";
 import { showNews } from "./news";
 import { watchProgress } from "./progress";
 import { engines, forgetStacks, type Order, runnable, scan, type Stack, stacksOf } from "./project";
-import { refreshUsage } from "./usage";
+import { initUsage, refreshUsage } from "./usage";
+import { drawLater, initLater } from "./later";
+import { initPrompts } from "./prompts";
 import { contextParts, type Detail, initPanel, loadDetail, planSection, progress, refreshPanel, showOutput } from "./panel";
 import { initClaude, openClaude } from "./claude";
 import { initMcp } from "./mcp";
@@ -29,10 +31,10 @@ import { initTimeline, openTimeline } from "./timeline";
 import { claudeTheme, initSettings, joinLigatures, lightTerminal, openSettings, settings, termOptions, update } from "./settings";
 import {
   Gauge, Maximize, Minimize, Download, MessageSquare, SquareTerminal, Star, Play, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, createElement, FolderOpen,
-  FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ZoomIn, ZoomOut, ChevronLeft, SlidersHorizontal, ChartColumn, ChartGantt, Globe, History,
+  FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ZoomIn, ZoomOut, ChevronLeft, SlidersHorizontal, Bookmark, Clock, ChartColumn, ChartGantt, Globe, History,
 } from "lucide";
 
-interface Session { id: string; cwd: string; title: string; model: string | null; modified: number; context: number | null; failed: boolean; recap: string | null; last: string | null; question: string | null; mode: string | null; effort: string | null; fast: boolean; chrome: boolean; queued: boolean }
+interface Session { id: string; cwd: string; title: string; model: string | null; modified: number; context: number | null; failed: boolean; recap: string | null; last: string | null; question: string | null; mode: string | null; effort: string | null; fast: boolean; chrome: boolean; queued: boolean; limited: boolean }
 interface Live { pid: number; sessionId: string; cwd: string; name: string | null; status: string }
 type State = "busy" | "idle" | "wait" | "ended";
 interface Tab {
@@ -762,7 +764,7 @@ function toggleBoard() {
 
 // ---------- lateral ----------
 
-const ICONS = { Gauge, Maximize, Minimize, Download, MessageSquare, SquareTerminal, Star, ChartColumn, ChartGantt, Globe, History, Play, FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ZoomIn, ZoomOut, ChevronLeft, SlidersHorizontal };
+const ICONS = { Gauge, Maximize, Minimize, Download, MessageSquare, SquareTerminal, Star, ChartColumn, ChartGantt, Globe, History, Play, FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ZoomIn, ZoomOut, ChevronLeft, SlidersHorizontal, Bookmark, Clock };
 const icon = (name: keyof typeof ICONS) => {
   const svg = createElement(ICONS[name]);
   svg.setAttribute("aria-hidden", "true");
@@ -1033,12 +1035,13 @@ function render() {
   if (current) {
     $("title").textContent = current.title;
     $("title").classList.toggle("shell", !!current.shell);
-    for (const id of ["btw", "find", "rewind", "effort", "remote", "details"]) $(id).hidden = !!current.shell;
+    for (const id of ["btw", "prompts", "find", "rewind", "effort", "remote", "details"]) $(id).hidden = !!current.shell;
     $("cwd").textContent = current.cwd;
     drawStacks(current.cwd);
     const effort = sessions.find((s) => s.id === current!.id)?.effort;
     $("model").textContent = current.shell ? "" : [modelName(current.model), effort && (EFFORTS[effort as keyof typeof EFFORTS] ?? effort)].filter(Boolean).join(" · ");
     drawMemory();
+    drawLater(current.shell ? undefined : { id: current.id, limited: !!sessions.find((s) => s.id === current!.id)?.limited });
     // Solo tiene sentido mientras trabaja: después, la cola se entrega sola.
     $("queued").hidden = board || current.state !== "busy" || !sessions.find((s) => s.id === current!.id)?.queued;
     $("continue").hidden = !(current.failed && current.ready && current.state === "idle");
@@ -1544,7 +1547,7 @@ $("send-now").onclick = () => {
   $("queued").hidden = true;
   current.term.focus();
 };
-$("find").onclick = () => { if (current) openFind(current.id); };
+$("find").onclick = () => { if (current) openFind(current.id, current.title); };
 $("rewind").onclick = () => {
   if (current?.state !== "idle") return;
   void invoke("term_write", { key: current.key, data: "/rewind\r" }).catch(toast);
@@ -1801,7 +1804,31 @@ for (const a of document.querySelectorAll<HTMLElement>("[data-url]")) a.onclick 
 setTimeout(() => every(6 * 3_600_000, async () => { if (settings.autoUpdate) await checkUpdate(); }), 15_000);
 initMcp({ el, toast });
 initClaude({ el });
-initFind({ el });
+/** Deja un texto escrito en la sesión abierta, sin enviarlo. */
+function paste(text: string) {
+  // Con un permiso o un menú delante, lo contestaría.
+  if (!current?.ready || current.shell || (current.state !== "idle" && current.state !== "busy")) {
+    toast(tr("Abre la sesión y contesta lo que tenga pendiente antes de escribir en ella."));
+    return false;
+  }
+  current.term.paste(text);
+  current.term.focus();
+  return true;
+}
+initFind({ el, paste });
+initPrompts({ el, paste });
+initUsage(announce);
+initLater({
+  announce,
+  redraw: () => render(),
+  /** Pide que siga si la sesión está abierta y libre; si no, se reintenta. */
+  resume(id) {
+    const t = tabs.find((t) => t.id === id);
+    if (!t?.ready || t.state !== "idle") return false;
+    keepGoing(t);
+    return t.title;
+  },
+});
 let shortcut: string | undefined;
 function applySystem() {
   void invoke("system_apply", { closeToTray: settings.closeToTray, keepAwake: settings.keepAwake, minBattery: Number(settings.minBattery) }).catch(toast);

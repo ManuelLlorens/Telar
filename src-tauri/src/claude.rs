@@ -1,5 +1,6 @@
 //! Lo que Claude Code permite configurar, para el panel «Claude»: CLAUDE.md, memoria, permisos,
 //! skills, plugins, hooks, subagentes y cuánto se conservan las conversaciones.
+use std::collections::HashMap;
 use crate::{err, i18n::tr, mcp, sessions::claude_dir, Res};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -413,6 +414,38 @@ pub fn claude_plugins(project: Option<String>) -> Res<Value> {
     serde_json::from_str(&mcp::run(project, &["plugin", "list", "--json"])?).map_err(err)
 }
 
+/// Los tokens que un plugin añade a cada sesión, según `claude plugin details`.
+fn always_on(details: &str) -> Option<u32> {
+    let rest = details.split_once("Always-on:")?.1.split_once('~')?.1;
+    let number: String = rest.chars().take_while(|c| c.is_ascii_digit() || matches!(c, '.' | ',' | 'k')).collect();
+    match number.strip_suffix('k') {
+        Some(n) => n.parse::<f64>().ok().map(|n| (n * 1000.0) as u32),
+        None => number.replace([',', '.'], "").parse().ok(),
+    }
+}
+
+#[tauri::command(async)]
+pub fn claude_plugin_costs(project: Option<String>, ids: Vec<String>) -> HashMap<String, u32> {
+    let mut costs = HashMap::new();
+    // Cada consulta arranca `claude`: unas pocas a la vez.
+    for some in ids.chunks(6) {
+        std::thread::scope(|scope| {
+            let asked: Vec<_> = some
+                .iter()
+                .map(|id| {
+                    let project = project.clone();
+                    scope.spawn(move || {
+                        let out = mcp::run(project, &["plugin", "details", mcp::check(id).ok()?]).ok()?;
+                        Some((id.clone(), always_on(&out)?))
+                    })
+                })
+                .collect();
+            costs.extend(asked.into_iter().filter_map(|t| t.join().ok().flatten()));
+        });
+    }
+    costs
+}
+
 #[tauri::command(async)]
 pub fn claude_plugin(project: Option<String>, ids: Vec<String>, on: bool) -> Res<()> {
     // Se escribe aquí y no con `claude plugin disable`, que apaga en todas partes los instalados para el usuario.
@@ -431,6 +464,13 @@ fn own(project: &Option<String>) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_what_a_plugin_costs() {
+        assert_eq!(always_on("Projected token cost\n  Always-on:   ~3003 tok   added"), Some(3003));
+        assert_eq!(always_on("Always-on: ~1.9k tok"), Some(1900));
+        assert_eq!(always_on("nada"), None);
+    }
 
     #[test]
     fn names_project_folders_like_claude() {

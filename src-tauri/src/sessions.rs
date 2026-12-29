@@ -28,6 +28,8 @@ pub struct Session {
     context: Option<u64>,
     /// El último turno se cortó por un error que se puede reintentar.
     failed: bool,
+    /// El último turno se cortó por el límite de uso.
+    limited: bool,
     /// Resumen que Claude Code escribe cuando llevas un rato sin mirar.
     recap: Option<String>,
     /// Lo último que le escribiste.
@@ -156,6 +158,12 @@ fn failure_of(line: &str) -> Option<bool> {
     )
 }
 
+/// Como `failure_of`: `true` si el turno se cortó por agotar el límite de uso.
+fn limit_of(line: &str) -> Option<bool> {
+    failure_of(line)?;
+    Some(line.contains("\"isApiErrorMessage\":true") && line.contains("\"error\":\"rate_limit\""))
+}
+
 /// Si la línea cambia el resumen: uno nuevo, o ninguno porque la conversación ha seguido.
 fn recap_of(line: &str) -> Option<Option<String>> {
     if line.contains("\"subtype\":\"away_summary\"") {
@@ -254,6 +262,7 @@ fn parse(path: &Path, len: u64, modified: u64) -> Option<Session> {
     let mut context = None;
     let mut queue = Vec::new();
     let mut failed = false;
+    let mut limited = false;
     let (mut recap, mut last_prompt, mut question) = (None, None, None);
     let (mut mode, mut effort, mut fast) = (None, None, false);
     let mut chrome = false;
@@ -264,6 +273,7 @@ fn parse(path: &Path, len: u64, modified: u64) -> Option<Session> {
         });
         context = last.take(3).find_map(context_of).or(context);
         failed = text.lines().rev().find_map(failure_of).unwrap_or(failed);
+        limited = text.lines().rev().find_map(limit_of).unwrap_or(limited);
         if let Some(found) = text.lines().rev().find_map(recap_of) {
             recap = found;
         }
@@ -318,6 +328,7 @@ fn parse(path: &Path, len: u64, modified: u64) -> Option<Session> {
         modified,
         context,
         failed,
+        limited,
         recap,
         last: last_prompt,
         question,
