@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.1
+
+- In narrow windows the session bar buttons wrap to another line instead of overlapping the side panel.
+
 ## 1.6.0
 
 - Fork a session: continue in a copy, leaving the original conversation as it is.

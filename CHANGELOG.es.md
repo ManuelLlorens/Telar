@@ -1,5 +1,9 @@
 # Novedades
 
+## 1.6.1
+
+- Con poco ancho, los botones de la barra de la sesión pasan a otra línea en vez de solaparse con el panel.
+
 ## 1.6.0
 
 - Bifurcar una sesión: seguir en una copia sin tocar la conversación original.
