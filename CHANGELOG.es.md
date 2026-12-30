@@ -1,5 +1,13 @@
 # Novedades
 
+## 1.6.2
+
+- Chat: los botones de copiar código y tabla van separados del texto y en amarillo.
+- El botón «Enviar ahora» tiene el icono alineado y separado del texto.
+- Los proyectos favoritos se ven siempre, aunque todas sus sesiones estén archivadas.
+- Evitar la suspensión ahora funciona en equipos con modo de espera moderno: la pantalla se queda encendida mientras dure.
+- El punto de una sesión que espera tu respuesta es amarillo con el centro negro, también si ha terminado con una pregunta; verde, si ha acabado.
+
 ## 1.6.1
 
 - Con poco ancho, los botones de la barra de la sesión pasan a otra línea en vez de solaparse con el panel.

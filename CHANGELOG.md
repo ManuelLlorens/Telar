@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.2
+
+- Chat: the copy code and copy table buttons are set apart from the text and drawn in yellow.
+- The “Send now” button has its icon aligned and spaced from the text.
+- Favorite projects always show, even when all their sessions are archived.
+- Keeping the computer awake now works on Modern Standby machines: the screen stays on meanwhile.
+- A session waiting for your answer has a yellow dot with a black center, also when it ended with a question; green means it finished.
+
 ## 1.6.1
 
 - In narrow windows the session bar buttons wrap to another line instead of overlapping the side panel.

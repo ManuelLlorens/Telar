@@ -653,10 +653,20 @@ const commandCount = (n: number) => (n === 1 ? tr("1 orden en marcha") : tr("{n}
 const sessionCount = (n: number) => (n === 1 ? tr("1 sesión") : tr("{n} sesiones", { n }));
 
 /** Qué hace o por qué está parada cada sesión de la vista de planes. */
+/** Ha terminado el turno preguntando algo que aún no se ha contestado ni descartado. */
+function asking(id: string, state: State | undefined) {
+  if (state !== "idle") return false;
+  const t = tabs.find((t) => t.id === id);
+  const question = t ? t.question : sessions.find((s) => s.id === id)?.question;
+  return !!question && question !== t?.dismissed;
+}
+const dotState = (id: string, state: State) => (asking(id, state) ? "wait" : state);
+
 function situation(a: Active) {
   if (a.state === "busy") return { kind: "busy", text: tr("Trabajando") };
   if (a.state === "wait") return { kind: "wait", text: tr("En pausa · te espera") };
   if (a.failed) return { kind: "wait", text: tr("En pausa · se cortó") };
+  if (asking(a.id, a.state)) return { kind: "wait", text: tr("En pausa · te espera") };
   const behind = running(a.id).length;
   if (behind) return { kind: "busy", text: tr("{n} en segundo plano", { n: behind }) };
   const last = sessions.find((s) => s.id === a.id)?.modified;
@@ -708,7 +718,7 @@ function renderBoard() {
     const head = el("button", "card-head");
     head.title = `${a.cwd}\n${tr("Ir al terminal")}`;
     const facts = sessionFacts(a.id);
-    head.append(el("span", `dot ${a.state}`), el("strong", "", a.title), el("span", `badge ${now.kind}`, now.text), el("span", "when", [folder(root(a.cwd)), facts.model].filter(Boolean).join(" · ")));
+    head.append(el("span", `dot ${dotState(a.id, a.state)}`), el("strong", "", a.title), el("span", `badge ${now.kind}`, now.text), el("span", "when", [folder(root(a.cwd)), facts.model].filter(Boolean).join(" · ")));
     const cmds = running(a.id).length;
     if (cmds) {
       const mark = el("span", "shells");
@@ -905,7 +915,8 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
   const out = tab ? undefined : live.find((l) => l.sessionId === s.id);
   const state = tab?.state ?? (out && toState(out.status));
   const cut = !!tab?.failed && state === "idle";
-  const label = tab ? (cut ? tr("cortada") : tab.ready || tab.state === "ended" ? LABEL[tab.state] : tr("abriendo")) : out ? tr("fuera") : ago((s as Session).modified);
+  const asks = !cut && !!state && asking(s.id, state);
+  const label = tab ? (cut ? tr("cortada") : asks ? LABEL.wait : tab.ready || tab.state === "ended" ? LABEL[tab.state] : tr("abriendo")) : out ? tr("fuera") : ago((s as Session).modified);
   const model = modelName(s.model);
   const isCurrent = !!tab && tab === current;
   const isShown = !!tab && shown.length > 1 && shown.includes(tab);
@@ -923,7 +934,7 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
   const make = () => {
     const row = el("div", "item in");
     const b = el("button", "main");
-    if (state) b.append(el("span", `dot ${shell && state !== "ended" ? "shell" : state}`));
+    if (state) b.append(el("span", `dot ${shell && state !== "ended" ? "shell" : asks ? "wait" : state}`));
     b.append(el("span", "t", s.title));
     if (tree) {
       const tag = el("span", "tree");
@@ -941,7 +952,7 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
     if (percentage) b.append(el("span", "count", percentage));
     // En las abiertas importa el avance; el modelo queda en la ayuda y en la barra.
     if (!tab && model && settings.showModel) b.append(el("span", "model", model));
-    if (!shell || state === "ended") b.append(el("span", `when ${cut ? "wait" : tab ? tab.state : ""}`, label));
+    if (!shell || state === "ended") b.append(el("span", `when ${cut || asks ? "wait" : tab ? tab.state : ""}`, label));
     const about = contextOf(s.id);
     const how = modes(s.id).map((m) => m.text).join(" · ");
     b.title = [s.title, s.cwd, found && `«…${found}…»`, about.recap, about.last && tr("Tú: {text}", { text: about.last.slice(0, 200) }), model && tr("Modelo: {model}", { model }), tasks && tr("Tareas: {tasks}", { tasks }), ...(plans.get(s.id)?.tasks.filter((t) => t.status === "in_progress").map((t) => tr("En marcha: {text}", { text: t.text })) ?? []), how, out && tr("Abierta en otra ventana")].filter(Boolean).join("\n");
@@ -976,7 +987,7 @@ function itemRow(s: Session | Tab, tab?: Tab): Row {
     }
     return row;
   };
-  return { k, sig: JSON.stringify([s.title, s.cwd, found, model, tasks, percentage, settings.showModel, behind, state, label, !!tab?.unread, isCurrent, isShown, !!current, isArchived, known]), make };
+  return { k, sig: JSON.stringify([s.title, s.cwd, found, model, tasks, percentage, settings.showModel, behind, state, label, !!tab?.unread, isCurrent, isShown, !!current, isArchived, known, asks]), make };
 }
 
 /** Proyectos favoritos: clave de grupo → carpeta, para mostrarlos aunque no quede ninguna sesión. */
@@ -1120,9 +1131,9 @@ function render() {
       if (!groups.has(k) && (!q || match({ id: "", title: "", cwd }))) groups.set(k, { cwd, items: [] });
     }
   }
-  // Sin nada que desplegar no hay línea; un favorito solo se queda vacío si no tiene ninguna sesión.
-  const used = new Set([...sessions, ...tabs].map((s) => groupKey(s.cwd)));
-  const byRank = [...groups].filter(([k, g]) => g.items.length || (favorites.has(k) && !used.has(k))).sort(([a], [b]) => byProject(a, b));
+  // Sin nada que desplegar no hay línea, salvo los favoritos que no estén ya arriba, en «Abiertas».
+  const above = new Set(open.map((t) => groupKey(t.cwd)));
+  const byRank = [...groups].filter(([k, g]) => g.items.length || (!showArchived && favorites.has(k) && !above.has(k))).sort(([a], [b]) => byProject(a, b));
   if (open.length && byRank.length) text("h:rest", "heading", tr("Otras sesiones"));
   for (const [k, { cwd, items }] of byRank) {
     const isOpen = !!q || showArchived || unfolded.has(k);

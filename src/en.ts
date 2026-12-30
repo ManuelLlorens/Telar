@@ -384,7 +384,7 @@ export const EN: Record<string, string> = {
   "Van a la papelera y desaparecen también de Claude Code. 0 para no borrar nunca.": "They go to the recycle bin and also disappear from Claude Code. 0 to never delete.",
   "La ventana se oculta junto al reloj y las sesiones siguen trabajando.": "The window hides next to the clock and sessions keep working.",
   "Trae Telar delante desde cualquier programa; si ya lo está, lo oculta.": "Brings Telar to the front from any program; if it’s already there, hides it.",
-  "La pantalla puede apagarse. Cerrar la tapa sigue suspendiendo.": "The screen may still turn off. Closing the lid still suspends.",
+  "La pantalla puede apagarse, salvo en equipos con modo de espera moderno, donde apagarla ya los suspende. Cerrar la tapa sigue suspendiendo.": "The screen may still turn off, except on Modern Standby computers, where turning it off already suspends them. Closing the lid still suspends.",
   "Claude Code dibuja como un editor: sin parpadeo y con la caja de escribir fija abajo. Sin marcar, lo que tengas en Claude Code.": "Claude Code draws like an editor: no flicker, with the input box fixed at the bottom. Unchecked, whatever you have in Claude Code.",
   "Solo tu último mensaje, un resumen de lo que hace y la respuesta. Necesita pantalla completa.": "Only your last message, a summary of what it does and the reply. Requires fullscreen.",
   "Copia aparte del proyecto, en su propia rama: varias sesiones no se pisan los archivos.": "A separate copy of the project, on its own branch: sessions don’t overwrite each other’s files.",

@@ -270,7 +270,8 @@ fn watch_power(app: AppHandle) {
     }
 }
 
-/// Impide la suspensión por inactividad; la pantalla puede apagarse.
+/// Impide la suspensión por inactividad. La pantalla puede apagarse salvo con modo de espera moderno
+/// (S0): ahí apagarla ya es suspender, y el equipo se queda sin red aunque se pida seguir despierto.
 #[cfg(windows)]
 #[derive(Default)]
 struct Inhibitor;
@@ -278,11 +279,19 @@ struct Inhibitor;
 #[cfg(windows)]
 impl Inhibitor {
     fn set(&mut self, on: bool) {
-        use windows_sys::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_SYSTEM_REQUIRED};
+        use windows_sys::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED};
+        let screen = if modern_standby() { ES_DISPLAY_REQUIRED } else { 0 };
         unsafe {
-            SetThreadExecutionState(if on { ES_CONTINUOUS | ES_SYSTEM_REQUIRED } else { ES_CONTINUOUS });
+            SetThreadExecutionState(if on { ES_CONTINUOUS | ES_SYSTEM_REQUIRED | screen } else { ES_CONTINUOUS });
         }
     }
+}
+
+#[cfg(windows)]
+fn modern_standby() -> bool {
+    use windows_sys::Win32::System::Power::{GetPwrCapabilities, SYSTEM_POWER_CAPABILITIES};
+    let mut c: SYSTEM_POWER_CAPABILITIES = unsafe { std::mem::zeroed() };
+    unsafe { GetPwrCapabilities(&mut c) && c.AoAc }
 }
 
 /// Fuera de Windows lo hace una orden del sistema, que muere con Telar aunque este se cierre de golpe.

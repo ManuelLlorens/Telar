@@ -1,8 +1,8 @@
 import type { Register } from 'claude-code'
 
 // Los colores del borde, según el fondo del terminal. El texto es el del tema.
-const DARK = { mine: '#25a884', theirs: '#53656f', name: '#53bdeb' }
-const LIGHT = { mine: '#5fb34f', theirs: '#9aa7ae', name: '#027eb5' }
+const DARK = { mine: '#25a884', theirs: '#53656f', name: '#53bdeb', copy: '#e8b65a' }
+const LIGHT = { mine: '#5fb34f', theirs: '#9aa7ae', name: '#027eb5', copy: '#9a6b00' }
 
 const TYPED = new Set(['composer', 'bridge', 'sdk'])
 // Markdown admite 10 000 caracteres; más largo se deja como lo dibuja Claude Code.
@@ -111,13 +111,15 @@ export const register: Register = on => {
         {copyable.length === 0 ? (
           ''
         ) : (
-          <Box gap={2} paddingLeft={2}>
+          <Box gap={2} paddingLeft={2} marginTop={1}>
             {copyable.map((block, i) => (
               <Button
                 key={`copy-${i}`}
                 label={`⧉ ${say('copiar', english)} ${say(block.kind, english)}${numbered(copyable, i)}`}
                 onPress={() => void copy(block.text)}
-              />
+              >
+                <Text color={paint.copy}>{`⧉ ${say('copiar', english)} ${say(block.kind, english)}${numbered(copyable, i)}`}</Text>
+              </Button>
             ))}
           </Box>
         )}
