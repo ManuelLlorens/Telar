@@ -1,5 +1,9 @@
 # Novedades
 
+## 1.8.1
+
+- El equipo ya no se suspende con sesiones en marcha en equipos con modo de espera moderno: la pantalla se queda encendida mientras dure, también enchufado.
+
 ## 1.8.0
 
 - «Apagar al terminar» en el lateral: apaga el equipo cuando ningún terminal tiene nada en marcha, preguntado ni pendiente, tras una cuenta atrás que se puede cancelar. Vale solo para esa vez.

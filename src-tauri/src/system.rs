@@ -252,8 +252,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
 
 /// La petición de no suspender pertenece al hilo que la hace: solo la hace este.
 fn watch_power(app: AppHandle) {
-    // Si se pide seguir despierto y con qué corriente: al desenchufar cambia lo que hay que pedir.
-    let mut awake = (false, false);
+    let mut awake = false;
     let mut inhibitor = Inhibitor::default();
     loop {
         let settings = app.state::<KeepAwake>();
@@ -265,18 +264,17 @@ fn watch_power(app: AppHandle) {
             }
             _ => false,
         };
-        let now = (want, want && on_battery());
-        if now != awake {
-            awake = now;
+        if want != awake {
+            awake = want;
             inhibitor.set(want);
         }
         std::thread::sleep(Duration::from_secs(5));
     }
 }
 
-/// Impide la suspensión por inactividad; la pantalla puede apagarse. Se usan peticiones de energía
-/// porque con modo de espera moderno (S0) `SetThreadExecutionState` no basta: apagada la pantalla, se
-/// suspendía. Con batería, en S0 Windows las anula a los 5 minutos: ahí la pantalla se mantiene encendida.
+/// Impide la suspensión por inactividad. La pantalla puede apagarse salvo con modo de espera moderno
+/// (S0): ahí, enchufado o no, apagarla acaba suspendiendo aunque se pida seguir despierto, y los
+/// procesos de Claude se detienen.
 #[cfg(windows)]
 #[derive(Default)]
 struct Inhibitor(Option<windows_sys::Win32::Foundation::HANDLE>);
@@ -291,7 +289,7 @@ impl Inhibitor {
             let context = REASON_CONTEXT { Version: 0, Flags: POWER_REQUEST_CONTEXT_SIMPLE_STRING, Reason: REASON_CONTEXT_0 { SimpleReasonString: why.as_mut_ptr() } };
             unsafe { PowerCreateRequest(&context) }
         });
-        let screen = on && modern_standby() && on_battery();
+        let screen = on && modern_standby();
         for (kind, wanted) in [(PowerRequestSystemRequired, on), (PowerRequestExecutionRequired, on), (PowerRequestDisplayRequired, screen)] {
             // Las peticiones se cuentan: se retira antes de repetirla para que no se acumulen.
             unsafe {

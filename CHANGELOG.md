@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.1
+
+- Modern Standby computers no longer sleep while sessions are running: the screen stays on for as long as it lasts, also when plugged in.
+
 ## 1.8.0
 
 - “Shut down when done” in the sidebar: turns the computer off once every terminal has nothing running, asked or pending, after a countdown you can cancel. It applies only that time.
