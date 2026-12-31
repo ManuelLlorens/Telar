@@ -1,5 +1,9 @@
 # Novedades
 
+## 1.8.0
+
+- «Apagar al terminar» en el lateral: apaga el equipo cuando ningún terminal tiene nada en marcha, preguntado ni pendiente, tras una cuenta atrás que se puede cancelar. Vale solo para esa vez.
+
 ## 1.7.1
 
 - Mapa de la conversación: en pantalla completa ya lleva al punto elegido, imita líneas de texto, es más traslúcido y tiene su propio botón.

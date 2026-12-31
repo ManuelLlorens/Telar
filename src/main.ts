@@ -28,6 +28,7 @@ import { type Ask, answerBox, loadMenu } from "./ask";
 import { askName, askNewSession, type NewOptions } from "./dialogs";
 import { initSpend } from "./spend";
 import { initTimeline } from "./timeline";
+import { initShutdown } from "./shutdown";
 import { claudeTheme, initSettings, lightTerminal, openSettings, saving, setOnBattery, settings, termOptions, update } from "./settings";
 import { $, folder, root, groupKey, modelName, toast, el, ICONS, icon, iconButton } from "./ui";
 import { makeTerm } from "./terminal";
@@ -45,6 +46,8 @@ export interface Tab {
   fork?: string;
   /** Hay que pedirle que continúe en cuanto esté libre: la actualización la cortó. */
   resumeUntil?: number;
+  /** Última vez que escribió algo un terminal del sistema. */
+  output?: number;
   /** Porcentaje de lo que se ejecuta en un terminal del sistema. */
   progress?: number | null;
   /** Esfuerzo pedido desde la barra; manda hasta la siguiente respuesta. */
@@ -229,6 +232,7 @@ export async function openShell(cwd: string, beside = false, id = `shell:${crypt
   let pending = job?.line;
   output.onmessage = (d) => {
     term.write(new Uint8Array(d));
+    tab.output = Date.now();
     if (!pending) return;
     const data = `${pending}\r`;
     pending = undefined;
@@ -1248,6 +1252,7 @@ initPanel({
   },
 });
 initSpend({ el, toast, root, folder });
+initShutdown();
 initTimeline({
   el, toast, root, folder,
   name: (id) => names[id],

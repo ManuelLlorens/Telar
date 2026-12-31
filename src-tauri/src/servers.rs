@@ -185,6 +185,13 @@ pub fn servers(pids: Vec<u32>) -> HashMap<u32, Vec<u16>> {
     out
 }
 
+/// Los terminales del sistema que tienen algún programa en marcha.
+#[tauri::command(async)]
+pub fn busy_shells(pids: Vec<u32>) -> Vec<u32> {
+    let processes = os::processes();
+    pids.into_iter().filter(|&pid| processes.values().any(|p| p.0 == pid)).collect()
+}
+
 /// Detiene los servidores de un terminal, con lo que cuelgue de ellos. Hay que hacerlo antes de
 /// cerrarlo: sin Claude Code ya no se sabe que eran suyos.
 #[tauri::command(async)]

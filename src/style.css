@@ -136,8 +136,8 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: r
 #toast.info { background: var(--active); color: var(--text); }
 #toast button { margin-left: 12px; padding: 2px 8px; font-weight: 600; text-decoration: underline; }
 #drop { position: absolute; pointer-events: none; display: grid; place-items: center; border: 2px dashed var(--claude); border-radius: 10px; background: color-mix(in srgb, var(--bg) 88%, transparent); font-size: 16px; font-weight: 600; z-index: 3; }
-#mcp, #prefs, #spend { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); border-radius: 0; color: var(--dim); }
-#mcp:hover, #prefs:hover, #spend:hover { background: var(--hover); color: var(--text); }
+#mcp, #prefs, #spend, #off { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); border-radius: 0; color: var(--dim); }
+#mcp:hover, #prefs:hover, #spend:hover, #off:hover { background: var(--hover); color: var(--text); }
 #update { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 8px 12px; padding: 8px 12px; background: var(--claude); color: #1a1b1e; font-weight: 600; }
 #update:hover { background: #e58a6c; }
 #update[hidden] { display: none; }
@@ -378,6 +378,8 @@ main { container-type: inline-size; }
 #version { margin-left: auto; font-size: 11px; font-variant-numeric: tabular-nums; opacity: 0.7; }
 
 #offline { margin: 0; padding: 8px 14px; border-top: 1px solid var(--line); color: var(--wait); }
+#off[aria-pressed="true"] { color: var(--wait); }
+#off-note { max-height: 7em; overflow-y: auto; margin: 0; padding: 8px 14px; border-top: 1px solid var(--line); color: var(--wait); font-size: 12px; }
 #continue { border-color: var(--wait) !important; color: var(--wait); }
 
 

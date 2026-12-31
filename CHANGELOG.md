@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.0
+
+- “Shut down when done” in the sidebar: turns the computer off once every terminal has nothing running, asked or pending, after a countdown you can cancel. It applies only that time.
+
 ## 1.7.1
 
 - Conversation map: it now scrolls to the chosen point in full screen too, looks like tiny lines of text, is more translucent and has its own button.

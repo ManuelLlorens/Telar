@@ -1,4 +1,4 @@
-//! Integración con el sistema: icono de la bandeja, arranque con el sistema y suspensión.
+//! Integración con el sistema: icono de la bandeja, arranque con el sistema, suspensión y apagado.
 use crate::{err, i18n::{self, tr}, sessions, Res, Terms};
 use std::{
     sync::atomic::{AtomicBool, AtomicU8, Ordering},
@@ -151,6 +151,8 @@ pub struct KeepAwake {
     min_battery: AtomicU8,
     /// Llevamos un rato sin red: no hay trabajo que esperar.
     offline: AtomicBool,
+    /// Hay un apagado pendiente: el equipo no debe dormirse antes.
+    shutting: AtomicBool,
     to_tray: AtomicBool,
 }
 
@@ -255,7 +257,7 @@ fn watch_power(app: AppHandle) {
     let mut inhibitor = Inhibitor::default();
     loop {
         let settings = app.state::<KeepAwake>();
-        let want = !settings.offline.load(Ordering::Relaxed) && powered(settings.min_battery.load(Ordering::Relaxed)) && match settings.mode.load(Ordering::Relaxed) {
+        let want = settings.shutting.load(Ordering::Relaxed) || !settings.offline.load(Ordering::Relaxed) && powered(settings.min_battery.load(Ordering::Relaxed)) && match settings.mode.load(Ordering::Relaxed) {
             OPEN => !app.state::<Terms>().pids().is_empty(),
             BUSY => {
                 let pids = app.state::<Terms>().pids();
@@ -383,6 +385,37 @@ pub fn set_language(app: AppHandle, lang: String) -> Res<()> {
 #[tauri::command]
 pub fn set_offline(awake: State<KeepAwake>, offline: bool) {
     awake.offline.store(offline, Ordering::Relaxed);
+}
+
+#[tauri::command]
+pub fn set_shutting(awake: State<KeepAwake>, on: bool) {
+    awake.shutting.store(on, Ordering::Relaxed);
+}
+
+/// Apaga el equipo sin forzar: un programa con cambios sin guardar puede detenerlo.
+#[tauri::command(async)]
+pub fn shutdown() -> Res<()> {
+    // La versión de desarrollo no apaga nada.
+    if cfg!(debug_assertions) {
+        return Err(tr("Esto solo se puede cambiar en la app instalada.", "This can only be changed in the installed app.").into());
+    }
+    let (program, args): (&str, &[&str]) = if cfg!(windows) {
+        ("shutdown", &["/s", "/t", "0"])
+    } else if cfg!(target_os = "macos") {
+        ("osascript", &["-e", "tell application \"System Events\" to shut down"])
+    } else {
+        ("systemctl", &["poweroff"])
+    };
+    let mut cmd = std::process::Command::new(program);
+    cmd.args(args);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000); // sin ventana de consola
+    let out = cmd.output().map_err(err)?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(format!("{}: {}", tr("No se pudo apagar el equipo", "Couldn't shut down the computer"), String::from_utf8_lossy(&out.stderr).trim()))
+    }
 }
 
 /// Muestra la ventana al arrancar, salvo que Windows haya abierto Telar y vaya a la bandeja.

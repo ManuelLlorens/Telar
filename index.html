@@ -23,9 +23,11 @@
       </div>
       <nav id="list" aria-label="Sesiones"></nav>
       <p id="offline" role="status" hidden>Sin conexión a Internet</p>
+      <p id="off-note" role="status" hidden></p>
       <button id="usage" hidden></button>
       <button id="mcp" data-icon="SlidersHorizontal">Configurar Claude</button>
       <button id="spend" data-icon="ChartColumn">Consumo por proyecto</button>
+      <button id="off" data-icon="Power" title="Apaga el equipo cuando ningún terminal tenga nada pendiente. Solo esta vez." aria-pressed="false"><span>Apagar al terminar</span></button>
       <button id="update" data-icon="Download" hidden><span></span></button>
       <button id="prefs" data-icon="Settings" title="Ctrl+,">Ajustes <span id="version"></span></button>
     </aside>
@@ -285,6 +287,11 @@
     <dialog id="output-dialog" class="sheet" aria-labelledby="o-title">
       <header><h2 id="o-title"></h2><span id="o-state" role="status"></span><form method="dialog"><button class="ib" data-icon="X" title="Cerrar (Esc)" aria-label="Cerrar"></button></form></header>
       <pre id="o-text"></pre>
+    </dialog>
+    <dialog id="off-dialog" class="sheet" aria-labelledby="off-title">
+      <h2 id="off-title">Apagar el equipo</h2>
+      <p id="off-count" role="status"></p>
+      <footer><button type="button" id="off-cancel" class="primary" autofocus>Cancelar</button><button type="button" id="off-now">Apagar ya</button></footer>
     </dialog>
     <dialog id="news" class="sheet" aria-labelledby="news-title">
       <h2 id="news-title">Novedades</h2>
