@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { tr } from "./i18n";
+import { iconButton } from "./ui";
 
 interface Task { id: string; text: string; status: string }
 interface Touched { path: string; created: boolean; edits: number; exists: boolean }
@@ -332,6 +333,8 @@ export async function refreshPanel(tab: { id: string; cwd: string; state: string
   images = d.images;
   lazy.disconnect();
   const parts = contextParts(about);
-  box.replaceChildren(...(parts.length ? [section(tr("Dónde iba"), "", ...parts)] : []), planSection(d, busy), linkSection(d), imageSection(d), fileSection(d, cwd, id));
+  // Pulsa el botón de la barra: así queda igual que al ocultarlo desde allí.
+  const close = iconButton("X", tr("Ocultar el panel (Ctrl+Mayús+E)"), () => get("details").click(), "ib close");
+  box.replaceChildren(close, ...(parts.length ? [section(tr("Dónde iba"), "", ...parts)] : []), planSection(d, busy), linkSection(d), imageSection(d), fileSection(d, cwd, id));
   box.scrollTop = scroll;
 }

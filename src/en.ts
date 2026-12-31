@@ -305,6 +305,7 @@ export const EN: Record<string, string> = {
   "Activado": "On",
   "Desactivado": "Off",
   "Franja junto al terminal con tus prompts y las preguntas de Claude": "Strip next to the terminal with your prompts and Claude’s questions",
+  "Ocultar el panel (Ctrl+Mayús+E)": "Hide the panel (Ctrl+Shift+E)",
   "Mapa de la conversación": "Conversation map",
   "Mostrar u ocultar el mapa de la conversación": "Show or hide the conversation map",
   "Ese punto ya no está en el historial del terminal.": "That point is no longer in the terminal history.",

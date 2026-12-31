@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.2
+
+- The details panel has a close button, and the conversation map button now sits left of the status bar one.
+- Session toolbar icons reordered: alerts, writing, history and settings.
+
 ## 1.9.1
 
 - Timeline: dragging over the sessions scrolls again; pick a range by dragging over the tokens and dates strip.

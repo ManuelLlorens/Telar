@@ -1,5 +1,10 @@
 # Novedades
 
+## 1.9.2
+
+- El panel de detalles tiene un botón para cerrarlo y el del mapa de la conversación va a la izquierda del de la barra de estado.
+- Iconos de la barra de la sesión reordenados: avisos, escribir, historial y ajustes.
+
 ## 1.9.1
 
 - Cronología: arrastrar sobre las sesiones vuelve a desplazar; el rango se elige arrastrando sobre la franja de tokens y fechas.
