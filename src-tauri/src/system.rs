@@ -250,7 +250,8 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
 
 /// La petición de no suspender pertenece al hilo que la hace: solo la hace este.
 fn watch_power(app: AppHandle) {
-    let mut awake = false;
+    // Si se pide seguir despierto y con qué corriente: al desenchufar cambia lo que hay que pedir.
+    let mut awake = (false, false);
     let mut inhibitor = Inhibitor::default();
     loop {
         let settings = app.state::<KeepAwake>();
@@ -262,27 +263,41 @@ fn watch_power(app: AppHandle) {
             }
             _ => false,
         };
-        if want != awake {
-            awake = want;
+        let now = (want, want && on_battery());
+        if now != awake {
+            awake = now;
             inhibitor.set(want);
         }
         std::thread::sleep(Duration::from_secs(5));
     }
 }
 
-/// Impide la suspensión por inactividad. La pantalla puede apagarse salvo con modo de espera moderno
-/// (S0): ahí apagarla ya es suspender, y el equipo se queda sin red aunque se pida seguir despierto.
+/// Impide la suspensión por inactividad; la pantalla puede apagarse. Se usan peticiones de energía
+/// porque con modo de espera moderno (S0) `SetThreadExecutionState` no basta: apagada la pantalla, se
+/// suspendía. Con batería, en S0 Windows las anula a los 5 minutos: ahí la pantalla se mantiene encendida.
 #[cfg(windows)]
 #[derive(Default)]
-struct Inhibitor;
+struct Inhibitor(Option<windows_sys::Win32::Foundation::HANDLE>);
 
 #[cfg(windows)]
 impl Inhibitor {
     fn set(&mut self, on: bool) {
-        use windows_sys::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED};
-        let screen = if modern_standby() { ES_DISPLAY_REQUIRED } else { 0 };
-        unsafe {
-            SetThreadExecutionState(if on { ES_CONTINUOUS | ES_SYSTEM_REQUIRED | screen } else { ES_CONTINUOUS });
+        use windows_sys::Win32::System::Power::{PowerClearRequest, PowerCreateRequest, PowerRequestDisplayRequired, PowerRequestExecutionRequired, PowerRequestSystemRequired, PowerSetRequest};
+        use windows_sys::Win32::System::Threading::{POWER_REQUEST_CONTEXT_SIMPLE_STRING, REASON_CONTEXT, REASON_CONTEXT_0};
+        let handle = *self.0.get_or_insert_with(|| {
+            let mut why: Vec<u16> = "Telar: Claude Code\0".encode_utf16().collect();
+            let context = REASON_CONTEXT { Version: 0, Flags: POWER_REQUEST_CONTEXT_SIMPLE_STRING, Reason: REASON_CONTEXT_0 { SimpleReasonString: why.as_mut_ptr() } };
+            unsafe { PowerCreateRequest(&context) }
+        });
+        let screen = on && modern_standby() && on_battery();
+        for (kind, wanted) in [(PowerRequestSystemRequired, on), (PowerRequestExecutionRequired, on), (PowerRequestDisplayRequired, screen)] {
+            // Las peticiones se cuentan: se retira antes de repetirla para que no se acumulen.
+            unsafe {
+                PowerClearRequest(handle, kind);
+                if wanted {
+                    PowerSetRequest(handle, kind);
+                }
+            }
         }
     }
 }
@@ -292,6 +307,18 @@ fn modern_standby() -> bool {
     use windows_sys::Win32::System::Power::{GetPwrCapabilities, SYSTEM_POWER_CAPABILITIES};
     let mut c: SYSTEM_POWER_CAPABILITIES = unsafe { std::mem::zeroed() };
     unsafe { GetPwrCapabilities(&mut c) && c.AoAc }
+}
+
+#[cfg(windows)]
+fn on_battery() -> bool {
+    use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    let mut s: SYSTEM_POWER_STATUS = unsafe { std::mem::zeroed() };
+    unsafe { GetSystemPowerStatus(&mut s) != 0 && s.ACLineStatus == 0 }
+}
+
+#[cfg(not(windows))]
+fn on_battery() -> bool {
+    false
 }
 
 /// Fuera de Windows lo hace una orden del sistema, que muere con Telar aunque este se cierre de golpe.

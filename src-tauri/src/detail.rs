@@ -62,6 +62,9 @@ pub struct Background {
     progress: Option<u8>,
     /// Orden que Claude está esperando, no una tarea apartada.
     foreground: bool,
+    /// Archivo al que la propia orden desvía su salida.
+    #[serde(skip)]
+    redirect: Option<String>,
 }
 
 #[derive(Default)]
@@ -72,6 +75,7 @@ struct Scan {
     background: Vec<Background>,
     /// Salida de cada tarea lanzada, también cuando ya ha terminado.
     outputs: HashMap<String, String>,
+    redirects: HashMap<String, String>,
     offset: u64,
     pending: HashMap<String, (String, Value)>,
     seen: HashSet<String>,
@@ -98,6 +102,37 @@ fn output_path(result: &str) -> Option<String> {
     let rest = result.split_once("Output is being written to: ")?.1;
     let end = rest.find(".output")? + ".output".len();
     Some(rest[..end].to_string())
+}
+
+/// El último archivo al que una orden desvía su salida (`> registro.log`), si es una ruta absoluta.
+fn redirect(command: &str) -> Option<String> {
+    command.match_indices('>').rev().find_map(|(i, _)| {
+        let rest = &command[i + 1..];
+        // Ni los errores (`2>`) ni las uniones (`>&1`).
+        if command[..i].ends_with('2') || rest.starts_with(['&', '>']) {
+            return None;
+        }
+        let rest = rest.trim_start();
+        let path = match rest.chars().next()? {
+            q @ ('"' | '\'') => rest[1..].split(q).next()?,
+            _ => rest.split(|c: char| c.is_whitespace() || ";|&)".contains(c)).next()?,
+        };
+        // Git Bash escribe `C:\…` como `/c/…`.
+        let path = match path.as_bytes() {
+            [b'/', d, b'/', ..] if cfg!(windows) && d.is_ascii_alphabetic() => format!("{}:{}", d.to_ascii_uppercase() as char, &path[2..]),
+            _ => path.to_string(),
+        };
+        (path != "/dev/null" && Path::new(&path).is_absolute()).then_some(path)
+    })
+}
+
+/// La salida de una tarea, precedida de lo que la orden haya desviado a un archivo.
+fn task_text(file: &str, redirected: Option<&str>, max: u64) -> std::io::Result<String> {
+    let own = tail(file, max)?;
+    Ok(match redirected.and_then(|f| tail(f, max).ok()) {
+        Some(other) => other + &own,
+        None => own,
+    })
 }
 
 /// Lo que cabe leer en pantalla: el final de la salida.
@@ -163,14 +198,14 @@ pub struct Output {
 }
 
 pub fn output(scans: &Scans, path: &Path, task: &str) -> Result<Output, String> {
-    let (file, running) = {
+    let (file, redirected, running) = {
         let mut scans = scans.0.lock().unwrap();
         let s = scans.entry(path.into()).or_default();
         s.read(path).map_err(|e| e.to_string())?;
-        (s.outputs.get(task).cloned(), s.background.iter().any(|b| b.id == task))
+        (s.outputs.get(task).cloned(), s.redirects.get(task).cloned(), s.background.iter().any(|b| b.id == task))
     };
     let file = file.ok_or_else(|| tr("No se conoce la salida de esta tarea.", "This task's output is unknown."))?;
-    let text = tail(&file, TAIL).map_err(|_| tr("Claude Code ya ha borrado el archivo de salida.", "Claude Code has already deleted the output file."))?;
+    let text = task_text(&file, redirected.as_deref(), TAIL).map_err(|_| tr("Claude Code ya ha borrado el archivo de salida.", "Claude Code has already deleted the output file."))?;
     let progress = progress(&text);
     Ok(Output { text, running, progress })
 }
@@ -277,7 +312,7 @@ impl Scan {
                     if matches!(name, "Bash" | "PowerShell") && input["run_in_background"] != true {
                         let label = input["description"].as_str().or(input["command"].as_str()).unwrap_or(name);
                         let label = label.chars().take(120).collect();
-                        self.shells.push(Background { id: id.into(), label, at: at.into(), output: None, progress: None, foreground: true });
+                        self.shells.push(Background { id: id.into(), label, at: at.into(), output: None, progress: None, foreground: true, redirect: None });
                     }
                 }
             } else if b["type"] == "tool_result" {
@@ -381,7 +416,11 @@ impl Scan {
             if let Some(o) = &output {
                 self.outputs.insert(id.into(), o.clone());
             }
-            self.background.push(Background { id: id.into(), label: label.chars().take(120).collect(), at: at.into(), output, progress: None, foreground: false });
+            let redirect = input["command"].as_str().and_then(redirect);
+            if let Some(r) = &redirect {
+                self.redirects.insert(id.into(), r.clone());
+            }
+            self.background.push(Background { id: id.into(), label: label.chars().take(120).collect(), at: at.into(), output, progress: None, foreground: false, redirect });
         }
         match name {
             "TaskStop" => {
@@ -461,7 +500,7 @@ pub fn detail(scans: &Scans, path: &Path) -> Result<Detail, String> {
         }
     }
     for b in &mut d.background {
-        b.progress = b.output.as_deref().and_then(|f| tail(f, 4096).ok()).and_then(|t| progress(&t));
+        b.progress = b.output.as_deref().and_then(|f| task_text(f, b.redirect.as_deref(), 4096).ok()).and_then(|t| progress(&t));
     }
     d.files = files.into_values().collect();
     d.files.sort_by(|a, b| b.at.cmp(&a.at));
@@ -580,6 +619,14 @@ mod background_tests {
         assert_eq!(s.shells[0].label, "npm test");
         s.line(&serde_json::json!({ "type": "user", "message": { "content": [{ "type": "tool_result", "tool_use_id": "t2", "is_error": true }] } }), 0);
         assert!(s.shells.is_empty());
+    }
+
+    #[test]
+    fn follows_the_redirected_output() {
+        let path = if cfg!(windows) { "C:/t/a.log" } else { "/c/t/a.log" };
+        assert_eq!(redirect("npm run x > /c/t/a.log 2>&1; echo salida $?").as_deref(), Some(path));
+        assert_eq!(redirect("npm test 2>&1"), None);
+        assert_eq!(redirect("x > /dev/null"), None);
     }
 
     #[test]

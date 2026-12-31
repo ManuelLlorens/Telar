@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.3
+
+- On Modern Standby computers plugged in, the screen can now turn off without the computer sleeping.
+- A background command that saves its output to a file now shows its contents and percentage too.
+
 ## 1.6.2
 
 - Chat: the copy code and copy table buttons are set apart from the text and drawn in yellow.

@@ -1,5 +1,10 @@
 # Novedades
 
+## 1.6.3
+
+- Con modo de espera moderno y el equipo enchufado, la pantalla ya puede apagarse sin que se suspenda.
+- Una orden en segundo plano que guarda su salida en un archivo también enseña su contenido y su porcentaje.
+
 ## 1.6.2
 
 - Chat: los botones de copiar código y tabla van separados del texto y en amarillo.
