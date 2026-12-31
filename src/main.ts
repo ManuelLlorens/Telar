@@ -182,7 +182,10 @@ export async function openTab(
   pane.addEventListener("focusin", () => { if (current !== tab) { current = tab; layout(); } });
   head.append(el("span", "t"), el("span", "model"), iconButton("X", tr("Quitar de la vista (sigue abierto)"), () => hide(tab)));
   tabs.push(tab);
-  tab.rail = attachRail(body, term, () => tab.id, (at) => openFind(tab.id, tab.title, at));
+  tab.rail = attachRail(
+    body, term, () => tab.id, (data) => invoke("term_write", { key, data }),
+    () => toast(tr("Ese punto ya no está en el historial del terminal.")),
+  );
   select(tab, beside);
   void tab.rail.load().catch(console.error);
   void refreshPlans([s.id]).catch(console.error);
@@ -481,7 +484,7 @@ export function render() {
   if (current) {
     $("title").textContent = current.title;
     $("title").classList.toggle("shell", !!current.shell);
-    for (const id of ["btw", "prompts", "find", "rewind", "effort", "remote", "details"]) $(id).hidden = !!current.shell;
+    for (const id of ["btw", "prompts", "find", "rewind", "effort", "remote", "map", "details"]) $(id).hidden = !!current.shell;
     $("cwd").textContent = current.cwd;
     drawStacks(current.cwd);
     const effort = sessions.find((s) => s.id === current!.id)?.effort;
@@ -517,6 +520,7 @@ export function render() {
   renderBoard();
   renderAsk();
   $("details").setAttribute("aria-pressed", String(panelOpen));
+  $("map").setAttribute("aria-pressed", String(settings.rail));
   renderList();
   saveOpen();
   trayState();
@@ -913,6 +917,7 @@ $("unfold").onclick = () => unfoldOnly(groupRank.keys());
 $("active").onclick = () => unfoldOnly(activeGroups());
 $("archived").onclick = toggleArchived;
 $("details").onclick = togglePanel;
+$("map").onclick = () => { update({ rail: !settings.rail }); current?.term.focus(); };
 $("full").onclick = () => { toggleFull(); current?.term.focus(); };
 $("effort").onclick = () => {
   const r = $("effort").getBoundingClientRect();

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.1
+
+- Conversation map: it now scrolls to the chosen point in full screen too, looks like tiny lines of text, is more translucent and has its own button.
+
 ## 1.7.0
 
 - Conversation map next to the terminal with your prompts and Claude’s questions; in full screen it opens the conversation there.

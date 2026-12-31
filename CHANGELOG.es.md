@@ -1,5 +1,9 @@
 # Novedades
 
+## 1.7.1
+
+- Mapa de la conversación: en pantalla completa ya lleva al punto elegido, imita líneas de texto, es más traslúcido y tiene su propio botón.
+
 ## 1.7.0
 
 - Mapa de la conversación junto al terminal, con tus prompts y las preguntas de Claude; en pantalla completa abre la conversación por ahí.
