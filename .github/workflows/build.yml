@@ -64,3 +64,27 @@ jobs:
           releaseBody: See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md).
           releaseDraft: true
           args: --target ${{ matrix.target }} --config '{"bundle":{"createUpdaterArtifacts":true}}'
+
+  # La acción apunta las descargas a la API de GitHub, que sin autenticar solo admite 60 peticiones
+  # por hora y por IP (error 403 al actualizar): se cambian por las descargas directas.
+  updater-urls:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - run: |
+          gh release download "$TAG" -p latest.json
+          # La release aún es un borrador: su dirección definitiva se forma con la etiqueta.
+          gh release view "$TAG" --json assets > release.json
+          jq --slurpfile r release.json --arg base "https://github.com/$GH_REPO/releases/download/$TAG/" \
+            '($r[0].assets | map({key: .apiUrl, value: ($base + .name)}) | from_entries) as $urls
+             | .platforms[].url |= ($urls[.] // .)' latest.json > fixed.json
+          ! grep -q api.github.com fixed.json
+          mv fixed.json latest.json
+          gh release upload "$TAG" latest.json --clobber
