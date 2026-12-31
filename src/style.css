@@ -611,6 +611,7 @@ main { container-type: inline-size; }
 #c-chart .cursor { pointer-events: none; }
 #c-chart .cursor line { stroke: var(--text); stroke-width: 1; opacity: 0.6; }
 #c-chart .cursor text { fill: var(--text); font-size: 11px; font-weight: 600; }
+#c-chart .cursor rect { fill: var(--text); opacity: 0.12; }
 #c-chart .tokens { fill: color-mix(in srgb, var(--dim) 55%, var(--bg)); }
 #c-chart .commit { fill: var(--text); }
 #c-chart rect.thinking { fill: var(--claude); }

@@ -449,7 +449,7 @@ export const EN: Record<string, string> = {
   "Subagente": "Subagent",
   "Segundo plano (a rayas: fin desconocido)": "Background (striped: unknown end)",
   "◆ Commit": "◆ Commit",
-  "Amplía con las lupas o con Ctrl + rueda, desplázate con las flechas o arrastrando y pulsa una barra para abrir la sesión. Los tiempos son aproximados. Claude Code borra las conversaciones de más de 30 días, salvo que cambies": "Zoom with the magnifiers or Ctrl + wheel, scroll with the arrows or by dragging and click a bar to open the session. Times are approximate. Claude Code deletes conversations older than 30 days unless you change",
+  "Amplía arrastrando sobre un rango, con las lupas o con Ctrl + rueda, desplázate con las flechas o con Mayús + arrastrar y pulsa una barra para abrir la sesión. Los tiempos son aproximados. Claude Code borra las conversaciones de más de 30 días, salvo que cambies": "Zoom by dragging over a range, with the magnifiers or Ctrl + wheel, scroll with the arrows or Shift + drag and click a bar to open the session. Times are approximate. Claude Code deletes conversations older than 30 days unless you change",
   "en sus ajustes.": "in its settings.",
   "Tabla por sesión": "Table by session",
   "Leyendo las sesiones…": "Reading sessions…",

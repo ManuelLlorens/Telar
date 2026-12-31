@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.0
+
+- Timeline: click and drag to zoom into a date range; Shift + drag now scrolls.
+
 ## 1.8.1
 
 - Modern Standby computers no longer sleep while sessions are running: the screen stays on for as long as it lasts, also when plugged in.

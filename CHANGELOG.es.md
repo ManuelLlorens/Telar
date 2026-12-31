@@ -1,5 +1,9 @@
 # Novedades
 
+## 1.9.0
+
+- Cronología: haz clic y arrastra para ampliar un rango de fechas; desplazar arrastrando pasa a ser con Mayús.
+
 ## 1.8.1
 
 - El equipo ya no se suspende con sesiones en marcha en equipos con modo de espera moderno: la pantalla se queda encendida mientras dure, también enchufado.

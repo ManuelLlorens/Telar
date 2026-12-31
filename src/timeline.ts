@@ -479,44 +479,70 @@ export function initTimeline(d: Deps) {
     move(at - f * span, at + (1 - f) * span);
   }, { passive: false });
 
-  // Una línea fina acompaña al cursor, con la fecha y la hora de ese punto.
-  const cursor = (e?: PointerEvent) => {
+  /** Punto del eje bajo una x de la ventana, sin salirse de lo dibujado. */
+  const place = (clientX: number) => {
+    const r = chart.querySelector("svg")!.getBoundingClientRect(), plot = r.width - LEFT - 12;
+    const x = Math.min(Math.max(clientX - r.left, LEFT), LEFT + plot);
+    return { x, at: view![0] + ((x - LEFT) / plot) * (view![1] - view![0]) };
+  };
+
+  // Una línea fina acompaña al cursor, con la fecha y la hora de ese punto; al elegir un rango,
+  // además se sombrea desde donde se empezó.
+  const cursor = (e?: PointerEvent, since?: number) => {
     chart.querySelector(".cursor")?.remove();
     const root = chart.querySelector("svg");
     if (!e || !view || !root) return;
-    const r = root.getBoundingClientRect(), x = e.clientX - r.left, plot = r.width - LEFT - 12;
-    if (x < LEFT || x > LEFT + plot) return;
+    const r = root.getBoundingClientRect(), inside = e.clientX - r.left;
+    if (since === undefined && (inside < LEFT || inside > r.width - 12)) return;
+    const { x, at } = place(e.clientX);
     const g = svg(root, "g", { class: "cursor" });
     const height = Number(root.getAttribute("height"));
+    if (since !== undefined) {
+      const start = place(since).x;
+      svg(g, "rect", { x: Math.min(start, x), y: 14, width: Math.abs(x - start), height: height - 14, class: "selection" });
+      svg(g, "line", { x1: start, x2: start, y1: 14, y2: height });
+    }
     svg(g, "line", { x1: x, x2: x, y1: 14, y2: height });
     const text = svg(g, "text", { x: Math.min(Math.max(x, LEFT + 45), r.width - 45), y: 11, "text-anchor": "middle" });
-    text.textContent = when(scale.from(view[0] + ((x - LEFT) / plot) * (view[1] - view[0])));
+    text.textContent = when(scale.from(at));
   };
 
-  // Arrastrar desplaza; pulsar sin moverse abre la sesión de la barra o del nombre.
-  let drag: { x: number; view: Span; moved: boolean; session?: string; fold?: string } | undefined;
+  // Arrastrar elige un rango y lo amplía, con Mayús desplaza; pulsar sin moverse abre la sesión de
+  // la barra o del nombre.
+  let drag: { x: number; view: Span; moved: boolean; pan: boolean; plot: boolean; session?: string; fold?: string } | undefined;
   chart.onpointerdown = (e) => {
     if (e.button !== 0 || !view) return;
     const { session, fold } = (e.target as HTMLElement).dataset ?? {};
-    drag = { x: e.clientX, view, moved: false, session, fold };
+    const left = chart.querySelector("svg")?.getBoundingClientRect().left;
+    drag = { x: e.clientX, view, moved: false, pan: e.shiftKey, plot: left !== undefined && e.clientX - left >= LEFT, session, fold };
     chart.setPointerCapture(e.pointerId);
   };
-  chart.onpointerup = () => {
+  chart.onpointerup = (e) => {
     const done = drag;
     drag = undefined;
-    if (!done || done.moved) return;
+    if (!done) return;
+    if (done.moved) {
+      if (done.pan || !done.plot) return;
+      cursor();
+      const [a, b] = [place(done.x).at, place(e.clientX).at].sort((x, y) => x - y);
+      // Un rango menor que el mínimo se amplía alrededor de su centro.
+      const half = Math.max(b - a, 60_000) / 2;
+      if (b > a) move((a + b) / 2 - half, (a + b) / 2 + half);
+      return;
+    }
     if (done.fold) {
       if (!opened.delete(done.fold)) opened.add(done.fold);
       localStorage.setItem("timelineOpen", JSON.stringify([...opened]));
       draw();
     } else if (done.session) open(done.session);
   };
-  chart.onpointercancel = () => (drag = undefined);
+  chart.onpointercancel = () => { drag = undefined; cursor(); };
   chart.onpointermove = (e) => {
     if (drag) {
       drag.moved ||= Math.abs(e.clientX - drag.x) > 4;
       if (!drag.moved) return;
       tip.hidden = true;
+      if (!drag.pan) return drag.plot ? cursor(e, drag.x) : undefined;
       const delta = ((drag.x - e.clientX) / (chart.clientWidth - LEFT - 12)) * (drag.view[1] - drag.view[0]);
       return move(drag.view[0] + delta, drag.view[1] + delta);
     }
