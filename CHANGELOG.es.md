@@ -1,5 +1,9 @@
 # Novedades
 
+## 1.9.1
+
+- Cronología: arrastrar sobre las sesiones vuelve a desplazar; el rango se elige arrastrando sobre la franja de tokens y fechas.
+
 ## 1.9.0
 
 - Cronología: haz clic y arrastra para ampliar un rango de fechas; desplazar arrastrando pasa a ser con Mayús.

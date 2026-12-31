@@ -507,14 +507,19 @@ export function initTimeline(d: Deps) {
     text.textContent = when(scale.from(at));
   };
 
-  // Arrastrar elige un rango y lo amplía, con Mayús desplaza; pulsar sin moverse abre la sesión de
-  // la barra o del nombre.
-  let drag: { x: number; view: Span; moved: boolean; pan: boolean; plot: boolean; session?: string; fold?: string } | undefined;
+  /** La franja de los tokens y las fechas, a la derecha de los nombres. */
+  const picks = (e: PointerEvent) => {
+    const r = chart.querySelector("svg")?.getBoundingClientRect();
+    return !!r && e.clientX - r.left >= LEFT && e.clientY - r.top < TOP;
+  };
+
+  // Arrastrar por la franja de arriba elige un rango y lo amplía; por las sesiones, desplaza. Pulsar
+  // sin moverse abre la sesión de la barra o del nombre.
+  let drag: { x: number; view: Span; moved: boolean; pick: boolean; session?: string; fold?: string } | undefined;
   chart.onpointerdown = (e) => {
     if (e.button !== 0 || !view) return;
     const { session, fold } = (e.target as HTMLElement).dataset ?? {};
-    const left = chart.querySelector("svg")?.getBoundingClientRect().left;
-    drag = { x: e.clientX, view, moved: false, pan: e.shiftKey, plot: left !== undefined && e.clientX - left >= LEFT, session, fold };
+    drag = { x: e.clientX, view, moved: false, pick: picks(e), session, fold };
     chart.setPointerCapture(e.pointerId);
   };
   chart.onpointerup = (e) => {
@@ -522,7 +527,7 @@ export function initTimeline(d: Deps) {
     drag = undefined;
     if (!done) return;
     if (done.moved) {
-      if (done.pan || !done.plot) return;
+      if (!done.pick) return;
       cursor();
       const [a, b] = [place(done.x).at, place(e.clientX).at].sort((x, y) => x - y);
       // Un rango menor que el mínimo se amplía alrededor de su centro.
@@ -542,11 +547,12 @@ export function initTimeline(d: Deps) {
       drag.moved ||= Math.abs(e.clientX - drag.x) > 4;
       if (!drag.moved) return;
       tip.hidden = true;
-      if (!drag.pan) return drag.plot ? cursor(e, drag.x) : undefined;
+      if (drag.pick) return cursor(e, drag.x);
       const delta = ((drag.x - e.clientX) / (chart.clientWidth - LEFT - 12)) * (drag.view[1] - drag.view[0]);
       return move(drag.view[0] + delta, drag.view[1] + delta);
     }
     cursor(e);
+    chart.style.cursor = picks(e) ? "crosshair" : "";
     const text = (e.target as HTMLElement).dataset?.tip;
     tip.hidden = !text;
     if (!text) return;

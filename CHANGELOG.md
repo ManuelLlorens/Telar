@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.1
+
+- Timeline: dragging over the sessions scrolls again; pick a range by dragging over the tokens and dates strip.
+
 ## 1.9.0
 
 - Timeline: click and drag to zoom into a date range; Shift + drag now scrolls.
