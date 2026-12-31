@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.0
+
+- Conversation map next to the terminal with your prompts and Claude’s questions; in full screen it opens the conversation there.
+- Lighter when idle: Telar is told when a conversation changes and redraws only when something did.
+- The “Send now” button now appears only when a message really is waiting, and goes away as soon as it is delivered.
+- Battery saver (auto, on or off): checks less often and removes animations.
+- Smooth scrolling in terminals, and Claude Code is asked to redraw all at once, to avoid flicker.
+
 ## 1.6.3
 
 - On Modern Standby computers plugged in, the screen can now turn off without the computer sleeping.

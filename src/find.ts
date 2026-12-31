@@ -17,6 +17,8 @@ let session = "";
 let title = "";
 let asked = 0;
 let timer = 0;
+/** Mensaje por el que abrir la lista, desde el mapa de la conversación. */
+let goal = "";
 
 /** Como el lado nativo: sin mayúsculas ni acentos, carácter a carácter para no mover posiciones. */
 const fold = (s: string) => Array.from(s, (c) => c.normalize("NFD")[0].toLowerCase()[0]).join("");
@@ -51,6 +53,7 @@ async function search() {
   const words = fold(query).split(/\s+/).filter(Boolean);
   list.replaceChildren(...found.map((m) => {
     const item = deps.el("details") as HTMLDetailsElement;
+    item.dataset.at = m.at;
     const head = deps.el("summary");
     const when = m.at ? new Date(m.at).toLocaleString(LANG, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
     head.append(deps.el("b", m.mine ? "" : "claude", m.mine ? tr("Tú") : "Claude"), deps.el("span", "when", when), marked(m.snippet, words));
@@ -60,6 +63,13 @@ async function search() {
     return item;
   }));
   list.scrollTop = 0;
+  if (!goal) return;
+  // Van del más reciente al más antiguo: el primero que no es posterior.
+  const item = [...list.children as HTMLCollectionOf<HTMLDetailsElement>].find((i) => i.dataset.at! <= goal);
+  goal = "";
+  if (!item) return;
+  item.open = true;
+  item.scrollIntoView({ block: "start" });
 }
 
 function actions(m: Message) {
@@ -84,7 +94,9 @@ async function exportAll() {
   get("f-count").textContent = tr("Conversación exportada.");
 }
 
-export function openFind(id: string, name = "") {
+export function openFind(id: string, name = "", at = "") {
+  goal = at;
+  get<HTMLSelectElement>("f-who").value = at ? "all" : get<HTMLSelectElement>("f-who").value;
   session = id;
   title = name;
   get("f-list").replaceChildren();

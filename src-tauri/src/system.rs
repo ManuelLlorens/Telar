@@ -309,6 +309,12 @@ fn modern_standby() -> bool {
     unsafe { GetPwrCapabilities(&mut c) && c.AoAc }
 }
 
+/// Para el ahorro de batería en automático; fuera de Windows no se sabe y cuenta como enchufado.
+#[tauri::command(async)]
+pub fn battery_powered() -> bool {
+    on_battery()
+}
+
 #[cfg(windows)]
 fn on_battery() -> bool {
     use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};

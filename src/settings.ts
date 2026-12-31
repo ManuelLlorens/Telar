@@ -13,8 +13,8 @@ const DEFAULTS = {
   lang: "auto" as LangChoice, shellProgram: "", autoUpdate: true, font: "Cascadia Mono", size: 14, ligatures: true, lineHeight: 1, letterSpacing: 0,
   mode: "fixed" as "fixed" | "system", ui: "", uiLight: "light", uiDark: "", themeLight: "Telar claro", themeDark: "Telar", border: "auto" as "auto" | "always" | "never", skins: false, chat: false, skin: "noir", skinSent: "noir", theme: "Telar", colors: {} as Record<string, Partial<Record<Color, string>>>,
   cursorStyle: "block" as "block" | "bar" | "underline", cursorBlink: true,
-  scrollback: 10000, showModel: true, plan: "always" as "free" | "always" | "approve",
-  shortcut: "Ctrl+Alt+T", deleteArchived: 0, closeIdle: 0, minBattery: "30" as "0" | "30" | "101", notify: true, restore: true, closeToTray: false, keepAwake: "busy" as "never" | "busy" | "open", remoteControl: false, phonePush: false, mascot: "", petQuiet: false,
+  scrollback: 10000, showModel: true, rail: true, plan: "always" as "free" | "always" | "approve",
+  shortcut: "Ctrl+Alt+T", deleteArchived: 0, closeIdle: 0, minBattery: "30" as "0" | "30" | "101", saver: "auto" as "auto" | "on" | "off", notify: true, restore: true, closeToTray: false, keepAwake: "busy" as "never" | "busy" | "open", remoteControl: false, phonePush: false, mascot: "", petQuiet: false,
 };
 export type Settings = typeof DEFAULTS;
 
@@ -61,6 +61,22 @@ export const lightTerminal = () => isLight(currentTheme().background!);
 /** El tema que se le pide a Claude Code para que sus colores casen; vacío, el suyo. */
 export const claudeTheme = () => (settings.mode === "system" ? "auto" : lightTerminal() ? "light" : "");
 
+let onBattery = false;
+/** Con el ahorro de batería se consulta menos y no se anima nada. */
+export const saving = () => settings.saver === "on" || (settings.saver === "auto" && onBattery);
+
+function drawSaving() {
+  document.documentElement.classList.toggle("saver", saving());
+}
+
+/** Lo avisa quien vigila la corriente; devuelve si ha cambiado algo que redibujar. */
+export function setOnBattery(on: boolean) {
+  if (on === onBattery) return false;
+  onBattery = on;
+  drawSaving();
+  return true;
+}
+
 export const termOptions = (): ITerminalOptions => ({
   fontFamily: `"${settings.font.replace(/"/g, "")}", "Cascadia Mono", Consolas, Menlo, "DejaVu Sans Mono", monospace`,
   fontSize: settings.size,
@@ -68,7 +84,8 @@ export const termOptions = (): ITerminalOptions => ({
   letterSpacing: settings.letterSpacing,
   cursorStyle: settings.cursorStyle,
   cursorInactiveStyle: "outline",
-  cursorBlink: settings.cursorBlink,
+  cursorBlink: settings.cursorBlink && !saving(),
+  smoothScrollDuration: saving() ? 0 : 120,
   scrollback: settings.scrollback,
   theme: currentTheme(),
   // Sobre fondo claro, o si puede cambiar solo, ningún texto se queda ilegible.
@@ -102,6 +119,7 @@ function apply() {
   root.style.setProperty("--term-bg", currentTheme().background!);
   root.classList.toggle("oled", look === APP_THEMES.oled);
   root.classList.toggle("light", look.light);
+  drawSaving();
   // La barra de título va a juego; siguiendo a Windows hay que soltarla o no se ve su cambio.
   const wanted = settings.mode === "system" ? null : look.light ? "light" : "dark";
   if (wanted !== windowTheme) {
@@ -207,11 +225,11 @@ function fill() {
   fillThemes();
   get("skin-row").hidden = !settings.skins;
   get<HTMLSelectElement>("s-conv").value = settings.chat ? "chat" : settings.skins ? "skins" : "";
-  for (const k of ["lang", "border", "skin", "font", "cursorStyle", "keepAwake", "plan", "minBattery", "shortcut"] as const) get<HTMLSelectElement>(`s-${k}`).value = settings[k];
+  for (const k of ["lang", "border", "skin", "font", "cursorStyle", "keepAwake", "plan", "minBattery", "saver", "shortcut"] as const) get<HTMLSelectElement>(`s-${k}`).value = settings[k];
   // El idioma se aplica al arrancar.
   get("s-lang-note").hidden = settings.lang === "auto" || settings.lang === LANG;
   for (const k of ["size", "lineHeight", "letterSpacing", "scrollback", "deleteArchived", "closeIdle"] as const) get<HTMLInputElement>(`s-${k}`).value = String(settings[k]);
-  for (const k of ["autoUpdate", "ligatures", "cursorBlink", "showModel", "notify", "restore", "closeToTray", "remoteControl", "phonePush"] as const) get<HTMLInputElement>(`s-${k}`).checked = settings[k];
+  for (const k of ["autoUpdate", "ligatures", "cursorBlink", "showModel", "notify", "restore", "closeToTray", "remoteControl", "phonePush", "rail"] as const) get<HTMLInputElement>(`s-${k}`).checked = settings[k];
   get<HTMLSelectElement>("s-mascot").value = settings.mascot;
   get<HTMLInputElement>("s-shellProgram").value = settings.shellProgram;
   get("s-mascot-note").textContent = mascotCost(settings.mascot);
@@ -246,7 +264,7 @@ export function initSettings(onChange: () => void) {
   options("s-skin", SKINS);
   options("s-font", [settings.font]);
 
-  for (const k of ["lang", "border", "skin", "font", "cursorStyle", "keepAwake", "plan", "minBattery", "shortcut"] as const) {
+  for (const k of ["lang", "border", "skin", "font", "cursorStyle", "keepAwake", "plan", "minBattery", "saver", "shortcut"] as const) {
     get<HTMLSelectElement>(`s-${k}`).onchange = (e) => { update({ [k]: (e.target as HTMLSelectElement).value }); if (k === "lang") fill(); };
   }
   for (const b of get("s-mode").children as HTMLCollectionOf<HTMLElement>) b.onclick = () => {
@@ -267,7 +285,7 @@ export function initSettings(onChange: () => void) {
       fill();
     };
   }
-  for (const k of ["autoUpdate", "ligatures", "cursorBlink", "showModel", "notify", "restore", "closeToTray", "remoteControl", "phonePush"] as const) {
+  for (const k of ["autoUpdate", "ligatures", "cursorBlink", "showModel", "notify", "restore", "closeToTray", "remoteControl", "phonePush", "rail"] as const) {
     get<HTMLInputElement>(`s-${k}`).onchange = (e) => update({ [k]: (e.target as HTMLInputElement).checked });
   }
   get<HTMLInputElement>("s-shellProgram").onchange = (e) => update({ shellProgram: (e.target as HTMLInputElement).value.trim() });

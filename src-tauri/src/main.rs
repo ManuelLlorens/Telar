@@ -17,6 +17,7 @@ mod spend;
 mod system;
 mod timeline;
 mod usage;
+mod watch;
 
 use i18n::tr;
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
@@ -210,6 +211,11 @@ fn term_open(
             cmd.env(name, "1");
         }
     }
+    // Cada redibujado llega entero y no parpadea: xterm admite la salida sincronizada (DEC 2026),
+    // pero Claude Code solo la usa en los terminales que reconoce.
+    if std::env::var_os("CLAUDE_CODE_FORCE_SYNC_OUTPUT").is_none() {
+        cmd.env("CLAUDE_CODE_FORCE_SYNC_OUTPUT", "1");
+    }
     // La vista focus solo existe en pantalla completa.
     if options.fullscreen || options.focus {
         cmd.env("CLAUDE_CODE_NO_FLICKER", "1");
@@ -364,6 +370,11 @@ fn list_sessions(cache: State<sessions::Cache>) -> Vec<sessions::Session> {
 }
 
 #[tauri::command(async)]
+fn queued_since(cache: State<sessions::Cache>, id: String) -> Option<String> {
+    sessions::queued(&sessions::path_of(&cache, &id)?)
+}
+
+#[tauri::command(async)]
 fn list_live() -> Vec<sessions::Live> {
     sessions::live()
 }
@@ -496,13 +507,14 @@ fn main() {
         .manage(detail::Scans::default())
         .manage(system::KeepAwake::default())
         .manage(search::Latest::default())
+        .manage(watch::Watching::default())
         .setup(|app| Ok(system::setup(app.handle())?))
         .invoke_handler(tauri::generate_handler![
-            term_open, shell_open, term_write, term_resize, term_kill, list_sessions, list_live,
+            term_open, shell_open, term_write, term_resize, term_kill, list_sessions, list_live, queued_since, watch::watch_sessions,
             delete_session, open_folder, list_fonts,
             session_detail, task_output, session_image, open_file, usage, usage_refresh,
-            session_diff, is_repo, compact_windows, search::search, search::session_search, search::session_export, claude::claude_plugin_costs, notify::notify, system::tray_state,
-            ask::question, git::git_status, servers::servers, servers::stop_servers, plugins::plugin_install, spend::spend, timeline::timeline, timeline::timeline_commits, project::project_commands, net::online, system::set_offline, system::set_shortcut, system::system_apply, system::system_ready, system::autostart_get, system::autostart_set, system::window_colors, system::set_language,
+            session_diff, is_repo, compact_windows, search::search, search::session_search, search::session_marks, search::session_export, claude::claude_plugin_costs, notify::notify, system::tray_state,
+            ask::question, git::git_status, servers::servers, servers::stop_servers, plugins::plugin_install, spend::spend, timeline::timeline, timeline::timeline_commits, project::project_commands, net::online, system::set_offline, system::set_shortcut, system::system_apply, system::battery_powered, system::system_ready, system::autostart_get, system::autostart_set, system::window_colors, system::set_language,
             mcp::mcp_list, mcp::mcp_add, mcp::mcp_remove, mcp::mcp_login,
             claude::claude_overview, claude::claude_read, claude::claude_write, claude::claude_forget, claude::claude_permissions,
             claude::claude_cleanup, claude::claude_skill, claude::claude_plugins, claude::claude_plugin

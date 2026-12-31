@@ -1,6 +1,6 @@
 [package]
 name = "telar"
-version = "1.6.3"
+version = "1.7.0"
 description = "Gestor de sesiones de Claude Code"
 edition = "2021"
 license = "MIT"
@@ -27,6 +27,7 @@ trash = "5"
 fontdb = "0.23"
 base64 = "0.22"
 memchr = "2"
+notify = "8"
 tauri-plugin-window-state = "2"
 tauri-plugin-global-shortcut = "2"
 

@@ -89,6 +89,7 @@ button svg, .search svg { width: 16px; height: 16px; flex: none; }
 .more:hover { color: var(--text); }
 .none { padding: 16px 8px; color: var(--dim); }
 @keyframes spin { to { transform: rotate(1turn); } }
+.saver *, .saver *::before { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) { .dot.busy { animation: none; } }
 
 main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
@@ -103,7 +104,11 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: r
 #terms.split { gap: 1px; background: var(--line); }
 .term { position: absolute; inset: 0; visibility: hidden; display: flex; flex-direction: column; min-width: 0; background: var(--term-bg, var(--bg)); }
 .term.on { position: static; visibility: visible; }
-.screen { flex: 1; min-height: 0; margin: 8px 4px 6px 14px; overflow: hidden; }
+.term .body { flex: 1; min-height: 0; display: flex; position: relative; isolation: isolate; }
+/* Flota sobre el terminal y deja ver lo que tiene debajo; al acercarse se ve del todo. */
+.rail { position: absolute; z-index: 20; top: 8px; right: 4px; width: 56px; height: calc(100% - 14px); border-radius: 6px; background: color-mix(in srgb, var(--term-bg, var(--bg)) 35%, transparent); opacity: 0.55; cursor: pointer; transition: opacity 0.15s; }
+.rail:hover { opacity: 0.95; }
+.screen { flex: 1; min-width: 0; min-height: 0; margin: 8px 4px 6px 14px; overflow: hidden; }
 .head { display: none; align-items: center; gap: 10px; padding: 3px 6px 3px 14px; border-top: 2px solid transparent; background: var(--side); color: var(--dim); }
 .split .head { display: flex; }
 .focused .head { border-top-color: var(--claude); color: var(--text); }

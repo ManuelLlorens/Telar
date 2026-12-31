@@ -108,6 +108,57 @@ pub fn session_search(cache: State<Cache>, id: String, query: String, who: Strin
     Ok(messages(BufReader::new(file).lines().map_while(Result::ok), &words, &who, FOUND, LONG))
 }
 
+#[derive(Serialize)]
+pub struct Mark {
+    at: String,
+    /// «prompt», «question» (algo que Claude te pregunta) o «reply».
+    kind: &'static str,
+    text: String,
+    length: usize,
+}
+
+/// Las preguntas con opciones no son texto de la conversación.
+fn menu_of(line: &str) -> Option<Mark> {
+    if line.len() > MAX_LINE || !line.contains("\"AskUserQuestion\"") {
+        return None;
+    }
+    let v: Value = serde_json::from_str(line).ok()?;
+    if v["isSidechain"] == true {
+        return None;
+    }
+    let asked = v["message"]["content"].as_array()?.iter().find(|b| b["type"] == "tool_use" && b["name"] == "AskUserQuestion")?;
+    let text = asked["input"]["questions"][0]["question"].as_str()?;
+    Some(Mark { at: v["timestamp"].as_str().unwrap_or_default().into(), kind: "question", text: text.chars().take(200).collect(), length: text.len() })
+}
+
+/// Lo que se dibuja en el mapa de la conversación, en orden.
+fn marks_of(lines: impl Iterator<Item = String>) -> Vec<Mark> {
+    let mut menus = Vec::new();
+    let all = messages(lines.inspect(|l| menus.extend(menu_of(l))), &[], "all", FOUND, LONG);
+    let mut marks: Vec<Mark> = all
+        .into_iter()
+        .map(|m| {
+            let end = m.text.trim().rsplit("\n\n").next().unwrap_or_default().trim().trim_end_matches(['*', '_', ')', ' ']);
+            let (kind, shown) = match m.mine {
+                true => ("prompt", m.text.trim()),
+                false if end.ends_with('?') => ("question", end),
+                false => ("reply", m.text.trim()),
+            };
+            Mark { kind, text: shown.chars().take(200).collect(), length: m.text.len(), at: m.at }
+        })
+        .collect();
+    let first = marks.iter().map(|m| m.at.clone()).min().unwrap_or_default();
+    marks.extend(menus.into_iter().filter(|m| m.at >= first));
+    marks.sort_by(|a, b| a.at.cmp(&b.at));
+    marks
+}
+
+#[tauri::command(async)]
+pub fn session_marks(cache: State<Cache>, id: String) -> Vec<Mark> {
+    let Some(file) = sessions::path_of(&cache, &id).and_then(|p| File::open(p).ok()) else { return vec![] };
+    marks_of(BufReader::new(file).lines().map_while(Result::ok))
+}
+
 /// La conversación entera, en orden, como Markdown.
 fn markdown(title: &str, mut all: Vec<Message>) -> String {
     all.reverse();
@@ -210,6 +261,17 @@ mod tests {
         assert_eq!(got("all"), ["Otra lupa", "Lupa puesta", "Pon la lupa"]);
         assert_eq!(got("mine"), ["Otra lupa", "Pon la lupa"]);
         assert_eq!(got("claude"), ["Lupa puesta"]);
+    }
+
+    #[test]
+    fn marks_prompts_and_questions() {
+        let lines = [
+            r#"{"type":"user","timestamp":"1","message":{"content":"Pon la lupa"}}"#,
+            r#"{"type":"assistant","timestamp":"2","message":{"content":[{"type":"text","text":"Puesta.\n\n¿Sigo?"}]}}"#,
+            r#"{"type":"assistant","timestamp":"3","message":{"content":[{"type":"tool_use","name":"AskUserQuestion","input":{"questions":[{"question":"¿Cuál?"}]}}]}}"#,
+        ];
+        let got: Vec<_> = marks_of(lines.iter().map(|l| l.to_string())).into_iter().map(|m| (m.kind, m.text)).collect();
+        assert_eq!(got, [("prompt", "Pon la lupa".to_string()), ("question", "¿Sigo?".into()), ("question", "¿Cuál?".into())]);
     }
 
     #[test]

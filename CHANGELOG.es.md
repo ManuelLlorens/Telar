@@ -1,5 +1,13 @@
 # Novedades
 
+## 1.7.0
+
+- Mapa de la conversación junto al terminal, con tus prompts y las preguntas de Claude; en pantalla completa abre la conversación por ahí.
+- Menos consumo en reposo: a Telar se le avisa cuando cambia una conversación y solo redibuja si algo ha cambiado.
+- El botón «Enviar ahora» sale solo cuando de verdad hay un mensaje esperando y se quita en cuanto se entrega.
+- Ahorro de batería (automático, activado o desactivado): consulta menos a menudo y quita animaciones.
+- Desplazamiento suave en los terminales, y se pide a Claude Code que redibuje de una vez, para evitar parpadeos.
+
 ## 1.6.3
 
 - Con modo de espera moderno y el equipo enchufado, la pantalla ya puede apagarse sin que se suspenda.

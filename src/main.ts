@@ -3,16 +3,15 @@ import { listen } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow, ProgressBarStatus, UserAttentionType } from "@tauri-apps/api/window";
-import { readImage, readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { ask, message } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { FitAddon } from "@xterm/addon-fit";
-import { WebLinksAddon } from "@xterm/addon-web-links";
+import { } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { LANG, tr, translateDom } from "./i18n";
-import { OS, WINDOWS } from "./platform";
+import { OS } from "./platform";
 import { checkUpdate, initUpdate } from "./update";
 import { showNews } from "./news";
 import { watchProgress } from "./progress";
@@ -20,24 +19,25 @@ import { engines, forgetStacks, type Order, runnable, scan, type Stack, stacksOf
 import { initUsage, refreshUsage } from "./usage";
 import { drawLater, initLater } from "./later";
 import { initPrompts } from "./prompts";
-import { contextParts, type Detail, initPanel, loadDetail, planSection, progress, refreshPanel, showOutput } from "./panel";
+import { type Detail, initPanel, loadDetail, progress, refreshPanel, showOutput } from "./panel";
 import { initClaude, openClaude } from "./claude";
 import { initMcp } from "./mcp";
 import { initFind, openFind } from "./find";
+import { attachRail, type Rail } from "./rail";
 import { type Ask, answerBox, loadMenu } from "./ask";
 import { askName, askNewSession, type NewOptions } from "./dialogs";
 import { initSpend } from "./spend";
-import { initTimeline, openTimeline } from "./timeline";
-import { claudeTheme, initSettings, joinLigatures, lightTerminal, openSettings, settings, termOptions, update } from "./settings";
-import {
-  Gauge, GitFork, Maximize, Minimize, Download, MessageSquare, SquareTerminal, Star, Play, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, createElement, FolderOpen,
-  FileDiff, GitBranch, ListChecks, Pencil,  LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ZoomIn, ZoomOut, ChevronLeft, SlidersHorizontal, Bookmark, Clock, ChartColumn, ChartGantt, Globe, History,
-} from "lucide";
+import { initTimeline } from "./timeline";
+import { claudeTheme, initSettings, lightTerminal, openSettings, saving, setOnBattery, settings, termOptions, update } from "./settings";
+import { $, folder, root, groupKey, modelName, toast, el, ICONS, icon, iconButton } from "./ui";
+import { makeTerm } from "./terminal";
+import { isBusy, running, contextOf, EFFORTS, usingChrome, chips, gitChip, refreshGit, commandCount, refreshPlans, renderBoard } from "./board";
+import { leaveArchive, toggleArchived, openFolder, fillCleanMenu, purgeArchived, activeGroups, unfoldOnly, openGroups, renderList } from "./sidebar";
 
-interface Session { id: string; cwd: string; title: string; model: string | null; modified: number; context: number | null; failed: boolean; recap: string | null; last: string | null; question: string | null; mode: string | null; effort: string | null; fast: boolean; chrome: boolean; queued: boolean; limited: boolean }
-interface Live { pid: number; sessionId: string; cwd: string; name: string | null; status: string }
-type State = "busy" | "idle" | "wait" | "ended";
-interface Tab {
+export interface Session { id: string; cwd: string; title: string; model: string | null; modified: number; context: number | null; failed: boolean; recap: string | null; last: string | null; question: string | null; mode: string | null; effort: string | null; fast: boolean; chrome: boolean; limited: boolean }
+export interface Live { pid: number; sessionId: string; cwd: string; name: string | null; status: string }
+export type State = "busy" | "idle" | "wait" | "ended";
+export interface Tab {
   key: string; id: string; cwd: string; title: string; model: string | null; context?: number | null; failed?: boolean; pid: number;
   /** Un terminal del sistema en la carpeta del proyecto, no una sesión de Claude. */
   shell?: boolean;
@@ -58,69 +58,50 @@ interface Tab {
   question?: string | null;
   /** Pregunta que se ha contestado o descartado y no hay que volver a ofrecer. */
   dismissed?: string;
+  /** Desde cuándo espera un mensaje tuyo a que Claude lo recoja. */
+  queued?: number;
+  /** Mensaje en cola al que ya se le ha pedido que se envíe. */
+  hurried?: number;
   /** Puertos web que escuchan sus procesos. */
   ports?: number[];
   mascot: string;
   /** Aspecto de claude-skins que tiene puesto, si se abrió con él. */
   skin?: string;
-  state: State; ready: boolean; unread: boolean; term: Terminal; fit: FitAddon; head: HTMLElement; el: HTMLElement; gl?: WebglAddon;
+  state: State; ready: boolean; unread: boolean; term: Terminal; fit: FitAddon; rail?: Rail; head: HTMLElement; el: HTMLElement; gl?: WebglAddon;
 }
 
-const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const win = getCurrentWindow();
-const PER_GROUP = 5;
+export const win = getCurrentWindow();
 
-let sessions: Session[] = [];
-let live: Live[] = [];
-let loaded = false;
-const tabs: Tab[] = [];
+export let sessions: Session[] = [];
+export let live: Live[] = [];
+export let loaded = false;
+export const tabs: Tab[] = [];
 /** El terminal con el foco; siempre es uno de los visibles. */
-let current: Tab | undefined;
-let shown: Tab[] = [];
-const MAX_SHOWN = 6;
-const expanded = new Set<string>();
-const unfolded = new Set<string>();
-const archived = new Set<string>(JSON.parse(localStorage.getItem("archived") ?? "[]"));
-let showArchived = false;
-/** Cuándo se archivó cada una; las anteriores a esta función empiezan a contar ahora. */
-const archivedAt: Record<string, number> = JSON.parse(localStorage.getItem("archivedAt") ?? "{}");
-for (const id of archived) archivedAt[id] ??= Date.now();
-localStorage.setItem("archivedAt", JSON.stringify(archivedAt));
+export let current: Tab | undefined;
+export let shown: Tab[] = [];
+export const MAX_SHOWN = 6;
+export const QUEUE_PATIENCE = 2500;
+export const expanded = new Set<string>();
+export const unfolded = new Set<string>();
 /** Vista que sustituye a los terminales por los planes de las sesiones activas. */
-let board = false;
-const plans = new Map<string, Detail>();
-const itemRank = new Map<string, number>();
-const groupRank = new Map<string, number>();
+export let board = false;
+export const plans = new Map<string, Detail>();
+export const itemRank = new Map<string, number>();
+export const groupRank = new Map<string, number>();
 
 // ---------- utilidades ----------
 
-const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-const folder = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
-/** Los worktrees que crea Claude cuelgan del proyecto: se agrupan con él. */
-const WORKTREE = /[\\/]\.claude[\\/]worktrees[\\/]([^\\/]+)[\\/]?$/i;
-const root = (p: string) => p.replace(WORKTREE, "");
-const groupKey = (p: string) => root(p).replace(/[\\/]+$/, "").toLowerCase();
-
 /** Nombres puestos en Telar; la transcripción de Claude no se toca. */
-const names: Record<string, string> = JSON.parse(localStorage.getItem("names") ?? "{}");
+export const names: Record<string, string> = JSON.parse(localStorage.getItem("names") ?? "{}");
 /** Sesiones cuya conversación contiene lo buscado, con el fragmento. */
-let hits = new Map<string, string>();
-let searching = false;
-
-function ago(ms: number) {
-  const min = Math.floor((Date.now() - ms) / 60000);
-  if (min < 1) return tr("ahora");
-  if (min < 60) return `${min} min`;
-  if (min < 1440) return `${Math.floor(min / 60)} h`;
-  if (min < 43200) return `${Math.floor(min / 1440)} d`;
-  return new Date(ms).toLocaleDateString(LANG, { month: "short", year: "2-digit" });
-}
+export let hits = new Map<string, string>();
+export let searching = false;
 
 /** Ventanas de compactación fijadas en los ajustes de Claude Code. */
-let windows: { all: number | null; models: Record<string, number> } = { all: null, models: {} };
+export let windows: { all: number | null; models: Record<string, number> } = { all: null, models: {} };
 
 /** Qué parte de la ventana de contexto ocupa la sesión, como lo calcula Claude Code. */
-function memory(t: { context?: number | null; model?: string | null }) {
+export function memory(t: { context?: number | null; model?: string | null }) {
   if (!t.context) return undefined;
   const id = t.model ?? "";
   // Los modelos anteriores a la ventana de 1M compactan al llegar a 200k; el resto, por defecto, a 400k.
@@ -137,7 +118,7 @@ function memory(t: { context?: number | null; model?: string | null }) {
   };
 }
 
-function drawMemory() {
+export function drawMemory() {
   // Un terminal del sistema no tiene contexto: ahí va el progreso de su orden, si lo dice.
   const task = current?.shell && current.state !== "ended" && current.progress != null ? current.progress : undefined;
   const m = task !== undefined ? { level: "task", pct: task, detail: tr("Progreso de la orden en marcha") } : current && memory(current);
@@ -161,115 +142,15 @@ function drawMemory() {
   box.querySelector("span")!.textContent = `${m.pct} %`;
 }
 
-/** "claude-opus-5-6" → "Opus 5.6"; lo que no encaje se muestra tal cual. */
-function modelName(id: string | null | undefined) {
-  if (!id) return "";
-  const m = /claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)/.exec(id);
-  return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ""}` : id;
-}
-
-const toState = (s: string): State => (s === "busy" ? "busy" : s === "idle" || s === "shell" ? "idle" : "wait");
-const LABEL: Record<State, string> = { busy: tr("trabajando"), idle: tr("lista"), wait: tr("te espera"), ended: tr("cerrada") };
-
-let toastTimer = 0;
-function toast(msg: unknown, undo?: () => void) {
-  $("toast").textContent = String(msg);
-  $("toast").classList.toggle("info", !!undo);
-  if (undo) {
-    const b = el("button", "", tr("Deshacer"));
-    b.onclick = () => { $("toast").hidden = true; undo(); };
-    $("toast").append(b);
-  }
-  $("toast").hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => ($("toast").hidden = true), 7000);
-}
-
-function el(tag: string, cls = "", text = "") {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text) e.textContent = text;
-  return e;
-}
+export const toState = (s: string): State => (s === "busy" ? "busy" : s === "idle" || s === "shell" ? "idle" : "wait");
+export const LABEL: Record<State, string> = { busy: tr("trabajando"), idle: tr("lista"), wait: tr("te espera"), ended: tr("cerrada") };
 
 // ---------- terminales ----------
 
-function makeTerm(key: string) {
-  const term = new Terminal({
-    ...termOptions(),
-    allowProposedApi: true,
-    ...(WINDOWS && { windowsPty: { backend: "conpty" as const, buildNumber: 26000 } }),
-    // Enlaces tras un texto (OSC 8): sin esto xterm pide confirmación con un diálogo que aquí no existe.
-    linkHandler: { activate: (_, uri) => void openUrl(uri).catch(toast) },
-  });
-  const fit = new FitAddon();
-  term.loadAddon(fit);
-  term.loadAddon(new WebLinksAddon((_, uri) => void openUrl(uri).catch(toast)));
-  const pane = el("div", "term");
-  const head = el("div", "head");
-  const box = el("div", "screen");
-  pane.append(head, box);
-  $("terms").append(pane);
-  term.open(box);
-  joinLigatures(term);
-  // Cuenta como uso lo que haces tú, no las respuestas que el terminal envía solo.
-  const touch = () => { const t = tabs.find((t) => t.key === key); if (t) t.used = Date.now(); };
-  for (const type of ["keydown", "paste", "pointerdown", "wheel"]) box.addEventListener(type, touch, { capture: true, passive: true });
-
-  const isShell = () => !!tabs.find((t) => t.key === key)?.shell;
-
-  const send = (data: string) => void invoke("term_write", { key, data }).catch(toast);
-  term.onData(send);
-  term.onBinary(send);
-  term.onResize(({ cols, rows }) => void invoke("term_resize", { key, cols, rows }));
-
-  term.attachCustomKeyEventHandler((e) => {
-    if (isShortcut(e)) return false;
-    const ctrl = e.ctrlKey && !e.altKey && !e.metaKey;
-    // Mayús+Intro inserta una línea nueva en Claude Code.
-    if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !isShell()) {
-      if (e.type === "keydown") send("\x1b\r");
-      e.preventDefault();
-      return false;
-    }
-    if (ctrl && e.key.toLowerCase() === "c" && (term.hasSelection() || e.shiftKey)) {
-      if (e.type === "keydown" && term.hasSelection()) copy(term);
-      e.preventDefault();
-      return false;
-    }
-    // Se deja que el navegador dispare su evento de pegar, que xterm recoge.
-    if (ctrl && e.key.toLowerCase() === "v") return false;
-    return true;
-  });
-  // Una imagen no se puede escribir en el terminal: Claude Code la lee del portapapeles con Alt+V en
-  // Windows y con Ctrl+V en los demás.
-  const pasteImage = () => send(WINDOWS ? "\x1bv" : "\x16");
-  box.addEventListener("paste", (e) => {
-    const data = e.clipboardData;
-    if (isShell() || !data || data.getData("text/plain") || ![...data.items].some((i) => i.type.startsWith("image/"))) return;
-    e.preventDefault();
-    e.stopPropagation();
-    pasteImage();
-  }, true);
-  box.addEventListener("contextmenu", async () => {
-    if (term.hasSelection()) return copy(term);
-    const text = await readText().catch(() => "");
-    if (text) return term.paste(text);
-    if (isShell()) return;
-    await readImage().then((image) => { pasteImage(); return image.close(); }, () => {});
-  });
-  return { term, fit, head, pane };
-}
-
-function copy(term: Terminal) {
-  void writeText(term.getSelection()).catch(toast);
-  term.clearSelection();
-}
-
 /** Cómo se pidió ver cada sesión, para repetirlo al reanudarla. */
-const views: Record<string, Pick<NewOptions, "fullscreen" | "focus" | "effort">> = JSON.parse(localStorage.getItem("views") ?? "{}");
+export const views: Record<string, Pick<NewOptions, "fullscreen" | "focus" | "effort">> = JSON.parse(localStorage.getItem("views") ?? "{}");
 
-async function openTab(
+export async function openTab(
   s: { id: string; cwd: string; title: string; model?: string | null }, resume: boolean, beside = false, chosen: NewOptions = {},
 ) {
   const existing = tabs.find((t) => t.id === s.id);
@@ -286,7 +167,7 @@ async function openTab(
     dispose(existing);
   }
   unfolded.add(groupKey(s.cwd));
-  if (showArchived) { showArchived = false; setArchived(s.id, false); }
+  leaveArchive(s.id);
 
   if (chosen.fullscreen || chosen.focus || chosen.effort) {
     views[s.id] = { fullscreen: chosen.fullscreen, focus: chosen.focus, effort: chosen.effort };
@@ -296,12 +177,15 @@ async function openTab(
   const view = { ...views[s.id] };
   if (view.effort) view.effort = sessions.find((x) => x.id === s.id)?.effort ?? view.effort;
   const key = crypto.randomUUID();
-  const { term, fit, head, pane } = makeTerm(key);
+  const { term, fit, head, pane, body } = makeTerm(key);
   const tab: Tab = { fork: chosen.fork, failed: sessions.find((x) => x.id === s.id)?.failed, question: sessions.find((x) => x.id === s.id)?.question, key, id: s.id, cwd: s.cwd, title: s.title, model: s.model ?? null, pid: 0, used: Date.now(), since: Date.now(), state: "busy", mascot: settings.mascot, skin: settings.skins ? settings.skinSent : undefined, ready: false, unread: false, term, fit, head, el: pane };
   pane.addEventListener("focusin", () => { if (current !== tab) { current = tab; layout(); } });
   head.append(el("span", "t"), el("span", "model"), iconButton("X", tr("Quitar de la vista (sigue abierto)"), () => hide(tab)));
   tabs.push(tab);
+  tab.rail = attachRail(body, term, () => tab.id, (at) => openFind(tab.id, tab.title, at));
   select(tab, beside);
+  void tab.rail.load().catch(console.error);
+  void refreshPlans([s.id]).catch(console.error);
 
   const output = new Channel<ArrayBuffer>();
   output.onmessage = (d) => term.write(new Uint8Array(d));
@@ -320,7 +204,7 @@ async function openTab(
 
 /** Un terminal del sistema en la carpeta: se ve y se reparte como el de una sesión. */
 /** `job`: una orden del proyecto, que se escribe en cuanto el intérprete responde. */
-async function openShell(cwd: string, beside = false, id = `shell:${crypto.randomUUID()}`, job?: { name: string; line: string; path: string }) {
+export async function openShell(cwd: string, beside = false, id = `shell:${crypto.randomUUID()}`, job?: { name: string; line: string; path: string }) {
   const key = crypto.randomUUID();
   const { term, fit, head, pane } = makeTerm(key);
   const base = job ? `${job.name} · ${folder(cwd)}` : tr("Terminal · {folder}", { folder: folder(cwd) });
@@ -357,14 +241,14 @@ async function openShell(cwd: string, beside = false, id = `shell:${crypto.rando
 }
 
 /** El motor en la barra de estado y el botón de sus órdenes. */
-function drawStacks(cwd: string) {
+export function drawStacks(cwd: string) {
   const found = stacksOf(cwd, () => { if (current?.cwd === cwd) drawStacks(cwd); });
   $("engine").textContent = engines(found);
   $("run").hidden = !runnable(found);
 }
 
 /** Las órdenes del proyecto, junto al botón que las pide. Cada una abre su terminal. */
-async function runMenu(cwd: string, anchor: HTMLElement, beside: boolean) {
+export async function runMenu(cwd: string, anchor: HTMLElement, beside: boolean) {
   const r = anchor.getBoundingClientRect();
   // Al abrir se vuelve a mirar: los archivos pueden haber cambiado.
   const found: Stack[] = await scan(cwd);
@@ -390,7 +274,7 @@ async function runMenu(cwd: string, anchor: HTMLElement, beside: boolean) {
 }
 
 /** Muestra un terminal: en el hueco del actual o, con `beside`, en uno nuevo. */
-function select(tab?: Tab, beside = false) {
+export function select(tab?: Tab, beside = false) {
   if (tab) board = false;
   if (!tab) shown = [];
   else if (!shown.includes(tab)) {
@@ -404,31 +288,31 @@ function select(tab?: Tab, beside = false) {
   void refreshGit().catch(console.error);
 }
 
-function hide(tab: Tab) {
+export function hide(tab: Tab) {
   shown = shown.filter((t) => t !== tab);
   if (current === tab) current = shown.at(-1);
   select(current);
 }
 
 /** Alterna entre ver todos los terminales abiertos y ver solo el actual. */
-function toggleSplit() {
+export function toggleSplit() {
   if (!current) return;
   shown = shown.length > 1 ? [current] : [current, ...tabs.filter((t) => t !== current)].slice(0, MAX_SHOWN)
     .sort((a, b) => tabs.indexOf(a) - tabs.indexOf(b));
   select(current);
 }
 
-function fitShown() {
+export function fitShown() {
   if (board) return;
   for (const t of shown) t.fit.fit();
 }
 
-let statusOpen = localStorage.getItem("status") !== "0";
+export let statusOpen = localStorage.getItem("status") !== "0";
 
 /** La sesión sola en toda la pantalla: sin el lateral ni las demás. */
-let full = false;
+export let full = false;
 
-function toggleFull(on = !full) {
+export function toggleFull(on = !full) {
   if (on === full || (on && !current)) return;
   full = on;
   document.body.classList.toggle("full", full);
@@ -438,7 +322,7 @@ function toggleFull(on = !full) {
   layout();
 }
 
-function layout() {
+export function layout() {
   if (full && !current) return toggleFull(false);
   const visible = full ? [current!] : shown;
   $("empty").hidden = !!current;
@@ -477,17 +361,17 @@ function layout() {
   void updatePanel();
 }
 
-const updatePanel = () => refreshPanel(current?.shell ? undefined : current, (d) => contextOf(current!.id, d)).catch(console.error);
-let panelOpen = localStorage.getItem("panel") !== "0";
+export const updatePanel = () => refreshPanel(current?.shell ? undefined : current, (d) => contextOf(current!.id, d)).catch(console.error);
+export let panelOpen = localStorage.getItem("panel") !== "0";
 
-function togglePanel() {
+export function togglePanel() {
   panelOpen = !panelOpen;
   localStorage.setItem("panel", panelOpen ? "1" : "0");
   render();
   void updatePanel();
 }
 
-function dispose(tab: Tab) {
+export function dispose(tab: Tab) {
   const i = tabs.indexOf(tab);
   if (i < 0) return;
   tabs.splice(i, 1);
@@ -500,7 +384,7 @@ function dispose(tab: Tab) {
 }
 
 /** Qué hacer con los servidores que levantaron estos terminales; nada si se cancela. */
-async function askServers(open: Tab[], title: string, note: string) {
+export async function askServers(open: Tab[], title: string, note: string) {
   const live = open.filter((t) => t.pid && t.state !== "ended");
   const found = live.length
     ? await invoke<Record<number, number[]>>("servers", { pids: live.map((t) => t.pid) }).catch(() => ({} as Record<number, number[]>))
@@ -521,7 +405,7 @@ async function askServers(open: Tab[], title: string, note: string) {
  * Antes de actualizar: además de los servidores, qué hacer con las sesiones que trabajan.
  * Las que haya que continuar se apuntan para cuando vuelva a arrancar la versión nueva.
  */
-async function confirmUpdate() {
+export async function confirmUpdate() {
   const busy = tabs.filter((t) => !t.shell && t.ready && t.state === "busy");
   const title = tr("Actualizar Telar");
   const servers = await askServers(tabs, title, "");
@@ -542,9 +426,9 @@ async function confirmUpdate() {
   return true;
 }
 
-const stopServers = (owners: Tab[]) => Promise.all(owners.map((t) => invoke("stop_servers", { pid: t.pid }).catch(toast)));
+export const stopServers = (owners: Tab[]) => Promise.all(owners.map((t) => invoke("stop_servers", { pid: t.pid }).catch(toast)));
 
-async function closeTab(tab: Tab) {
+export async function closeTab(tab: Tab) {
   const busy = tab.ready && tab.state === "busy";
   const servers = await askServers([tab], tr("Cerrar terminal"), busy ? tr("«{title}» está trabajando y se detendrá. ", { title: tab.title }) : "");
   if (!servers) return;
@@ -559,16 +443,16 @@ async function closeTab(tab: Tab) {
   void refresh();
 }
 
-async function newSession(cwd?: string) {
+export async function newSession(cwd?: string) {
   const chosen = await askNewSession(cwd ?? (current && root(current.cwd)) ?? (sessions[0] && root(sessions[0].cwd)));
   if (chosen) await openTab({ id: crypto.randomUUID(), cwd: chosen.cwd, title: tr("Sesión nueva") }, false, false, chosen.options);
 }
 
 /** Una sesión nueva que parte de la conversación de otra, vista igual que ella. */
-const fork = (s: { id: string; cwd: string; title: string }) =>
+export const fork = (s: { id: string; cwd: string; title: string }) =>
   openTab({ id: crypto.randomUUID(), cwd: s.cwd, title: tr("Bifurcación de {title}", { title: s.title }) }, false, false, { ...views[s.id], fork: s.id });
 
-async function rename(id: string, title: string) {
+export async function rename(id: string, title: string) {
   const name = await askName(title);
   if (name === undefined) return;
   if (name) names[id] = name;
@@ -579,205 +463,12 @@ async function rename(id: string, title: string) {
 
 // ---------- planes ----------
 
-const isBusy = (state?: State) => state === "busy" || state === "wait";
-
-interface Active { id: string; title: string; cwd: string; state: State; failed?: boolean; open: () => void }
-
-/** Trabajo en segundo plano del terminal de Telar; de sesiones abiertas fuera no se puede saber. */
-function running(id: string, d = plans.get(id)) {
-  const t = tabs.find((t) => t.id === id && t.state !== "ended");
-  // Las de primer plano, solo mientras trabaja y si tardan: las rápidas parpadearían.
-  return t ? (d?.background ?? []).filter((b) => Date.parse(b.at) >= t.since && (!b.foreground || (t.state === "busy" && Date.now() - Date.parse(b.at) > 4000))) : [];
+/** El terminal vuelve a la vista. */
+export function leaveBoard() {
+  board = false;
 }
 
-function contextOf(id: string, d?: Detail) {
-  const s = sessions.find((s) => s.id === id);
-  return { id, recap: s?.recap, last: s?.last, running: running(id, d) };
-}
-
-const MODES: Record<string, string> = {
-  default: tr("Pide permiso"), acceptEdits: tr("Acepta ediciones"), plan: tr("Planificando"), auto: tr("Automático"),
-  bypassPermissions: tr("Sin permisos"), dontAsk: tr("No pregunta"),
-};
-const EFFORTS: Record<string, string> = { low: tr("bajo"), medium: tr("medio"), high: tr("alto"), xhigh: tr("muy alto"), max: tr("máximo") };
-
-/** Los modos con los que respondió por última vez, como etiquetas. */
-function modes(id: string) {
-  const s = sessions.find((s) => s.id === id);
-  // El uso del navegador solo cuenta mientras el turno sigue en marcha.
-  const state = tabs.find((t) => t.id === id)?.state ?? toState(live.find((l) => l.sessionId === id)?.status ?? "idle");
-  return [
-    s?.chrome && isBusy(state) && { kind: "chrome", text: tr("Usando Chrome") },
-    s?.mode && { kind: s.mode, text: MODES[s.mode] ?? s.mode },
-    s?.effort && { kind: "effort", text: tr("Esfuerzo {level}", { level: EFFORTS[s.effort] ?? s.effort }) },
-    s?.fast && { kind: "fast", text: tr("Rápido") },
-  ].filter((m) => !!m);
-}
-const usingChrome = (id: string) => modes(id).some((m) => m.kind === "chrome");
-const chips = (id: string) => modes(id).map((m) => el("span", `chip is-${m.kind}`, m.text));
-
-interface Git { branch: string; changed: number; conflicts: number; ahead: number | null; behind: number | null }
-/** Por carpeta: varias sesiones pueden compartirla. */
-const gits = new Map<string, Git>();
-
-function gitChip(cwd: string) {
-  const g = gits.get(cwd);
-  if (!g) return undefined;
-  const parts = [
-    g.conflicts && tr("{n} en conflicto", { n: g.conflicts }),
-    g.changed && tr("{n} sin guardar", { n: g.changed }),
-    g.ahead && `↑${g.ahead}`,
-    g.behind && `↓${g.behind}`,
-  ].filter(Boolean);
-  const chip = el("span", `chip git${g.conflicts ? " conflict" : ""}`);
-  chip.append(icon("GitBranch"), [g.branch, ...parts].join(" · "));
-  chip.title = [
-    tr("Rama {branch}", { branch: g.branch }),
-    g.changed ? tr("{n} archivos con cambios sin commit", { n: g.changed }) : tr("Sin cambios pendientes"),
-    g.ahead === null ? tr("No sigue a ninguna rama remota") : tr("{ahead} commits por subir y {behind} por bajar (según la última consulta al remoto)", { ahead: g.ahead, behind: g.behind }),
-  ].join("\n");
-  return chip;
-}
-
-async function refreshGit() {
-  const folders = new Set(board ? activeSessions().map((a) => a.cwd) : current ? [current.cwd] : []);
-  await Promise.all([...folders].map(async (path) => {
-    const g = await invoke<Git | null>("git_status", { path });
-    if (g) gits.set(path, g);
-    else gits.delete(path);
-  }));
-  render();
-}
-
-const commandCount = (n: number) => (n === 1 ? tr("1 orden en marcha") : tr("{n} órdenes en marcha", { n }));
-const sessionCount = (n: number) => (n === 1 ? tr("1 sesión") : tr("{n} sesiones", { n }));
-
-/** Qué hace o por qué está parada cada sesión de la vista de planes. */
-/** Ha terminado el turno preguntando algo que aún no se ha contestado ni descartado. */
-function asking(id: string, state: State | undefined) {
-  if (state !== "idle") return false;
-  const t = tabs.find((t) => t.id === id);
-  const question = t ? t.question : sessions.find((s) => s.id === id)?.question;
-  return !!question && question !== t?.dismissed;
-}
-const dotState = (id: string, state: State) => (asking(id, state) ? "wait" : state);
-
-function situation(a: Active) {
-  if (a.state === "busy") return { kind: "busy", text: tr("Trabajando") };
-  if (a.state === "wait") return { kind: "wait", text: tr("En pausa · te espera") };
-  if (a.failed) return { kind: "wait", text: tr("En pausa · se cortó") };
-  if (asking(a.id, a.state)) return { kind: "wait", text: tr("En pausa · te espera") };
-  const behind = running(a.id).length;
-  if (behind) return { kind: "busy", text: tr("{n} en segundo plano", { n: behind }) };
-  const last = sessions.find((s) => s.id === a.id)?.modified;
-  const since = last ? ago(last) : tr("ahora");
-  const phrase = /^\d+ (min|h|d)$/.test(since) ? "Inactiva · hace {since}" : "Inactiva · desde {since}";
-  return { kind: "idle", text: since === tr("ahora") ? tr("Inactiva") : tr(phrase, { since }) };
-}
-
-/** Los terminales de Telar y las sesiones en marcha en otras ventanas. */
-function activeSessions(): Active[] {
-  const mine: Active[] = tabs.filter((t) => !t.shell && t.state !== "ended")
-    .map((t) => ({ id: t.id, title: t.title, cwd: t.cwd, state: t.state, failed: t.failed, open: () => select(t) }));
-  const outside = sessions.filter((s) => !tabs.some((t) => t.id === s.id)).flatMap((s) => {
-    const l = live.find((l) => l.sessionId === s.id);
-    return l ? [{ id: s.id, title: s.title, cwd: s.cwd, state: toState(l.status), failed: s.failed, open: () => void openTab(s, true) }] : [];
-  });
-  return [...mine, ...outside];
-}
-
-async function refreshPlans() {
-  await Promise.all(activeSessions().map(async ({ id }) => {
-    // Una sesión sin mensajes todavía no tiene transcripción.
-    const d = await loadDetail(id).catch(() => null);
-    if (d) plans.set(id, d);
-    else plans.delete(id);
-  }));
-  render();
-}
-
-let boardSig = "";
-
-/** Modelo y ocupación del contexto de una sesión, esté abierta aquí o en otra ventana. */
-function sessionFacts(id: string) {
-  const s = tabs.find((t) => t.id === id) ?? sessions.find((s) => s.id === id);
-  return { model: modelName(s?.model), memory: s ? memory(s) : undefined };
-}
-
-function renderBoard() {
-  $("board").hidden = !board;
-  $("plans").setAttribute("aria-pressed", String(board));
-  if (!board) return void (boardSig = "");
-  const list = activeSessions();
-  const sig = JSON.stringify(list.map((a) => [a.id, sessionFacts(a.id), a.title, a.state, situation(a).text, plans.get(a.id)?.tasks, plans.get(a.id)?.planDoc, contextOf(a.id), pending(tabs.find((t) => t.id === a.id)), modes(a.id), gits.get(a.cwd), tabs.find((t) => t.id === a.id)?.ports]));
-  if (sig === boardSig) return;
-  boardSig = sig;
-  const cards = list.map((a) => {
-    const now = situation(a);
-    const card = el("article", `card ${now.kind}`);
-    const head = el("button", "card-head");
-    head.title = `${a.cwd}\n${tr("Ir al terminal")}`;
-    const facts = sessionFacts(a.id);
-    head.append(el("span", `dot ${dotState(a.id, a.state)}`), el("strong", "", a.title), el("span", `badge ${now.kind}`, now.text), el("span", "when", [folder(root(a.cwd)), facts.model].filter(Boolean).join(" · ")));
-    const cmds = running(a.id).length;
-    if (cmds) {
-      const mark = el("span", "shells");
-      mark.append(icon("SquareTerminal"), String(cmds));
-      mark.title = commandCount(cmds);
-      head.querySelector(".when")!.prepend(mark);
-    }
-    if (usingChrome(a.id)) {
-      const mark = el("span", "shells");
-      mark.append(icon("Globe"), "Chrome");
-      mark.title = tr("Claude está usando Chrome en esta sesión");
-      head.querySelector(".when")!.prepend(mark);
-    }
-    if (facts.memory) {
-      const meter = el("div", `meter ${facts.memory.level}`);
-      const track = el("b");
-      track.append(el("i"));
-      (track.firstChild as HTMLElement).style.width = `${facts.memory.pct}%`;
-      meter.append(tr("Contexto"), track, el("span", "", `${facts.memory.pct} %`));
-      meter.title = facts.memory.detail;
-      head.append(meter);
-    }
-    head.onclick = () => { board = false; a.open(); layout(); };
-    const d = plans.get(a.id) ?? { tasks: [], appPlan: false, planDoc: null, files: [], images: [], background: [], links: [] };
-    const about = el("div", "about");
-    const how = el("div", "modes");
-    const git = gitChip(a.cwd);
-    how.append(...chips(a.id), ...(git ? [git] : []));
-    about.append(...contextParts(contextOf(a.id)));
-    const body = el("div", "card-body");
-    body.append(about);
-    card.append(head, body);
-    const tab = tabs.find((t) => t.id === a.id);
-    const ask = pending(tab);
-    if (ask) body.append(answers(tab!, ask, false));
-    if (tab?.ports) {
-      const row = el("div", "devservers");
-      row.append(...serverButtons(tab.ports));
-      body.append(row);
-    }
-    const plan = planSection(d, isBusy(a.state));
-    const count = progress(d, isBusy(a.state));
-    if (count) {
-      const bar = el("div", "progress");
-      bar.append(el("i"));
-      (bar.firstChild as HTMLElement).style.width = `${(100 * count.done) / count.total}%`;
-      plan.querySelector("h3")?.after(bar);
-    }
-    body.append(plan);
-    if (how.childElementCount) {
-      how.classList.add("card-foot");
-      card.append(how);
-    }
-    return card;
-  });
-  $("cards").replaceChildren(...(cards.length ? cards : [el("p", "hint", tr("No hay ninguna sesión activa."))]));
-}
-
-function toggleBoard() {
+export function toggleBoard() {
   board = !board;
   // Si el terminal conservara el foco, se escribiría en él sin verlo.
   if (board) (document.activeElement as HTMLElement | null)?.blur();
@@ -786,280 +477,7 @@ function toggleBoard() {
   else current?.term.focus();
 }
 
-// ---------- lateral ----------
-
-const ICONS = { Gauge, GitFork, Maximize, Minimize, Download, MessageSquare, SquareTerminal, Star, ChartColumn, ChartGantt, Globe, History, Play, FileDiff, Archive, ArchiveRestore, BrushCleaning, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, FolderOpen, GitBranch, ListChecks, Pencil, LayoutGrid, ListCollapse, Minus, PanelBottom, PanelRight, Plug, Plus, RotateCw, Search, Settings, Smartphone, Trash2, X, ZoomIn, ZoomOut, ChevronLeft, SlidersHorizontal, Bookmark, Clock };
-const icon = (name: keyof typeof ICONS) => {
-  const svg = createElement(ICONS[name]);
-  svg.setAttribute("aria-hidden", "true");
-  return svg;
-};
-
-function iconButton(name: keyof typeof ICONS, label: string, onclick: () => void, cls = "ib") {
-  const b = el("button", cls);
-  b.append(icon(name));
-  b.title = label;
-  b.setAttribute("aria-label", label);
-  b.onclick = onclick;
-  return b;
-}
-
-const openFolder = (path: string) => void invoke("open_folder", { path }).catch(toast);
-
-function setArchived(ids: string | string[], on: boolean) {
-  for (const id of [ids].flat()) {
-    if (on) {
-      archived.add(id);
-      archivedAt[id] ??= Date.now();
-    } else {
-      archived.delete(id);
-      delete archivedAt[id];
-    }
-  }
-  localStorage.setItem("archived", JSON.stringify([...archived]));
-  localStorage.setItem("archivedAt", JSON.stringify(archivedAt));
-  if (!archived.size) showArchived = false;
-  render();
-}
-
-const AGES: [string, number][] = [[tr("1 semana"), 7], [tr("2 semanas"), 14], [tr("1 mes"), 30], [tr("3 meses"), 90]];
-
-/** Sin archivar, sin terminal abierto y sin actividad en ese número de días. */
-const olderThan = (days: number) => sessions.filter((s) =>
-  s.modified < Date.now() - days * 86400000 && !archived.has(s.id)
-  && !tabs.some((t) => t.id === s.id) && !live.some((l) => l.sessionId === s.id)).map((s) => s.id);
-
-function fillCleanMenu() {
-  const menu = $("clean-menu");
-  menu.replaceChildren(el("p", "", tr("Archivar las que llevan sin usarse más de")), ...AGES.map(([label, days]) => {
-    const n = olderThan(days).length;
-    const b = el("button", "", label) as HTMLButtonElement;
-    b.append(el("span", "", sessionCount(n)));
-    b.disabled = !n;
-    b.onclick = () => {
-      const ids = olderThan(days);
-      menu.hidePopover();
-      setArchived(ids, true);
-      toast(ids.length === 1 ? tr("1 sesión archivada.") : tr("{n} sesiones archivadas.", { n: ids.length }), () => setArchived(ids, false));
-    };
-    return b;
-  }));
-  const r = $("clean").getBoundingClientRect();
-  menu.style.inset = `${r.bottom + 4}px auto auto ${Math.max(8, r.left - 80)}px`;
-}
-
-async function deleteSession(s: Session) {
-  const ok = await ask(tr("«{title}» se moverá a la papelera y dejará de aparecer también en Claude Code.", { title: s.title }), {
-    title: tr("Borrar sesión"), kind: "warning", okLabel: tr("Borrar"), cancelLabel: tr("Cancelar"),
-  });
-  if (!ok) return;
-  try {
-    await invoke("delete_session", { id: s.id });
-    setArchived(s.id, false);
-  } catch (e) {
-    toast(e);
-  }
-  await refresh();
-}
-
-/** Manda a la papelera las archivadas que cumplen el plazo sin haberse vuelto a usar. */
-async function purgeArchived() {
-  if (!settings.deleteArchived) return;
-  const limit = Date.now() - settings.deleteArchived * 86400000;
-  const running = await invoke<Live[]>("list_live");
-  const due = sessions.filter((s) => archived.has(s.id) && Math.max(archivedAt[s.id], s.modified) < limit
-    && !tabs.some((t) => t.id === s.id) && !running.some((l) => l.sessionId === s.id));
-  const gone: string[] = [];
-  for (const { id } of due) await invoke("delete_session", { id }).then(() => gone.push(id), console.error);
-  if (!gone.length) return;
-  setArchived(gone, false);
-  toast(gone.length === 1 ? tr("1 sesión archivada se ha movido a la papelera.") : tr("{n} sesiones archivadas se han movido a la papelera.", { n: gone.length }));
-  await refresh();
-}
-
-/** Proyectos con algún terminal abierto en Telar o en otra ventana. */
-const activeGroups = () => new Set([
-  ...tabs.map((t) => groupKey(t.cwd)),
-  ...sessions.filter((s) => live.some((l) => l.sessionId === s.id)).map((s) => groupKey(s.cwd)),
-]);
-
-function unfoldOnly(keys: Iterable<string>) {
-  unfolded.clear();
-  for (const k of keys) unfolded.add(k);
-  render();
-}
-
-interface Row { k: string; sig: string; make: () => HTMLElement }
-
-/** Favoritos primero y, después, el orden fijado al arrancar. */
-function byProject(a: string, b: string) {
-  const order = (k: string) => groupRank.get(k) ?? Number.MAX_SAFE_INTEGER;
-  return Number(favorites.has(b)) - Number(favorites.has(a)) || order(a) - order(b);
-}
-
-/** Las abiertas, agrupadas por proyecto en el orden en que se ven. */
-function openGroups(list: Tab[]) {
-  const groups = new Map<string, Tab[]>();
-  for (const t of list) {
-    const k = groupKey(t.cwd);
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k)!.push(t);
-  }
-  return [...groups].sort(([a], [b]) => byProject(a, b));
-}
-
-/** Proyectos plegados en «Abiertas»; arriba se despliegan salvo que se pliegue. */
-const folded = new Set<string>();
-
-function itemRow(s: Session | Tab, tab?: Tab): Row {
-  const out = tab ? undefined : live.find((l) => l.sessionId === s.id);
-  const state = tab?.state ?? (out && toState(out.status));
-  const cut = !!tab?.failed && state === "idle";
-  const asks = !cut && !!state && asking(s.id, state);
-  const label = tab ? (cut ? tr("cortada") : asks ? LABEL.wait : tab.ready || tab.state === "ended" ? LABEL[tab.state] : tr("abriendo")) : out ? tr("fuera") : ago((s as Session).modified);
-  const model = modelName(s.model);
-  const isCurrent = !!tab && tab === current;
-  const isShown = !!tab && shown.length > 1 && shown.includes(tab);
-  const isArchived = archived.has(s.id);
-  const count = state && state !== "ended" ? progress(plans.get(s.id), isBusy(state)) : undefined;
-  const tasks = count ? `${count.done}/${count.total}` : "";
-  const percentage = tab?.progress != null ? `${tab.progress} %` : "";
-  const k = tab ? tab.key : s.id;
-  const shell = !!tab?.shell;
-  const behind = tab ? running(s.id).length : 0;
-  // Sin transcripción no hay nada que bifurcar.
-  const known = !tab?.shell && sessions.some((x) => x.id === s.id);
-  const tree = WORKTREE.exec(s.cwd)?.[1];
-  const found = hits.get(s.id);
-  const make = () => {
-    const row = el("div", "item in");
-    const b = el("button", "main");
-    if (state) b.append(el("span", `dot ${shell && state !== "ended" ? "shell" : asks ? "wait" : state}`));
-    b.append(el("span", "t", s.title));
-    if (tree) {
-      const tag = el("span", "tree");
-      tag.append(icon("GitBranch"));
-      tag.title = `Worktree ${tree}`;
-      b.append(tag);
-    }
-    if (behind) {
-      const mark = el("span", "behind");
-      mark.append(icon("SquareTerminal"), behind > 1 ? String(behind) : "");
-      mark.title = commandCount(behind);
-      b.append(mark);
-    }
-    if (tasks) b.append(el("span", "count", tasks));
-    if (percentage) b.append(el("span", "count", percentage));
-    // En las abiertas importa el avance; el modelo queda en la ayuda y en la barra.
-    if (!tab && model && settings.showModel) b.append(el("span", "model", model));
-    if (!shell || state === "ended") b.append(el("span", `when ${cut || asks ? "wait" : tab ? tab.state : ""}`, label));
-    const about = contextOf(s.id);
-    const how = modes(s.id).map((m) => m.text).join(" · ");
-    b.title = [s.title, s.cwd, found && `«…${found}…»`, about.recap, about.last && tr("Tú: {text}", { text: about.last.slice(0, 200) }), model && tr("Modelo: {model}", { model }), tasks && tr("Tareas: {tasks}", { tasks }), ...(plans.get(s.id)?.tasks.filter((t) => t.status === "in_progress").map((t) => tr("En marcha: {text}", { text: t.text })) ?? []), how, out && tr("Abierta en otra ventana")].filter(Boolean).join("\n");
-    b.dataset.k = k;
-    b.onclick = (e) => (tab ? select(tab, e.ctrlKey) : void openTab(s, true, e.ctrlKey));
-    row.classList.toggle("shown", isShown);
-    row.classList.toggle("unread", !!tab?.unread);
-    if (isCurrent) b.setAttribute("aria-current", "true");
-    const actions = el("div", "actions");
-    if (isShown) actions.append(iconButton("Minus", tr("Quitar de la vista (sigue abierto)"), () => hide(tab!)));
-    else if (current && !isCurrent && !isArchived) {
-      actions.append(iconButton("Columns2", tr("Ver al lado (Ctrl+clic)"), () => (tab ? select(tab, true) : void openTab(s, true, true))));
-    }
-    if (!shell) {
-      actions.append(iconButton("Pencil", tr("Renombrar (F2)"), () => void rename(s.id, s.title)));
-      b.onkeydown = (e) => { if (e.key === "F2") void rename(s.id, s.title); };
-    }
-    if (known) actions.append(iconButton("GitFork", tr("Bifurcar: seguir en una copia, sin tocar esta conversación"), () => void fork(s)));
-    if (tab) {
-      actions.append(iconButton("X", tr("Cerrar terminal"), () => void closeTab(tab)));
-      b.onauxclick = (e) => { if (e.button === 1) void closeTab(tab); };
-    } else {
-      actions.append(isArchived
-        ? iconButton("ArchiveRestore", tr("Sacar del archivo"), () => setArchived(s.id, false))
-        : iconButton("Archive", tr("Archivar"), () => setArchived(s.id, true)));
-      if (!out) actions.append(iconButton("Trash2", tr("Borrar"), () => void deleteSession(s as Session)));
-    }
-    row.append(b, actions);
-    if (found) {
-      row.classList.add("found");
-      row.append(el("p", "snippet", found));
-    }
-    return row;
-  };
-  return { k, sig: JSON.stringify([s.title, s.cwd, found, model, tasks, percentage, settings.showModel, behind, state, label, !!tab?.unread, isCurrent, isShown, !!current, isArchived, known, asks]), make };
-}
-
-/** Proyectos favoritos: clave de grupo → carpeta, para mostrarlos aunque no quede ninguna sesión. */
-const favorites = new Map<string, string>(Object.entries(JSON.parse(localStorage.getItem("favorites") ?? "{}") as Record<string, string>));
-
-function toggleFavorite(k: string, cwd: string) {
-  if (!favorites.delete(k)) favorites.set(k, cwd);
-  localStorage.setItem("favorites", JSON.stringify(Object.fromEntries(favorites)));
-  render();
-}
-
-/** `empty`: todas sus sesiones están arriba, en «Abiertas»; no hay nada que desplegar. */
-function groupRow(k: string, cwd: string, isOpen: boolean, empty: boolean, above = false): Row {
-  const key = `${above ? "o" : "g"}:${k}`;
-  const fav = favorites.has(k);
-  const found = stacksOf(cwd, render);
-  const make = () => {
-    const h = el("div", fav ? "group fav" : "group");
-    const name = el("button", "name");
-    name.append(empty ? el("i") : icon("ChevronRight"), el("span", "", folder(cwd)));
-    name.title = cwd;
-    name.dataset.k = key;
-    if (!empty) {
-      name.setAttribute("aria-expanded", String(isOpen));
-      name.onclick = () => {
-        const set = above ? folded : unfolded;
-        set.has(k) ? set.delete(k) : set.add(k);
-        render();
-      };
-    }
-    const play = runnable(found) && iconButton("Play", tr("Comandos de {folder}", { folder: folder(cwd) }), () => {});
-    if (play) play.onclick = () => void runMenu(cwd, play, false);
-    const term = iconButton("SquareTerminal", tr("Abrir un terminal en {folder}", { folder: cwd }), () => {});
-    term.onclick = (e) => void openShell(cwd, e.ctrlKey);
-    h.append(
-      name,
-      iconButton("Star", fav ? tr("Quitar de favoritos") : tr("Marcar como favorito"), () => toggleFavorite(k, cwd), "ib star"),
-      iconButton("FolderOpen", tr("Abrir la carpeta {folder}", { folder: cwd }), () => openFolder(cwd)),
-      iconButton("ChartGantt", tr("Cronología de {folder}", { folder: folder(cwd) }), () => openTimeline(cwd)),
-      iconButton("SlidersHorizontal", tr("Configurar Claude en {folder}", { folder: folder(cwd) }), () => openClaude(root(cwd))),
-      ...(play ? [play] : []),
-      term,
-      iconButton("Plus", tr("Nueva sesión en {folder}", { folder: cwd }), () => void newSession(cwd)),
-    );
-    return h;
-  };
-  return { k: key, sig: JSON.stringify([cwd, isOpen, empty, fav, runnable(found)]), make };
-}
-
-const drawn = new Map<string, { sig: string; node: HTMLElement }>();
-
-/** Solo toca las filas que cambian: así no se pierde el foco, el desplazamiento ni la animación. */
-function reconcile(list: HTMLElement, rows: Row[]) {
-  const focused = (document.activeElement as HTMLElement | null)?.dataset?.k;
-  const keep = new Set(rows.map((r) => r.k));
-  for (const [k, d] of drawn) if (!keep.has(k)) { d.node.remove(); drawn.delete(k); }
-  rows.forEach((r, i) => {
-    let d = drawn.get(r.k);
-    if (d?.sig !== r.sig) {
-      const node = r.make();
-      d?.node.replaceWith(node);
-      d = { sig: r.sig, node };
-      drawn.set(r.k, d);
-    }
-    if (list.children[i] !== d!.node) list.insertBefore(d!.node, list.children[i] ?? null);
-  });
-  if (focused && (document.activeElement as HTMLElement | null)?.dataset?.k !== focused) {
-    list.querySelector<HTMLElement>(`[data-k="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
-  }
-}
-
-function render() {
+export function render() {
   if (current) {
     $("title").textContent = current.title;
     $("title").classList.toggle("shell", !!current.shell);
@@ -1071,7 +489,8 @@ function render() {
     drawMemory();
     drawLater(current.shell ? undefined : { id: current.id, limited: !!sessions.find((s) => s.id === current!.id)?.limited });
     // Solo tiene sentido mientras trabaja: después, la cola se entrega sola.
-    $("queued").hidden = board || current.state !== "busy" || !sessions.find((s) => s.id === current!.id)?.queued;
+    // Lo normal es que se entregue en un par de segundos: antes de eso el botón solo parpadearía.
+    $("queued").hidden = board || current.state !== "busy" || !current.queued || current.hurried === current.queued || Date.now() - current.queued < QUEUE_PATIENCE;
     $("continue").hidden = !(current.failed && current.ready && current.state === "idle");
     $("restart").hidden = current.state !== "ended";
     renderShells(current.id);
@@ -1094,68 +513,11 @@ function render() {
       (t.head.children[1] as HTMLElement).title = m?.detail ?? "";
     }
   }
-  const q = norm($<HTMLInputElement>("search").value.trim());
-  const match = (s: { id: string; title: string; cwd: string }) =>
-    !q || hits.has(s.id) || q.split(/\s+/).every((w) => norm(`${s.title} ${s.cwd}`).includes(w));
   $("panel").hidden = !current || !panelOpen || board || !!current.shell;
   renderBoard();
   renderAsk();
   $("details").setAttribute("aria-pressed", String(panelOpen));
-  $("archived").hidden = !archived.size;
-  $("archived").setAttribute("aria-pressed", String(showArchived));
-
-  const rows: Row[] = [];
-  const text = (k: string, cls: string, t: string) => rows.push({ k, sig: t, make: () => el("p", cls, t) });
-
-  const open = showArchived ? [] : tabs.filter(match);
-  if (searching) text("h:search", "none", tr("Buscando en las conversaciones…"));
-  if (open.length) text("h:open", "heading", tr("Abiertas"));
-  for (const [k, list] of openGroups(open)) {
-    const isOpen = !!q || !folded.has(k);
-    rows.push(groupRow(k, root(list[0].cwd), isOpen, false, true));
-    if (isOpen) rows.push(...list.map((t) => itemRow(t, t)));
-  }
-  if (showArchived) text("h:arch", "heading", tr("Archivadas"));
-
-  const opened = new Set(tabs.map((t) => t.id));
-  const groups = new Map<string, { cwd: string; items: Session[] }>();
-  for (const s of sessions) {
-    if (archived.has(s.id) !== showArchived || !match(s)) continue;
-    const k = groupKey(s.cwd);
-    if (!groups.has(k)) groups.set(k, { cwd: root(s.cwd), items: [] });
-    if (!opened.has(s.id)) groups.get(k)!.items.push(s);
-  }
-  // Los favoritos van primero y siguen ahí sin sesiones; buscando, también por el nombre de la carpeta.
-  if (!showArchived) {
-    for (const [k, cwd] of favorites) {
-      if (!groups.has(k) && (!q || match({ id: "", title: "", cwd }))) groups.set(k, { cwd, items: [] });
-    }
-  }
-  // Sin nada que desplegar no hay línea, salvo los favoritos que no estén ya arriba, en «Abiertas».
-  const above = new Set(open.map((t) => groupKey(t.cwd)));
-  const byRank = [...groups].filter(([k, g]) => g.items.length || (!showArchived && favorites.has(k) && !above.has(k))).sort(([a], [b]) => byProject(a, b));
-  if (open.length && byRank.length) text("h:rest", "heading", tr("Otras sesiones"));
-  for (const [k, { cwd, items }] of byRank) {
-    const isOpen = !!q || showArchived || unfolded.has(k);
-    rows.push(groupRow(k, cwd, isOpen, !items.length));
-    if (!isOpen) continue;
-    const all = !!q || showArchived || expanded.has(k);
-    rows.push(...items.slice(0, all ? undefined : PER_GROUP).map((s) => itemRow(s)));
-    const rest = items.length - PER_GROUP;
-    if (!all && rest > 0) {
-      rows.push({
-        k: `m:${k}`, sig: String(rest), make: () => {
-          const more = el("button", "more", tr("Ver {n} más", { n: rest }));
-          more.onclick = () => { expanded.add(k); render(); };
-          return more;
-        },
-      });
-    }
-  }
-  if (!byRank.length && !open.length) {
-    text("none", "none", tr(!loaded ? "Leyendo sesiones…" : q ? "Ninguna sesión coincide con la búsqueda." : "Todavía no hay sesiones. Crea la primera con «Nueva sesión»."));
-  }
-  reconcile($("list"), rows);
+  renderList();
   saveOpen();
   trayState();
   taskbarProgress();
@@ -1164,13 +526,13 @@ function render() {
 // ---------- sincronización ----------
 
 /** El orden se fija al arrancar; lo nuevo entra arriba y nada más cambia de sitio. */
-function rank(ranks: Map<string, number>, keys: string[]) {
+export function rank(ranks: Map<string, number>, keys: string[]) {
   if (!ranks.size) return keys.forEach((k) => ranks.has(k) || ranks.set(k, ranks.size));
   let top = Math.min(...ranks.values());
   for (const k of keys.reverse()) if (!ranks.has(k)) ranks.set(k, --top);
 }
 
-async function refresh() {
+export async function refresh() {
   const next = await invoke<Session[]>("list_sessions"); // de más a menos reciente
   windows = await invoke<typeof windows>("compact_windows");
   if (!loaded) live = await invoke<Live[]>("list_live");
@@ -1190,7 +552,7 @@ async function refresh() {
   render();
 }
 
-async function refreshLive() {
+export async function refreshLive() {
   live = await invoke<Live[]>("list_live");
   for (const t of tabs) {
     if (t.state === "ended") continue;
@@ -1210,24 +572,59 @@ async function refreshLive() {
     }
   }
   setupMods();
+  if (current && !current.shell && current.state === "busy") {
+    const at = await invoke<string | null>("queued_since", { id: current.id });
+    current.queued = at ? Date.parse(at) : undefined;
+  }
   await Promise.all(tabs.map(async (t) => {
     const found = t.state === "wait" ? (await loadMenu(t.id))?.questions : undefined;
     t.menu = found?.length ? { kind: "menu", questions: found } : undefined;
   }));
+  // Redibujar cada segundo sin que haya cambiado nada solo gasta.
+  const sig = JSON.stringify([live, board, tabs.map((t) => [t.id, t.state, t.ready, t.menu, running(t.id).map((b) => b.id), !!t.queued && Date.now() - t.queued >= QUEUE_PATIENCE])]);
+  if (sig === liveSig) return;
+  liveSig = sig;
   render();
 }
+export let liveSig = "";
+
+/** Con las transcripciones vigiladas solo se relee lo que cambia. */
+export let watching = false;
+export const changed = new Set<string>();
+export let changeTimer = 0;
+export let readAt = 0;
+
+/** Junta los avisos: una sesión que trabaja escribe sin parar. */
+export function transcriptsChanged(ids: string[]) {
+  for (const id of ids) changed.add(id);
+  changeTimer ||= window.setTimeout(readChanges, Math.max(0, readAt + (saving() ? 12_000 : 4000) - Date.now()));
+}
+
+export async function readChanges() {
+  changeTimer = 0;
+  readAt = Date.now();
+  const ids = [...changed];
+  changed.clear();
+  if (onScreen) await refresh().catch(console.error);
+  for (const t of tabs) if (ids.includes(t.id)) void t.rail?.load().catch(console.error);
+  if (onScreen && current && ids.includes(current.id)) await updatePanel();
+  if (inTaskbar) await refreshPlans(ids).catch(console.error);
+}
+
+/** Algo avanza sin escribir en la transcripción: el porcentaje de una orden en segundo plano. */
+export const moving = (t: Tab) => isBusy(t.state) || running(t.id).length > 0;
 
 /** Lo que se puede contestar ahora mismo en un terminal. */
-function pending(t: Tab | undefined): Ask | undefined {
+export function pending(t: Tab | undefined): Ask | undefined {
   if (!t?.ready) return;
   if (t.state === "wait") return t.menu;
   if (t.state === "idle" && t.question && t.question !== t.dismissed) return { kind: "text", question: t.question };
 }
 
-const openServer = (port: number) => void openUrl(`http://localhost:${port}`).catch(toast);
+export const openServer = (port: number) => void openUrl(`http://localhost:${port}`).catch(toast);
 
 /** Con un servidor, su botón; con varios, uno solo que los despliega para no desbordar la barra. */
-function serverButtons(ports: number[]) {
+export function serverButtons(ports: number[]) {
   if (!ports.length) return [];
   const b = el("button", "devserver") as HTMLButtonElement;
   if (ports.length === 1) {
@@ -1255,8 +652,8 @@ function serverButtons(ports: number[]) {
   return [b];
 }
 
-let serverSig = "";
-function drawServers(t: Tab) {
+export let serverSig = "";
+export function drawServers(t: Tab) {
   const ports = t.state === "ended" ? [] : t.ports ?? [];
   const sig = `${t.key} ${ports}`;
   if (sig === serverSig) return;
@@ -1264,15 +661,16 @@ function drawServers(t: Tab) {
   $("servers").replaceChildren(...serverButtons(ports));
 }
 
-async function refreshServers() {
+export async function refreshServers() {
   const open = tabs.filter((t) => t.pid && t.state !== "ended");
   if (!open.length) return;
   const found = await invoke<Record<number, number[]>>("servers", { pids: open.map((t) => t.pid) });
+  const changed = open.some((t) => String(t.ports) !== String(found[t.pid]));
   for (const t of open) t.ports = found[t.pid];
-  render();
+  if (changed) render();
 }
 
-function answers(t: Tab, ask: Ask, typing: boolean) {
+export function answers(t: Tab, ask: Ask, typing: boolean) {
   const done = () => {
     if (ask.kind === "text") t.dismissed = ask.question;
     else t.menu = undefined;
@@ -1281,8 +679,8 @@ function answers(t: Tab, ask: Ask, typing: boolean) {
   return answerBox({ key: t.key, paste: (text) => t.term.paste(text), done, fail: (e) => { toast(e); render(); } }, ask, typing);
 }
 
-let askSig = "";
-function renderAsk() {
+export let askSig = "";
+export function renderAsk() {
   const t = board ? undefined : current;
   const ask = pending(t);
   const sig = ask ? JSON.stringify([t!.key, ask]) : "";
@@ -1295,7 +693,7 @@ function renderAsk() {
   requestAnimationFrame(fitShown);
 }
 
-function notify(t: Tab) {
+export function notify(t: Tab) {
   const focused = document.hasFocus();
   if (shown.includes(t) && focused && !board) return;
   t.unread = true;
@@ -1308,8 +706,8 @@ function notify(t: Tab) {
 
 // ---------- bandeja y sesiones abiertas ----------
 
-let traySig = "[[],0]";
-function trayState() {
+export let traySig = "[[],0]";
+export function trayState() {
   const waiting = tabs.filter((t) => t.state === "wait" || t.unread).map((t) => ({ key: t.key, title: t.title }));
   const running = tabs.filter((t) => t.ready && t.state === "busy").length;
   const sig = JSON.stringify([waiting, running]);
@@ -1318,9 +716,9 @@ function trayState() {
   void invoke("tray_state", { waiting, running }).catch(console.error);
 }
 
-let progressSig = "";
+export let progressSig = "";
 /** Avance conjunto de los planes y las órdenes en marcha; en amarillo si alguno te espera. */
-function taskbarProgress() {
+export function taskbarProgress() {
   let done = 0;
   let total = 0;
   let waiting = false;
@@ -1346,12 +744,12 @@ function taskbarProgress() {
   void win.setProgressBar({ status, progress: value }).catch(console.error);
 }
 
-interface Saved { tabs: { id: string; cwd: string; shell?: boolean }[]; shown: string[]; current?: string }
+export interface Saved { tabs: { id: string; cwd: string; shell?: boolean }[]; shown: string[]; current?: string }
 /** Lo que había abierto la última vez; se lee antes de que nada lo sobrescriba. */
-const saved: Saved | null = JSON.parse(localStorage.getItem("open") ?? "null");
-let restored = false;
+export const saved: Saved | null = JSON.parse(localStorage.getItem("open") ?? "null");
+export let restored = false;
 
-function saveOpen() {
+export function saveOpen() {
   if (!restored) return;
   localStorage.setItem("open", JSON.stringify({
     tabs: tabs.map((t) => ({ id: t.id, cwd: t.cwd, shell: t.shell })), shown: shown.map((t) => t.id), current: current?.id,
@@ -1359,13 +757,13 @@ function saveOpen() {
 }
 
 /** Lo que se apuntó al actualizar; solo vale si de verdad ha arrancado otra versión. */
-async function toResume() {
+export async function toResume() {
   const note: { from: string; ids: string[] } | null = JSON.parse(localStorage.getItem("resume") ?? "null");
   localStorage.removeItem("resume");
   return note && note.from !== (await getVersion()) ? note.ids : [];
 }
 
-async function restore() {
+export async function restore() {
   const resume = await toResume();
   if ((settings.restore || resume.length) && saved) {
     live = await invoke<Live[]>("list_live");
@@ -1386,10 +784,11 @@ async function restore() {
   }
   restored = true;
   render();
+  void refreshPlans().catch(console.error);
 }
 
 /** Cierra los terminales parados que llevan demasiado sin usarse; la sesión sigue en la lista. */
-async function closeIdle() {
+export async function closeIdle() {
   const now = Date.now();
   const limit = now - settings.closeIdle * 60_000;
   for (const t of [...tabs]) {
@@ -1411,17 +810,17 @@ async function closeIdle() {
   }
 }
 
-let connected = true;
-let failures = 0;
-let lostAt = 0;
+export let connected = true;
+export let failures = 0;
+export let lostAt = 0;
 
-function announce(body: string) {
+export function announce(body: string) {
   toast(body);
   if (settings.notify) void invoke("notify", { key: "", title: "Telar", body }).catch(console.error);
 }
 
 /** Con terminales abiertos, vigila la conexión; dos fallos seguidos para no avisar por un parpadeo. */
-async function checkNetwork() {
+export async function checkNetwork() {
   if (connected && !tabs.some((t) => t.state !== "ended")) return void (failures = 0);
   if (navigator.onLine && (await invoke<boolean>("online"))) {
     failures = 0;
@@ -1444,24 +843,27 @@ async function checkNetwork() {
 }
 
 /** Repite sin solaparse, aunque una lectura tarde más que el intervalo. */
-function every(ms: number | (() => number), fn: () => Promise<void>) {
+export function every(ms: number | (() => number), fn: () => Promise<void>) {
   const run = () => fn().catch(console.error).finally(() => setTimeout(run, typeof ms === "number" ? ms : ms()));
   void run();
 }
 
+/** Cada cuánto repetir algo: lo normal o, ahorrando batería, más despacio. */
+export const pace = (normal: () => number, slow: number) => () => (saving() ? Math.max(slow, normal()) : normal());
+
 /** Si la ventana está oculta o minimizada no hay nada que pintar: se ahorra batería. */
-let onScreen = true;
+export let onScreen = true;
 /** Minimizada no se pinta, pero su botón de la barra de tareas sigue a la vista. */
-let inTaskbar = true;
-async function checkScreen() {
+export let inTaskbar = true;
+export async function checkScreen() {
   inTaskbar = await win.isVisible();
   onScreen = inTaskbar && !(await win.isMinimized());
 }
-const whileOnScreen = (fn: () => Promise<void>) => async () => { if (onScreen) await fn(); };
+export const whileOnScreen = (fn: () => Promise<void>) => async () => { if (onScreen) await fn(); };
 
 // ---------- eventos ----------
 
-function isShortcut(e: KeyboardEvent) {
+export function isShortcut(e: KeyboardEvent) {
   const k = e.key.toLowerCase();
   if (k === "f11") return true;
   return e.ctrlKey && !e.altKey && (k === "tab" || (e.shiftKey && ["n", "f", "w", "d", "e", "p"].includes(k)) || ["+", "-", "0", ","].includes(k));
@@ -1509,7 +911,7 @@ $("clean-menu").addEventListener("beforetoggle", (e) => { if ((e as ToggleEvent)
 $("fold").onclick = () => unfoldOnly([]);
 $("unfold").onclick = () => unfoldOnly(groupRank.keys());
 $("active").onclick = () => unfoldOnly(activeGroups());
-$("archived").onclick = () => { showArchived = !showArchived; $("list").scrollTop = 0; render(); };
+$("archived").onclick = toggleArchived;
 $("details").onclick = togglePanel;
 $("full").onclick = () => { toggleFull(); current?.term.focus(); };
 $("effort").onclick = () => {
@@ -1555,7 +957,7 @@ $("folder").onclick = () => current && openFolder(current.cwd);
 $("run").onclick = () => current && void runMenu(current.cwd, $("run"), true);
 $("usage").onclick = () => void refreshUsage(true).catch(toast);
 /** Le pide que siga con lo que estaba haciendo. */
-function keepGoing(t: Tab) {
+export function keepGoing(t: Tab) {
   // El Intro va aparte: junto al texto, Claude Code lo tomaría como parte de lo pegado.
   t.term.paste(tr("continúa"));
   setTimeout(() => void invoke("term_write", { key: t.key, data: "\r" }).catch(toast), 200);
@@ -1572,6 +974,7 @@ $("continue").onclick = () => {
 $("send-now").onclick = () => {
   if (!current) return;
   void invoke("term_write", { key: current.key, data: "\x18\x13" }).catch(toast);
+  current.hurried = current.queued;
   $("queued").hidden = true;
   current.term.focus();
 };
@@ -1581,9 +984,9 @@ $("rewind").onclick = () => {
   void invoke("term_write", { key: current.key, data: "/rewind\r" }).catch(toast);
   current.term.focus();
 };
-let shellsSig = "";
+export let shellsSig = "";
 /** Botón de la barra con lo que la sesión tiene ejecutándose. */
-function renderShells(id: string) {
+export function renderShells(id: string) {
   const list = running(id);
   const button = $<HTMLButtonElement>("shells");
   button.hidden = !list.length;
@@ -1611,7 +1014,7 @@ $("shells").onclick = () => {
 };
 
 /** Escribe una orden en el terminal. */
-function command(t: Tab, text: string) {
+export function command(t: Tab, text: string) {
   // Ctrl+E y Ctrl+U apartan lo que hubiera a medio escribir (Ctrl+Y lo recupera).
   void invoke("term_write", { key: t.key, data: "\x05\x15" }).then(() => {
     t.term.paste(text);
@@ -1620,7 +1023,7 @@ function command(t: Tab, text: string) {
 }
 
 /** Órdenes pendientes para los mods, de una en una y solo en terminales libres. */
-function setupMods() {
+export function setupMods() {
   for (const t of tabs) {
     if (t.shell || !t.ready || t.state !== "idle" || Date.now() - t.since < 10_000) continue;
     // Claude Code recuerda ambas cosas: los terminales siguientes ya arrancan así.
@@ -1656,7 +1059,7 @@ $("memory").onclick = () => {
   $("context-box").style.inset = `${r.bottom + 4}px auto auto ${Math.max(8, Math.min(r.left, innerWidth - 348))}px`;
 };
 /** Compactar o limpiar: solo con la sesión libre. */
-function contextOrder(order: string) {
+export function contextOrder(order: string) {
   if (!current?.ready || current.shell || current.state !== "idle") return;
   command(current, order);
   $("context-box").hidePopover();
@@ -1677,8 +1080,8 @@ $("remote").onclick = () => {
 };
 $("prefs").onclick = () => void openSettings().catch(toast);
 $("new").onclick = () => void newSession();
-let searchTimer = 0;
-let searchSeq = 0;
+export let searchTimer = 0;
+export let searchSeq = 0;
 $("search").oninput = () => {
   clearTimeout(searchTimer);
   const query = $<HTMLInputElement>("search").value.trim();
@@ -1720,18 +1123,21 @@ $("grip").onpointerdown = (e) => {
   $("grip").onpointermove = (m) => setSide(m.clientX);
   $("grip").onpointerup = () => { $("grip").onpointermove = null; };
 };
-function setSide(px: number) {
+export function setSide(px: number) {
   const w = Math.min(520, Math.max(200, px));
   document.documentElement.style.setProperty("--side-w", `${w}px`);
   localStorage.setItem("side", String(w));
 }
 setSide(Number(localStorage.getItem("side")) || 280);
 
-let fitFrame = 0;
+export let fitFrame = 0;
 new ResizeObserver(() => {
   cancelAnimationFrame(fitFrame);
   fitFrame = requestAnimationFrame(fitShown);
 }).observe($("terms"));
+
+void listen<string[]>("transcripts", ({ payload }) => transcriptsChanged(payload));
+void invoke<boolean>("watch_sessions").then((on) => { watching = on; }, console.error);
 
 void listen<string>("goto", ({ payload: key }) => {
   const t = tabs.find((t) => t.key === key);
@@ -1751,7 +1157,7 @@ void listen<[string, number]>("term-exit", ({ payload: [key, code] }) => {
 });
 
 /** Antes de cerrar del todo: se pierde el trabajo en marcha. */
-async function confirmQuit() {
+export async function confirmQuit() {
   const n = tabs.filter((t) => t.ready && t.state === "busy").length;
   const busy = n ? (n === 1 ? tr("Hay 1 sesión trabajando y se detendrá. ") : tr("Hay {n} sesiones trabajando y se detendrán. ", { n })) : "";
   const servers = await askServers(tabs, tr("Cerrar Telar"), busy);
@@ -1780,10 +1186,10 @@ void listen("tray-quit", async () => {
 // ---------- arrastrar archivos ----------
 
 /** Entre comillas si hace falta: Claude Code reconoce así las rutas con espacios. */
-const quote = (p: string) => (/[\s'&()]/.test(p) ? `"${p}"` : p);
+export const quote = (p: string) => (/[\s'&()]/.test(p) ? `"${p}"` : p);
 
 /** Terminal visible bajo el puntero (la posición llega en píxeles físicos). */
-function tabAt({ x, y }: { x: number; y: number }) {
+export function tabAt({ x, y }: { x: number; y: number }) {
   const [px, py] = [x / devicePixelRatio, y / devicePixelRatio];
   return shown.find((t) => {
     const r = t.el.getBoundingClientRect();
@@ -1791,7 +1197,7 @@ function tabAt({ x, y }: { x: number; y: number }) {
   }) ?? current;
 }
 
-let dragged = 0;
+export let dragged = 0;
 void getCurrentWebview().onDragDropEvent(({ payload: e }) => {
   const drop = $("drop");
   if (e.type === "leave") {
@@ -1857,7 +1263,7 @@ initClaude({
   init: (cwd) => void openTab({ id: crypto.randomUUID(), cwd, title: tr("Sesión nueva") }, false, false, { init: true }),
 });
 /** Deja un texto escrito en la sesión abierta, sin enviarlo. */
-function paste(text: string) {
+export function paste(text: string) {
   // Con un permiso o un menú delante, lo contestaría.
   if (!current?.ready || current.shell || (current.state !== "idle" && current.state !== "busy")) {
     toast(tr("Abre la sesión y contesta lo que tenga pendiente antes de escribir en ella."));
@@ -1881,22 +1287,29 @@ initLater({
     return t.title;
   },
 });
-let shortcut: string | undefined;
-function applySystem() {
+export let shortcut: string | undefined;
+export function applySystem() {
   void invoke("system_apply", { closeToTray: settings.closeToTray, keepAwake: settings.keepAwake, minBattery: Number(settings.minBattery) }).catch(toast);
   // Solo al cambiar: registrarlo de nuevo repetiría el aviso si está ocupado.
   if (settings.shortcut === shortcut) return;
   shortcut = settings.shortcut;
   void invoke("set_shortcut", { shortcut }).catch(toast);
 }
-void invoke("set_language", { lang: LANG }).catch(console.error);
-initSettings(() => {
-  applySystem();
+export function styleTerms() {
   for (const t of tabs) {
     t.term.options = termOptions();
     // Las ligaduras no son una opción de xterm: hay que repintar para que se noten.
     t.term.refresh(0, t.term.rows - 1);
+    void t.rail?.load().catch(console.error);
   }
+}
+export async function checkPower() {
+  if (setOnBattery(await invoke<boolean>("battery_powered"))) styleTerms();
+}
+void invoke("set_language", { lang: LANG }).catch(console.error);
+initSettings(() => {
+  applySystem();
+  styleTerms();
   fitShown();
   render();
 });
@@ -1904,21 +1317,23 @@ render();
 void invoke("system_ready", { closeToTray: settings.closeToTray }).catch(toast);
 // Las sesiones se reabren cuando ya se sabe cuáles existen.
 void refresh().then(restore, (e) => { restored = true; toast(e); }).finally(() => {
-  every(4000, whileOnScreen(refresh));
+  // Vigilando, solo de tarde en tarde, para las horas («hace 5 min») y lo que se escape.
+  every(pace(() => (watching ? 60_000 : 4000), 12_000), whileOnScreen(refresh));
   every(3_600_000, purgeArchived);
 });
 every(1000, checkScreen);
 every(15_000, closeIdle);
-every(() => (onScreen ? 8000 : 60_000), async () => { if (onScreen) await refreshGit(); });
-every(() => (onScreen ? 5000 : 30_000), refreshServers);
-every(() => (connected && !failures ? 15_000 : 5000), checkNetwork);
-const used = !!saved || localStorage.getItem("settings") !== null;
+every(pace(() => (onScreen ? 8000 : 60_000), 30_000), async () => { if (onScreen) await refreshGit(); });
+every(pace(() => (onScreen ? 5000 : 30_000), 20_000), refreshServers);
+every(pace(() => (connected && !failures ? 15_000 : 5000), 30_000), checkNetwork);
+every(30_000, checkPower);
+export const used = !!saved || localStorage.getItem("settings") !== null;
 void getVersion().then((v) => {
   $("version").textContent = `v${v}`;
   showNews(v, used);
 });
 // El estado se sigue siempre, para los avisos y la bandeja; a ciegas, más despacio.
-every(() => (onScreen ? 1000 : 3000), refreshLive);
-every(5000, whileOnScreen(() => refreshUsage()));
-every(2000, whileOnScreen(updatePanel));
-every(() => (onScreen ? 2000 : 10_000), async () => { if (inTaskbar) await refreshPlans(); });
+every(pace(() => (onScreen ? 1000 : 3000), 2000), refreshLive);
+every(pace(() => 5000, 30_000), whileOnScreen(() => refreshUsage()));
+every(pace(() => 2000, 5000), whileOnScreen(async () => { if (!watching || (current && moving(current))) await updatePanel(); }));
+every(pace(() => (onScreen ? 2000 : 10_000), 6000), async () => { if (inTaskbar && (!watching || board || tabs.some(moving))) await refreshPlans(); });
