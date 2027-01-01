@@ -1,5 +1,9 @@
 # Novedades
 
+## 1.11.0
+
+- Lector de la conversación: el botón «Lector» muestra cada sesión como una página con desplazamiento suave, búsqueda, tus mensajes como índice y copia de cualquier bloque. Los enlaces se abren, y el código y los nombres de archivo se copian al pulsarlos. El mapa de la conversación también lleva a cada punto.
+
 ## 1.10.2
 
 - En las sesiones archivadas vuelven a funcionar el plegado de cada proyecto y los botones de plegar y desplegar.

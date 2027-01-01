@@ -660,4 +660,13 @@ export const EN: Record<string, string> = {
   "Completo": "Full",
   "Personalizado": "Custom",
   "Perfil de funciones": "Feature profile",
+  "Lector": "Reader",
+  "Lector de la conversación": "Conversation reader",
+  "Leer la conversación con desplazamiento suave": "Read the conversation with smooth scrolling",
+  "Buscar en la conversación": "Search the conversation",
+  "Anterior": "Previous",
+  "Siguiente": "Next",
+  "Volver al terminal (Esc)": "Back to the terminal (Esc)",
+  "Tus mensajes": "Your messages",
+  "La sesión aún no tiene conversación.": "The session has no conversation yet.",
 };

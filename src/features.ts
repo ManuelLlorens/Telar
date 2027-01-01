@@ -28,6 +28,7 @@ export const FEATURES = [
     ["later", tr("Continuar al renovarse el límite"), 1],
     ["effort", tr("Cambiar el esfuerzo"), 1],
     ["find", tr("Buscar en la sesión"), 1],
+    ["reader", tr("Lector de la conversación"), 1],
     ["prompts", tr("Prompts guardados"), 2],
     ["btw", tr("Pregunta rápida"), 2],
     ["rewind", tr("Restaurar un punto anterior"), 2],

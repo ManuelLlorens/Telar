@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.0
+
+- Conversation reader: the “Reader” button shows each session as a smoothly scrolling page with search, your messages as an index and copy buttons. Links open, and inline code and file names are copied on click. The conversation map jumps within it too.
+
 ## 1.10.2
 
 - Folding a project and the collapse/expand buttons work again in the archived sessions view.

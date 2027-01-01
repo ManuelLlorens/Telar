@@ -24,6 +24,7 @@ import { initClaude, openClaude } from "./claude";
 import { initMcp } from "./mcp";
 import { initFind, openFind } from "./find";
 import { attachRail, type Rail } from "./rail";
+import { attachReader, readers, type Reader } from "./reader";
 import { type Ask, answerBox, loadMenu } from "./ask";
 import { askName, askNewSession, type NewOptions } from "./dialogs";
 import { initSpend } from "./spend";
@@ -70,7 +71,7 @@ export interface Tab {
   mascot: string;
   /** Aspecto de claude-skins que tiene puesto, si se abrió con él. */
   skin?: string;
-  state: State; ready: boolean; unread: boolean; term: Terminal; fit: FitAddon; rail?: Rail; head: HTMLElement; el: HTMLElement; gl?: WebglAddon;
+  state: State; ready: boolean; unread: boolean; term: Terminal; fit: FitAddon; rail?: Rail; reader?: Reader; head: HTMLElement; el: HTMLElement; gl?: WebglAddon;
 }
 
 export const win = getCurrentWindow();
@@ -185,12 +186,15 @@ export async function openTab(
   pane.addEventListener("focusin", () => { if (current !== tab) { current = tab; layout(); } });
   head.append(el("span", "t"), el("span", "model"), iconButton("X", tr("Quitar de la vista (sigue abierto)"), () => hide(tab)));
   tabs.push(tab);
+  tab.reader = attachReader(body, () => tab.id, () => term.focus());
   tab.rail = attachRail(
     body, term, () => tab.id, (data) => invoke("term_write", { key, data }),
     () => toast(tr("Ese punto ya no está en el historial del terminal.")),
+    (mark) => tab.reader!.go(mark),
   );
   select(tab, beside);
   void tab.rail.load().catch(console.error);
+  if (on("reader") && readers.has(s.id)) tab.reader.show(true);
   void refreshPlans([s.id]).catch(console.error);
 
   const output = new Channel<ArrayBuffer>();
@@ -489,7 +493,7 @@ export function render() {
   if (current) {
     $("title").textContent = current.title;
     $("title").classList.toggle("shell", !!current.shell);
-    for (const id of ["btw", "prompts", "find", "rewind", "effort", "remote", "map", "details"]) $(id).hidden = !!current.shell;
+    for (const id of ["btw", "prompts", "find", "reader", "rewind", "effort", "remote", "map", "details"]) $(id).hidden = !!current.shell;
     $("cwd").textContent = current.cwd;
     drawStacks(current.cwd);
     const effort = sessions.find((s) => s.id === current!.id)?.effort;
@@ -501,6 +505,7 @@ export function render() {
     $("queued").hidden = board || current.state !== "busy" || !current.queued || current.hurried === current.queued || Date.now() - current.queued < QUEUE_PATIENCE;
     $("continue").hidden = !(current.failed && current.ready && current.state === "idle");
     $("restart").hidden = current.state !== "ended";
+    $("reader").setAttribute("aria-pressed", String(!!current.reader?.open));
     renderShells(current.id);
     $("chrome-mark").hidden = !usingChrome(current.id);
     drawServers(current);
@@ -615,7 +620,11 @@ export async function readChanges() {
   const ids = [...changed];
   changed.clear();
   if (onScreen) await refresh().catch(console.error);
-  for (const t of tabs) if (ids.includes(t.id)) void t.rail?.load().catch(console.error);
+  for (const t of tabs) {
+    if (!ids.includes(t.id)) continue;
+    void t.rail?.load().catch(console.error);
+    void t.reader?.load().catch(console.error);
+  }
   if (onScreen && current && ids.includes(current.id)) await updatePanel();
   if (inTaskbar) await refreshPlans(ids).catch(console.error);
 }
@@ -990,6 +999,11 @@ $("send-now").onclick = () => {
   $("queued").hidden = true;
   current.term.focus();
 };
+$("reader").onclick = () => {
+  if (!current?.reader) return;
+  current.reader.show(!current.reader.open, true);
+  render();
+};
 $("find").onclick = () => { if (current) openFind(current.id, current.title); };
 $("rewind").onclick = () => {
   if (current?.state !== "idle") return;
@@ -1326,6 +1340,7 @@ function applyFeatures() {
   if (!on("plans") && board) leaveBoard();
   if (!on("split") && shown.length > 1) shown = current ? [current] : [];
   if (!on("archive")) leaveArchiveView();
+  if (!on("reader")) for (const t of tabs) if (t.reader?.open) t.reader.show(false);
   if (!on("shutdown")) cancelShutdown();
   const search = $<HTMLInputElement>("search");
   if (!on("search") && search.value) {

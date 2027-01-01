@@ -108,6 +108,15 @@ pub fn session_search(cache: State<Cache>, id: String, query: String, who: Strin
     Ok(messages(BufReader::new(file).lines().map_while(Result::ok), &words, &who, FOUND, LONG))
 }
 
+/// La conversación entera, en orden, para el lector.
+#[tauri::command(async)]
+pub fn session_read(cache: State<Cache>, id: String) -> Vec<Message> {
+    let Some(file) = sessions::path_of(&cache, &id).and_then(|p| File::open(p).ok()) else { return vec![] };
+    let mut all = messages(BufReader::new(file).lines().map_while(Result::ok), &[], "all", usize::MAX, usize::MAX);
+    all.reverse();
+    all
+}
+
 #[derive(Serialize)]
 pub struct Mark {
     at: String,

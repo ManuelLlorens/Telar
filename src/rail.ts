@@ -38,6 +38,8 @@ function rowOf(lines: string[], start: string, from: number) {
 export function attachRail(
   host: HTMLElement, term: Terminal, session: () => string | undefined,
   send: (data: string) => Promise<unknown>, lost: () => void,
+  /** Con el lector abierto, va él al mensaje y dice que sí. */
+  read: (mark: { at: string; text: string }) => boolean,
 ): Rail {
   const canvas = document.createElement("canvas");
   canvas.className = "rail";
@@ -191,6 +193,8 @@ export function attachRail(
 
   canvas.onpointerdown = (e) => {
     if (e.button) return;
+    const pointed = at(e.offsetY)?.mark;
+    if (pointed && read(pointed)) return;
     if (!scrolls()) {
       const hit = at(e.offsetY);
       if (hit?.mark) void jump(hit.mark).catch(console.error);
