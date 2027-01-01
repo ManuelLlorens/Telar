@@ -1,5 +1,9 @@
 # Novedades
 
+## 1.13.2
+
+- El lector de la conversación usa los colores del tema del terminal.
+
 ## 1.13.1
 
 - El lector ya no deforma las imágenes de distinta proporción: varias juntas se reparten en columnas.

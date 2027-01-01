@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.2
+
+- The conversation reader uses the colors of the terminal theme.
+
 ## 1.13.1
 
 - The reader no longer distorts images with different aspect ratios: several together are laid out in columns.

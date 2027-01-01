@@ -770,11 +770,13 @@ body.full aside:not(#panel), body.full #grip { display: none; }
 
 /* El lector de la conversación, encima del terminal y por debajo del mapa, como un chat de WhatsApp. */
 .reader { position: absolute; inset: 0; z-index: 10; display: flex; container-type: inline-size; }
-/* Los colores de chat. */
+/* Los colores del tema del terminal: fondos y líneas salen de mezclar su fondo y su texto. */
 .reader .column {
-  --bg: #0b141a; --side: #202c33; --hover: #ffffff14; --active: #ffffff26; --line: #ffffff1a; --text: #e9edef; --dim: #8696a0; --work: #53bdeb;
-  --mine: #005c4b; --theirs: #202c33; --field: #2a3942; background: var(--bg); color: var(--text); }
-:root.light-look .reader .column { --bg: #efeae2; --side: #f0f2f5; --hover: #0000000f; --active: #0000001f; --line: #0000001a; --text: #111b21; --dim: #667781; --work: #027eb5; --mine: #d9fdd3; --theirs: #ffffff; --field: #ffffff; }
+  --bg: var(--term-bg); --text: var(--term-fg); --work: var(--term-blue); --wait: var(--term-yellow); --ready: var(--term-green);
+  --side: color-mix(in srgb, var(--text) 6%, var(--bg)); --dim: color-mix(in srgb, var(--text) 65%, var(--bg));
+  --hover: color-mix(in srgb, var(--text) 8%, transparent); --active: color-mix(in srgb, var(--text) 15%, transparent); --line: color-mix(in srgb, var(--text) 12%, transparent);
+  --mine: color-mix(in srgb, var(--term-green) 22%, var(--bg)); --theirs: color-mix(in srgb, var(--text) 9%, var(--bg)); --field: color-mix(in srgb, var(--text) 12%, var(--bg));
+  background: var(--bg); color: var(--text); }
 .reader .column { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .reader .column > header { display: flex; align-items: center; gap: 8px; padding: 6px 72px 6px 12px; background: var(--side); }
 .reader input { flex: 1; min-width: 0; padding: 5px 12px; border: 0; border-radius: 8px; background: var(--field); }
@@ -810,7 +812,7 @@ body.full aside:not(#panel), body.full #grip { display: none; }
 .reader .typing:empty { display: none; }
 .reader footer { display: flex; align-items: flex-end; gap: 8px; padding: 8px 72px 8px 12px; background: var(--side); }
 .reader textarea { flex: 1; min-width: 0; max-height: 160px; resize: none; padding: 9px 16px; border: 0; border-radius: 20px; background: var(--field); color: var(--text); font: inherit; line-height: 1.4; }
-.reader footer .send { width: 38px; height: 38px; border-radius: 50%; background: #00a884; color: #fff; }
+.reader footer .send { width: 38px; height: 38px; border-radius: 50%; background: var(--term-green); color: var(--bg); }
 dialog.zoom { max-width: 94vw; max-height: 94vh; padding: 0; border: 0; background: none; cursor: zoom-out; }
 dialog.zoom img { display: block; max-width: 94vw; max-height: 94vh; }
 .reader p { margin: 10px 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
