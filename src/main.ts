@@ -28,12 +28,12 @@ import { type Ask, answerBox, loadMenu } from "./ask";
 import { askName, askNewSession, type NewOptions } from "./dialogs";
 import { initSpend } from "./spend";
 import { initTimeline } from "./timeline";
-import { initShutdown } from "./shutdown";
-import { claudeTheme, initSettings, lightTerminal, openSettings, saving, setOnBattery, settings, termOptions, update } from "./settings";
+import { cancelShutdown, initShutdown } from "./shutdown";
+import { claudeTheme, initSettings, lightTerminal, on, openSettings, saving, setOnBattery, settings, termOptions, update } from "./settings";
 import { $, folder, root, groupKey, modelName, toast, el, ICONS, icon, iconButton } from "./ui";
 import { makeTerm } from "./terminal";
 import { isBusy, running, contextOf, EFFORTS, usingChrome, chips, gitChip, refreshGit, commandCount, refreshPlans, renderBoard } from "./board";
-import { leaveArchive, toggleArchived, openFolder, fillCleanMenu, purgeArchived, activeGroups, unfoldOnly, openGroups, renderList } from "./sidebar";
+import { leaveArchive, leaveArchiveView, toggleArchived, openFolder, fillCleanMenu, purgeArchived, activeGroups, unfoldOnly, openGroups, renderList } from "./sidebar";
 
 export interface Session { id: string; cwd: string; title: string; model: string | null; modified: number; context: number | null; failed: boolean; recap: string | null; last: string | null; question: string | null; mode: string | null; effort: string | null; fast: boolean; chrome: boolean; limited: boolean }
 export interface Live { pid: number; sessionId: string; cwd: string; name: string | null; status: string }
@@ -181,7 +181,7 @@ export async function openTab(
   if (view.effort) view.effort = sessions.find((x) => x.id === s.id)?.effort ?? view.effort;
   const key = crypto.randomUUID();
   const { term, fit, head, pane, body } = makeTerm(key);
-  const tab: Tab = { fork: chosen.fork, failed: sessions.find((x) => x.id === s.id)?.failed, question: sessions.find((x) => x.id === s.id)?.question, key, id: s.id, cwd: s.cwd, title: s.title, model: s.model ?? null, pid: 0, used: Date.now(), since: Date.now(), state: "busy", mascot: settings.mascot, skin: settings.skins ? settings.skinSent : undefined, ready: false, unread: false, term, fit, head, el: pane };
+  const tab: Tab = { fork: chosen.fork, failed: sessions.find((x) => x.id === s.id)?.failed, question: sessions.find((x) => x.id === s.id)?.question, key, id: s.id, cwd: s.cwd, title: s.title, model: s.model ?? null, pid: 0, used: Date.now(), since: Date.now(), state: "busy", mascot: on("mascot") ? settings.mascot : "", skin: on("look") && settings.skins ? settings.skinSent : undefined, ready: false, unread: false, term, fit, head, el: pane };
   pane.addEventListener("focusin", () => { if (current !== tab) { current = tab; layout(); } });
   head.append(el("span", "t"), el("span", "model"), iconButton("X", tr("Quitar de la vista (sigue abierto)"), () => hide(tab)));
   tabs.push(tab);
@@ -198,7 +198,7 @@ export async function openTab(
   try {
     tab.pid = await invoke<number>("term_open", {
       key, sessionId: s.id, resume, cwd: s.cwd,
-      options: { plan: settings.plan, remote: settings.remoteControl, phonePush: settings.phonePush, mascot: settings.mascot, skins: settings.skins, chat: settings.chat, light: lightTerminal(), claudeTheme: claudeTheme(), ...view, ...chosen }, cols: term.cols, rows: term.rows, output,
+      options: { plan: settings.plan, remote: on("remote") && settings.remoteControl, phonePush: on("remote") && settings.phonePush, mascot: on("mascot") ? settings.mascot : "", skins: on("look") && settings.skins, chat: on("look") && settings.chat, light: lightTerminal(), claudeTheme: claudeTheme(), ...view, ...chosen }, cols: term.cols, rows: term.rows, output,
     });
     // El tamaño pudo cambiar mientras arrancaba el proceso.
     void invoke("term_resize", { key, cols: term.cols, rows: term.rows });
@@ -282,6 +282,7 @@ export async function runMenu(cwd: string, anchor: HTMLElement, beside: boolean)
 
 /** Muestra un terminal: en el hueco del actual o, con `beside`, en uno nuevo. */
 export function select(tab?: Tab, beside = false) {
+  beside &&= on("split");
   if (tab) board = false;
   if (!tab) shown = [];
   else if (!shown.includes(tab)) {
@@ -520,7 +521,7 @@ export function render() {
       (t.head.children[1] as HTMLElement).title = m?.detail ?? "";
     }
   }
-  $("panel").hidden = !current || !panelOpen || board || !!current.shell;
+  $("panel").hidden = !current || !panelOpen || board || !!current.shell || !on("details");
   renderBoard();
   renderAsk();
   $("details").setAttribute("aria-pressed", String(panelOpen));
@@ -624,7 +625,7 @@ export const moving = (t: Tab) => isBusy(t.state) || running(t.id).length > 0;
 
 /** Lo que se puede contestar ahora mismo en un terminal. */
 export function pending(t: Tab | undefined): Ask | undefined {
-  if (!t?.ready) return;
+  if (!t?.ready || !on("ask")) return;
   if (t.state === "wait") return t.menu;
   if (t.state === "idle" && t.question && t.question !== t.dismissed) return { kind: "text", question: t.question };
 }
@@ -671,7 +672,7 @@ export function drawServers(t: Tab) {
 
 export async function refreshServers() {
   const open = tabs.filter((t) => t.pid && t.state !== "ended");
-  if (!open.length) return;
+  if (!open.length || !on("servers")) return;
   const found = await invoke<Record<number, number[]>>("servers", { pids: open.map((t) => t.pid) });
   const changed = open.some((t) => String(t.ports) !== String(found[t.pid]));
   for (const t of open) t.ports = found[t.pid];
@@ -705,6 +706,7 @@ export function notify(t: Tab) {
   const focused = document.hasFocus();
   if (shown.includes(t) && focused && !board) return;
   t.unread = true;
+  if (!on("notify")) return;
   if (!focused) void win.requestUserAttention(UserAttentionType.Informational);
   if (settings.notify) {
     const body = t.state === "wait" ? tr("Te está esperando.") : tr("Ha terminado.");
@@ -824,7 +826,7 @@ export let lostAt = 0;
 
 export function announce(body: string) {
   toast(body);
-  if (settings.notify) void invoke("notify", { key: "", title: "Telar", body }).catch(console.error);
+  if (on("notify") && settings.notify) void invoke("notify", { key: "", title: "Telar", body }).catch(console.error);
 }
 
 /** Con terminales abiertos, vigila la conexión; dos fallos seguidos para no avisar por un parpadeo. */
@@ -889,6 +891,7 @@ window.addEventListener("keydown", (e) => {
     const i = current ? list.indexOf(current) : -1;
     select(list[(i + (e.shiftKey ? -1 : 1) + list.length) % list.length]);
   } else if (k === "n") void newSession();
+  else if ((k === "d" && !on("split")) || (k === "e" && !on("details")) || (k === "p" && !on("plans")) || (k === "f11" && !on("full")) || (k === "f" && !on("search"))) return;
   else if (k === "d") toggleSplit();
   else if (k === "e") togglePanel();
   else if (k === "p") toggleBoard();
@@ -1317,11 +1320,24 @@ export async function checkPower() {
   if (setOnBattery(await invoke<boolean>("battery_powered"))) styleTerms();
 }
 void invoke("set_language", { lang: LANG }).catch(console.error);
+/** Al desactivar una función, se deja lo que estuviera haciendo. */
+function applyFeatures() {
+  if (!on("full") && full) toggleFull(false);
+  if (!on("plans") && board) leaveBoard();
+  if (!on("split") && shown.length > 1) shown = current ? [current] : [];
+  if (!on("archive")) leaveArchiveView();
+  if (!on("shutdown")) cancelShutdown();
+  const search = $<HTMLInputElement>("search");
+  if (!on("search") && search.value) {
+    search.value = "";
+    search.dispatchEvent(new Event("input"));
+  }
+}
 initSettings(() => {
+  applyFeatures();
   applySystem();
   styleTerms();
-  fitShown();
-  render();
+  layout();
 });
 render();
 void invoke("system_ready", { closeToTray: settings.closeToTray }).catch(toast);
@@ -1340,7 +1356,8 @@ every(30_000, checkPower);
 export const used = !!saved || localStorage.getItem("settings") !== null;
 void getVersion().then((v) => {
   $("version").textContent = `v${v}`;
-  showNews(v, used);
+  if (on("news")) showNews(v, used);
+  else localStorage.setItem("version", v);
 });
 // El estado se sigue siempre, para los avisos y la bandeja; a ciegas, más despacio.
 every(pace(() => (onScreen ? 1000 : 3000), 2000), refreshLive);

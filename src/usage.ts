@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { LANG, tr } from "./i18n";
+import { on } from "./settings";
 
 interface Limit { kind: string; percent: number; resets_at: string | null; severity?: string; scope?: unknown }
 interface Usage { fetchedAt: number; limits: Limit[] }
@@ -48,7 +49,7 @@ function today(l: Limit, at: number) {
 
 /** Avisa una vez por ventana al pasar del 80 %. */
 function check(l: Limit) {
-  if (l.percent < 80 || !l.resets_at) return;
+  if (!on("usage") || l.percent < 80 || !l.resets_at) return;
   const key = `warned ${l.kind} ${nameOf(l)}`, window = String(Math.round(Date.parse(l.resets_at) / 3_600_000));
   if (localStorage.getItem(key) === window) return;
   localStorage.setItem(key, window);

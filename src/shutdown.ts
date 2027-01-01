@@ -5,6 +5,7 @@ import { asking } from "./board";
 import { loadDetail } from "./panel";
 import { live, refresh, sessions, type Tab, tabs, win } from "./main";
 import { $, toast } from "./ui";
+import { on } from "./settings";
 
 /** Tiempo sin nada pendiente antes de dar por terminado: entre dos turnos hay pausas. */
 const QUIET = 60_000;
@@ -32,7 +33,7 @@ async function pendingIn(t: Tab, busyShells: number[]) {
   if (t.state === "wait" || asking(t.id, t.state)) return tr("te espera");
   const session = sessions.find((s) => s.id === t.id);
   if (t.failed || session?.limited) return tr("se cortó");
-  if (t.resumeUntil || JSON.parse(localStorage.getItem("later") ?? "{}")[t.id]) return tr("continuará más tarde");
+  if (t.resumeUntil || (on("later") && JSON.parse(localStorage.getItem("later") ?? "{}")[t.id])) return tr("continuará más tarde");
   // «shell»: libre, pero con algo en marcha por detrás.
   if (live.find((l) => l.pid === t.pid)?.status === "shell") return tr("con órdenes en marcha");
   if (await invoke<string | null>("queued_since", { id: t.id })) return tr("con un mensaje en cola");
@@ -122,6 +123,12 @@ async function startCountdown() {
 async function turnOff() {
   set(false);
   await invoke("shutdown").catch(toast);
+}
+
+export function cancelShutdown() {
+  if (!armed) return;
+  stopCountdown();
+  set(false);
 }
 
 export function initShutdown() {

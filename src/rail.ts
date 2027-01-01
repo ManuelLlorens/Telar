@@ -4,7 +4,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Terminal } from "@xterm/xterm";
 import { tr } from "./i18n";
-import { saving, settings } from "./settings";
+import { on, saving, settings } from "./settings";
 
 interface Mark { at: string; kind: "prompt" | "question" | "reply"; text: string; length: number }
 
@@ -216,9 +216,9 @@ export function attachRail(
   return {
     draw,
     async load() {
-      canvas.hidden = !settings.rail;
+      canvas.hidden = !settings.rail || !on("map");
       const id = session();
-      if (!settings.rail || !id) return;
+      if (!settings.rail || !on("map") || !id) return;
       marks = await invoke<Mark[]>("session_marks", { id });
       draw();
     },

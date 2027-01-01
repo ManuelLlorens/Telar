@@ -1,5 +1,9 @@
 # Novedades
 
+## 1.10.0
+
+- Ajustes → Funcionalidad: activa o desactiva cada función, con los perfiles Mínimo, Normal, Completo y Personalizado.
+
 ## 1.9.2
 
 - El panel de detalles tiene un botón para cerrarlo y el del mapa de la conversación va a la izquierda del de la barra de estado.

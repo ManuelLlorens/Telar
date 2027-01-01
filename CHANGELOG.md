@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.0
+
+- Settings → Features: turn each feature on or off, with Minimal, Normal, Full and Custom profiles.
+
 ## 1.9.2
 
 - The details panel has a close button, and the conversation map button now sits left of the status bar one.

@@ -3,6 +3,7 @@ import { LANG, type LangChoice, tr } from "./i18n";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { type ITerminalOptions, type ITheme, Terminal } from "@xterm/xterm";
 import { SKINS, skinSample } from "./skins";
+import { enabled, type Feature, FEATURES, IDS, type Profile } from "./features";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { APP_THEMES, THEMES } from "./themes";
 
@@ -15,6 +16,7 @@ const DEFAULTS = {
   cursorStyle: "block" as "block" | "bar" | "underline", cursorBlink: true,
   scrollback: 10000, showModel: true, rail: true, plan: "always" as "free" | "always" | "approve",
   shortcut: "Ctrl+Alt+T", deleteArchived: 0, closeIdle: 0, minBattery: "30" as "0" | "30" | "101", saver: "auto" as "auto" | "on" | "off", notify: true, restore: true, closeToTray: false, keepAwake: "busy" as "never" | "busy" | "open", remoteControl: false, phonePush: false, mascot: "", petQuiet: false,
+  profile: "full" as Profile, features: {} as Partial<Record<Feature, boolean>>,
 };
 export type Settings = typeof DEFAULTS;
 
@@ -39,6 +41,9 @@ if ((settings as { clawd?: boolean }).clawd) {
   settings.mascot = "clawd";
   delete (settings as { clawd?: boolean }).clawd;
 }
+
+/** Si una función está activa en el perfil elegido. */
+export const on = (id: Feature) => enabled(settings.profile, settings.features, id);
 
 const systemLight = matchMedia("(prefers-color-scheme: light)");
 /** Con «Seguir a Windows», el juego de temas que toca ahora. */
@@ -120,6 +125,8 @@ function apply() {
   root.classList.toggle("oled", look === APP_THEMES.oled);
   root.classList.toggle("light", look.light);
   drawSaving();
+  // Lo desactivado se oculta desde la hoja de estilos.
+  for (const id of IDS) root.classList.toggle(`no-${id}`, !on(id));
   // La barra de título va a juego; siguiendo a Windows hay que soltarla o no se ve su cambio.
   const wanted = settings.mode === "system" ? null : look.light ? "light" : "dark";
   if (wanted !== windowTheme) {
@@ -219,10 +226,55 @@ const MASCOT_COST: Record<string, string> = {
 };
 const mascotCost = (m: string) => MASCOT_COST[m] ?? (m ? tr("No gasta tokens: solo dibuja.") : "");
 
+/** Los ajustes de otras pestañas que no hacen nada con su función desactivada. */
+const OWNED: [control: string, feature: Feature][] = [
+  ["s-rail", "map"], ["s-notify", "notify"], ["s-mascot", "mascot"], ["s-conv", "look"], ["s-skin", "look"],
+  ["s-remoteControl", "remote"], ["s-phonePush", "remote"], ["s-deleteArchived", "archive"],
+];
+
+function fillFeatures() {
+  for (const b of get("s-profile").children as HTMLCollectionOf<HTMLElement>) b.setAttribute("aria-pressed", String(b.dataset.v === settings.profile));
+  for (const id of IDS) get<HTMLInputElement>(`f-${id}`).checked = on(id);
+  for (const [control, feature] of OWNED) get<HTMLInputElement>(control).disabled = !on(feature);
+}
+
+/** Tocar una sola función pasa a «Personalizado», partiendo de lo que había. */
+function setFeature(id: Feature, value: boolean) {
+  const current = Object.fromEntries(IDS.map((i) => [i, on(i)]));
+  update({ profile: "custom", features: { ...current, [id]: value } });
+  fill();
+}
+
+function setProfile(profile: Profile) {
+  // La primera vez, «Personalizado» parte de lo que se estaba usando.
+  const seed = profile === "custom" && !Object.keys(settings.features).length;
+  update({ profile, ...(seed && { features: Object.fromEntries(IDS.map((i) => [i, on(i)])) }) });
+  fill();
+}
+
+function buildFeatures() {
+  get("s-features").replaceChildren(...FEATURES.map(({ group, items }) => {
+    const set = document.createElement("div");
+    set.className = "set";
+    const rows = document.createElement("div");
+    rows.append(...items.map(([id, name]) => {
+      const label = document.createElement("label");
+      const input = Object.assign(document.createElement("input"), { type: "checkbox", id: `f-${id}` });
+      input.onchange = () => setFeature(id, input.checked);
+      label.append(name, input);
+      return label;
+    }));
+    set.append(Object.assign(document.createElement("h3"), { textContent: group }), rows);
+    return set;
+  }));
+  for (const b of get("s-profile").children as HTMLCollectionOf<HTMLElement>) b.onclick = () => setProfile(b.dataset.v as Profile);
+}
+
 /** Rellena los controles con los valores actuales. */
 function fill() {
   const t = currentTheme(editedTheme());
   fillThemes();
+  fillFeatures();
   get("skin-row").hidden = !settings.skins;
   get<HTMLSelectElement>("s-conv").value = settings.chat ? "chat" : settings.skins ? "skins" : "";
   for (const k of ["lang", "border", "skin", "font", "cursorStyle", "keepAwake", "plan", "minBattery", "saver", "shortcut"] as const) get<HTMLSelectElement>(`s-${k}`).value = settings[k];
@@ -261,6 +313,7 @@ export function initSettings(onChange: () => void) {
     const next = all[(all.indexOf(e.target as HTMLElement) + step + all.length) % all.length];
     if (step) { showTab(next); next.focus(); }
   };
+  buildFeatures();
   options("s-skin", SKINS);
   options("s-font", [settings.font]);
 

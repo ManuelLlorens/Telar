@@ -1,6 +1,7 @@
 // «Continuar al renovarse»: pide a una sesión que siga cuando vuelva a haber límite de uso.
 import { LANG, tr } from "./i18n";
 import { sessionLimit } from "./usage";
+import { on } from "./settings";
 
 interface Deps {
   announce: (text: string) => void;
@@ -46,6 +47,8 @@ function toggle() {
 }
 
 function due() {
+  // Desactivada, lo programado no se envía.
+  if (!on("later")) return;
   const all = read();
   for (const [id, at] of Object.entries(all)) {
     if (Date.now() < at) continue;

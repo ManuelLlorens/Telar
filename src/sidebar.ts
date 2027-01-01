@@ -9,7 +9,7 @@ import { runnable, stacksOf } from "./project";
 import { progress } from "./panel";
 import { openClaude } from "./claude";
 import { openTimeline } from "./timeline";
-import { settings } from "./settings";
+import { on, settings } from "./settings";
 
 export const PER_GROUP = 5;
 export const archived = new Set<string>(JSON.parse(localStorage.getItem("archived") ?? "[]"));
@@ -25,6 +25,13 @@ export function leaveArchive(id: string) {
   showArchived = false;
   setArchived(id, false);
 }
+
+export function leaveArchiveView() {
+  showArchived = false;
+}
+
+/** Sin la función de archivo, las archivadas vuelven a la lista. */
+const isHidden = (id: string) => on("archive") && archived.has(id);
 
 export function toggleArchived() {
   showArchived = !showArchived;
@@ -94,7 +101,7 @@ export async function deleteSession(s: Session) {
 
 /** Manda a la papelera las archivadas que cumplen el plazo sin haberse vuelto a usar. */
 export async function purgeArchived() {
-  if (!settings.deleteArchived) return;
+  if (!on("archive") || !settings.deleteArchived) return;
   const limit = Date.now() - settings.deleteArchived * 86400000;
   const running = await invoke<Live[]>("list_live");
   const due = sessions.filter((s) => archived.has(s.id) && Math.max(archivedAt[s.id], s.modified) < limit
@@ -124,7 +131,7 @@ export interface Row { k: string; sig: string; make: () => HTMLElement }
 /** Favoritos primero y, después, el orden fijado al arrancar. */
 export function byProject(a: string, b: string) {
   const order = (k: string) => groupRank.get(k) ?? Number.MAX_SAFE_INTEGER;
-  return Number(favorites.has(b)) - Number(favorites.has(a)) || order(a) - order(b);
+  return (on("favorites") ? Number(favorites.has(b)) - Number(favorites.has(a)) : 0) || order(a) - order(b);
 }
 
 /** Las abiertas, agrupadas por proyecto en el orden en que se ven. */
@@ -150,7 +157,7 @@ export function itemRow(s: Session | Tab, tab?: Tab): Row {
   const model = modelName(s.model);
   const isCurrent = !!tab && tab === current;
   const isShown = !!tab && shown.length > 1 && shown.includes(tab);
-  const isArchived = archived.has(s.id);
+  const isArchived = isHidden(s.id);
   const count = state && state !== "ended" ? progress(plans.get(s.id), isBusy(state)) : undefined;
   const tasks = count ? `${count.done}/${count.total}` : "";
   const percentage = tab?.progress != null ? `${tab.progress} %` : "";
@@ -192,22 +199,22 @@ export function itemRow(s: Session | Tab, tab?: Tab): Row {
     row.classList.toggle("unread", !!tab?.unread);
     if (isCurrent) b.setAttribute("aria-current", "true");
     const actions = el("div", "actions");
-    if (isShown) actions.append(iconButton("Minus", tr("Quitar de la vista (sigue abierto)"), () => hide(tab!)));
+    if (isShown) actions.append(iconButton("Minus", tr("Quitar de la vista (sigue abierto)"), () => hide(tab!), "ib f-split"));
     else if (current && !isCurrent && !isArchived) {
-      actions.append(iconButton("Columns2", tr("Ver al lado (Ctrl+clic)"), () => (tab ? select(tab, true) : void openTab(s, true, true))));
+      actions.append(iconButton("Columns2", tr("Ver al lado (Ctrl+clic)"), () => (tab ? select(tab, true) : void openTab(s, true, true)), "ib f-split"));
     }
     if (!shell) {
       actions.append(iconButton("Pencil", tr("Renombrar (F2)"), () => void rename(s.id, s.title)));
       b.onkeydown = (e) => { if (e.key === "F2") void rename(s.id, s.title); };
     }
-    if (known) actions.append(iconButton("GitFork", tr("Bifurcar: seguir en una copia, sin tocar esta conversación"), () => void fork(s)));
+    if (known) actions.append(iconButton("GitFork", tr("Bifurcar: seguir en una copia, sin tocar esta conversación"), () => void fork(s), "ib f-fork"));
     if (tab) {
       actions.append(iconButton("X", tr("Cerrar terminal"), () => void closeTab(tab)));
       b.onauxclick = (e) => { if (e.button === 1) void closeTab(tab); };
     } else {
       actions.append(isArchived
-        ? iconButton("ArchiveRestore", tr("Sacar del archivo"), () => setArchived(s.id, false))
-        : iconButton("Archive", tr("Archivar"), () => setArchived(s.id, true)));
+        ? iconButton("ArchiveRestore", tr("Sacar del archivo"), () => setArchived(s.id, false), "ib f-archive")
+        : iconButton("Archive", tr("Archivar"), () => setArchived(s.id, true), "ib f-archive"));
       if (!out) actions.append(iconButton("Trash2", tr("Borrar"), () => void deleteSession(s as Session)));
     }
     row.append(b, actions);
@@ -249,15 +256,17 @@ export function groupRow(k: string, cwd: string, isOpen: boolean, empty: boolean
       };
     }
     const play = runnable(found) && iconButton("Play", tr("Comandos de {folder}", { folder: folder(cwd) }), () => {});
+    if (play) play.classList.add("f-commands");
     if (play) play.onclick = () => void runMenu(cwd, play, false);
     const term = iconButton("SquareTerminal", tr("Abrir un terminal en {folder}", { folder: cwd }), () => {});
+    term.classList.add("f-shells");
     term.onclick = (e) => void openShell(cwd, e.ctrlKey);
     h.append(
       name,
-      iconButton("Star", fav ? tr("Quitar de favoritos") : tr("Marcar como favorito"), () => toggleFavorite(k, cwd), "ib star"),
-      iconButton("FolderOpen", tr("Abrir la carpeta {folder}", { folder: cwd }), () => openFolder(cwd)),
-      iconButton("ChartGantt", tr("Cronología de {folder}", { folder: folder(cwd) }), () => openTimeline(cwd)),
-      iconButton("SlidersHorizontal", tr("Configurar Claude en {folder}", { folder: folder(cwd) }), () => openClaude(root(cwd))),
+      iconButton("Star", fav ? tr("Quitar de favoritos") : tr("Marcar como favorito"), () => toggleFavorite(k, cwd), "ib star f-favorites"),
+      iconButton("FolderOpen", tr("Abrir la carpeta {folder}", { folder: cwd }), () => openFolder(cwd), "ib f-folder"),
+      iconButton("ChartGantt", tr("Cronología de {folder}", { folder: folder(cwd) }), () => openTimeline(cwd), "ib f-timeline"),
+      iconButton("SlidersHorizontal", tr("Configurar Claude en {folder}", { folder: folder(cwd) }), () => openClaude(root(cwd)), "ib f-claude"),
       ...(play ? [play] : []),
       term,
       iconButton("Plus", tr("Nueva sesión en {folder}", { folder: cwd }), () => void newSession(cwd)),
@@ -294,7 +303,7 @@ export function renderList() {
   const q = norm($<HTMLInputElement>("search").value.trim());
   const match = (s: { id: string; title: string; cwd: string }) =>
     !q || hits.has(s.id) || q.split(/\s+/).every((w) => norm(`${s.title} ${s.cwd}`).includes(w));
-  $("archived").hidden = !archived.size;
+  $("archived").hidden = !archived.size || !on("archive");
   $("archived").setAttribute("aria-pressed", String(showArchived));
 
   const rows: Row[] = [];
@@ -313,20 +322,20 @@ export function renderList() {
   const opened = new Set(tabs.map((t) => t.id));
   const groups = new Map<string, { cwd: string; items: Session[] }>();
   for (const s of sessions) {
-    if (archived.has(s.id) !== showArchived || !match(s)) continue;
+    if (isHidden(s.id) !== showArchived || !match(s)) continue;
     const k = groupKey(s.cwd);
     if (!groups.has(k)) groups.set(k, { cwd: root(s.cwd), items: [] });
     if (!opened.has(s.id)) groups.get(k)!.items.push(s);
   }
   // Los favoritos van primero y siguen ahí sin sesiones; buscando, también por el nombre de la carpeta.
-  if (!showArchived) {
+  if (!showArchived && on("favorites")) {
     for (const [k, cwd] of favorites) {
       if (!groups.has(k) && (!q || match({ id: "", title: "", cwd }))) groups.set(k, { cwd, items: [] });
     }
   }
   // Sin nada que desplegar no hay línea, salvo los favoritos que no estén ya arriba, en «Abiertas».
   const above = new Set(open.map((t) => groupKey(t.cwd)));
-  const byRank = [...groups].filter(([k, g]) => g.items.length || (!showArchived && favorites.has(k) && !above.has(k))).sort(([a], [b]) => byProject(a, b));
+  const byRank = [...groups].filter(([k, g]) => g.items.length || (!showArchived && on("favorites") && favorites.has(k) && !above.has(k))).sort(([a], [b]) => byProject(a, b));
   if (open.length && byRank.length) text("h:rest", "heading", tr("Otras sesiones"));
   for (const [k, { cwd, items }] of byRank) {
     const isOpen = !!q || showArchived || unfolded.has(k);

@@ -718,3 +718,46 @@ body.full aside:not(#panel), body.full #grip { display: none; }
 #claude-dialog #k-tabs button { border: 0; border-bottom: 2px solid transparent; }
 #claude-dialog #k-tabs button[aria-selected="true"] { border-bottom-color: var(--claude); }
 #claude-dialog .files button { border: 0; }
+
+/* Funciones desactivadas en Ajustes → Funcionalidad. */
+.no-search .search,
+.no-plans #plans,
+.no-favorites .f-favorites,
+.no-archive #clean,
+.no-archive .f-archive,
+.no-fork .f-fork,
+.no-folder #folder,
+.no-folder .f-folder,
+.no-shells .f-shells,
+.no-commands #run,
+.no-commands .f-commands,
+.no-servers #servers,
+.no-servers .devserver,
+.no-servers .devservers,
+.no-git .chip.git,
+.no-timeline .f-timeline,
+.no-context #memory,
+.no-continue #continue,
+.no-queued #queued,
+.no-later #later,
+.no-effort #effort,
+.no-find #find,
+.no-prompts #prompts,
+.no-btw #btw,
+.no-rewind #rewind,
+.no-remote #remote,
+.no-background #shells,
+.no-background .behind,
+.no-details #details,
+.no-split #split,
+.no-split .f-split,
+.no-full #full,
+.no-map #map,
+.no-usage #usage,
+.no-claude #mcp,
+.no-claude .f-claude,
+.no-spend #spend,
+.no-shutdown #off,
+.no-shutdown #off-note { display: none !important; }
+#s-profile { margin-bottom: 14px; }
+#settings :disabled { opacity: 0.45; }

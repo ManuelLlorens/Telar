@@ -134,6 +134,7 @@
         <button type="button" role="tab" id="t-sessions" aria-controls="p-sessions" aria-selected="false">Sesiones</button>
         <button type="button" role="tab" id="t-system" aria-controls="p-system" aria-selected="false">Sistema</button>
         <button type="button" role="tab" id="t-mobile" aria-controls="p-mobile" aria-selected="false">Móvil</button>
+        <button type="button" role="tab" id="t-features" aria-controls="p-features" aria-selected="false">Funcionalidad</button>
       </div>
       <form method="dialog" id="s-form">
           <section role="tabpanel" id="p-look" aria-labelledby="t-look" class="with-preview">
@@ -257,6 +258,10 @@
                 <p class="hint">Con Control remoto, las peticiones de permiso se aprueban en la app de Claude o en claude.ai/code. Necesita una cuenta de pago de Claude.</p>
               </div>
             </div>
+          </section>
+          <section role="tabpanel" id="p-features" aria-labelledby="t-features" hidden>
+            <div id="s-profile" class="seg" role="group" aria-label="Perfil de funciones"><button type="button" data-v="min">Mínimo</button><button type="button" data-v="normal">Normal</button><button type="button" data-v="full">Completo</button><button type="button" data-v="custom">Personalizado</button></div>
+            <div id="s-features" class="sets"></div>
           </section>
       </form>
       <footer><button id="s-reset">Restablecer</button><button form="s-form" class="primary">Listo</button></footer>
