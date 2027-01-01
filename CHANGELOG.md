@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.1
+
+- With battery saver or reduced motion, the working indicator is now a full ring instead of a still “U”.
+
 ## 1.10.0
 
 - Settings → Features: turn each feature on or off, with Minimal, Normal, Full and Custom profiles.

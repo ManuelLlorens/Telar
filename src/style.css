@@ -91,6 +91,9 @@ button svg, .search svg { width: 16px; height: 16px; flex: none; }
 @keyframes spin { to { transform: rotate(1turn); } }
 .saver *, .saver *::before { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) { .dot.busy { animation: none; } }
+/* Parado, el giratorio abierto parece una «u»: se cierra el círculo. */
+.saver .dot.busy { border-top-color: var(--work); }
+@media (prefers-reduced-motion: reduce) { .dot.busy { border-top-color: var(--work); } }
 
 main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
 #bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px 8px 16px; border-bottom: 1px solid var(--line); }
@@ -458,6 +461,8 @@ main { container-type: inline-size; }
 /* Mientras la sesión trabaja, el aro de la tarea en marcha gira. */
 .card.busy .plan .in_progress::before, #panel.busy .plan .in_progress::before { background: none; border-color: var(--work) var(--work) transparent; animation: spin 1s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .plan .in_progress::before { animation: none !important; } }
+.saver .plan .in_progress::before { border-color: var(--work) !important; }
+@media (prefers-reduced-motion: reduce) { .plan .in_progress::before { border-color: var(--work) !important; } }
 
 /* Tarjetas de Planes: cabecera, contexto, plan y, al pie, los modos; las de una fila miden lo mismo. */
 #cards { grid-template-columns: repeat(auto-fill, minmax(min(400px, 100%), 1fr)); align-items: stretch; gap: 16px; }

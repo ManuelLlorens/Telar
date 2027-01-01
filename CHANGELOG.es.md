@@ -1,5 +1,9 @@
 # Novedades
 
+## 1.10.1
+
+- Con el ahorro de batería o el movimiento reducido, el indicador de trabajo es un círculo cerrado y no una «u» quieta.
+
 ## 1.10.0
 
 - Ajustes → Funcionalidad: activa o desactiva cada función, con los perfiles Mínimo, Normal, Completo y Personalizado.
