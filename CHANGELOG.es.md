@@ -1,5 +1,9 @@
 # Novedades
 
+## 1.13.0
+
+- El lector enseña también las preguntas, los planes y, en compacto, lo que Claude va haciendo, y junta en un bocadillo los mensajes seguidos del mismo lado.
+
 ## 1.12.0
 
 - El lector ya no tiene la columna con tus mensajes.

@@ -4,7 +4,7 @@ import { LANG, tr } from "./i18n";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { el, iconButton, toast } from "./ui";
 
-interface Message { mine: boolean; at: string; text: string; images: [number, number][] }
+interface Message { mine: boolean; at: string; text: string; images: [number, number][]; kind: "" | "tool" | "question" | "plan"; detail: string }
 
 export interface Reader {
   open: boolean;
@@ -177,7 +177,7 @@ export function attachReader(
 
   let shownCount = 0;
   let loadedId = "";
-  let messages: { at: string; text: string; node: HTMLElement; gallery: HTMLElement; images: number }[] = [];
+  let messages: { at: string; text: string; node: HTMLElement; content: HTMLElement; gallery: HTMLElement; images: number; size: number }[] = [];
   let urls: string[] = [];
   /** Lo enviado desde aquí que aún no está en la transcripción. */
   let pending: HTMLElement[] = [];
@@ -219,19 +219,44 @@ export function attachReader(
     m.images = all.length;
   }
 
-  /** Un bocadillo con su hora debajo; la flechita, solo en el primero de cada tanda. */
-  function bubble(mine: boolean, text: string, time: string) {
-    const first = !page.lastElementChild?.classList.contains(mine ? "mine" : "theirs");
-    const node = el("article", `${mine ? "mine" : "theirs"}${first ? " first" : ""}`);
-    const balloon = el("div", "bubble");
-    if (text) markdown(balloon, text);
-    const gallery = el("div", "gallery");
-    balloon.append(gallery);
-    if (text) balloon.append(copyButton(text));
-    node.append(balloon, el("span", "when", time));
-    page.append(node);
-    return { node, gallery };
+  /** Lo dicho, lo hecho o lo preguntado. */
+  function body(into: HTMLElement, m: Pick<Message, "text" | "kind" | "detail">) {
+    into.replaceChildren();
+    if (m.kind === "tool") {
+      const more = el("details") as HTMLDetailsElement;
+      more.append(el("summary", "", m.text), el("pre", "", m.detail));
+      into.append(more);
+      return;
+    }
+    if (!m.text) return;
+    if (m.kind) into.append(el("b", "label", m.kind === "plan" ? tr("Plan") : tr("Pregunta de Claude")));
+    markdown(into, m.text);
+    if (m.kind && m.detail) into.append(el("p", "answer", m.detail));
+    into.append(copyButton(m.text));
   }
+
+  /**
+   * Añade al bocadillo del mismo lado, o abre otro: los mensajes seguidos de uno van juntos, con
+   * una sola hora debajo.
+   */
+  function bubble(mine: boolean, message: Pick<Message, "text" | "kind" | "detail">, time: string, alone = false) {
+    const side = mine ? "mine" : "theirs";
+    let group = page.lastElementChild as HTMLElement | null;
+    if (alone || !group?.classList.contains(side)) {
+      group = el("article", `${side} first`);
+      group.append(el("div", "bubble"), el("span", "when"));
+      page.append(group);
+    }
+    const node = el("div", `part ${message.kind}`);
+    const content = el("div");
+    const gallery = el("div", "gallery");
+    body(content, message);
+    node.append(content, gallery);
+    group.firstElementChild!.append(node);
+    group.lastElementChild!.textContent = time;
+    return { node, content, gallery };
+  }
+
   let hits: Range[] = [];
   let hit = 0;
 
@@ -242,6 +267,8 @@ export function attachReader(
     hit = (to + hits.length) % hits.length;
     count.textContent = `${hit + 1}/${hits.length}`;
     highlights()?.set("reader-current", new Highlight(hits[hit]));
+    const folded = hits[hit].startContainer.parentElement?.closest("details");
+    if (folded) folded.open = true;
     const at = hits[hit].getBoundingClientRect(), view = page.getBoundingClientRect();
     page.scrollTop += at.top - view.top - view.height / 3;
   }
@@ -298,13 +325,21 @@ export function attachReader(
     pending.forEach((p) => p.remove());
     if (all.slice(shownCount).some((m) => m.mine)) pending = [];
     // Una imagen puede llegar después que su mensaje.
-    messages.forEach((m, i) => addImages(m, all[i].images, id));
+    // Lo que devuelve una herramienta o tu respuesta llegan después que la petición.
+    messages.forEach((m, i) => {
+      addImages(m, all[i].images, id);
+      if (m.size === all[i].detail.length) return;
+      m.size = all[i].detail.length;
+      const open = m.content.querySelector("details")?.open;
+      body(m.content, all[i]);
+      if (open) m.content.querySelector("details")!.open = true;
+    });
     for (const m of all.slice(shownCount)) {
-      const { node, gallery } = bubble(m.mine, m.text, when(m.at));
-      const shown = { at: m.at, text: m.text, node, gallery, images: 0 };
+      const shown = { at: m.at, text: m.text, ...bubble(m.mine, m, when(m.at)), images: 0, size: m.detail.length };
+      const { node, gallery } = shown;
       messages.push(shown);
       addImages(shown, m.images, id);
-      if (!m.mine) {
+      if (!m.mine && !m.kind) {
         const named = new Set([...node.querySelectorAll<HTMLElement>("[data-file]")].map((n) => n.dataset.file!).filter((v) => PICTURE.test(v)).map((v) => v.replace(/:\d+$/, "")));
         for (const path of named) picture(gallery, () => invoke<ArrayBuffer>("file_image", { cwd, path }).then((b) => (b.byteLength ? b : Promise.reject())), /\.svg$/i.test(path));
       }
@@ -324,8 +359,8 @@ export function attachReader(
     draft.value = "";
     draft.style.height = "";
     page.querySelector(".none")?.remove();
-    const { node } = bubble(true, text, "🕓");
-    pending.push(node);
+    const { node } = bubble(true, { text, kind: "", detail: "" }, "🕓", true);
+    pending.push(node.closest("article")!);
     toEnd();
   }
 

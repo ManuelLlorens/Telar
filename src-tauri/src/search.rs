@@ -50,6 +50,16 @@ pub struct Message {
     text: String,
     /// Dónde están sus imágenes: línea de la transcripción y orden dentro de ella.
     images: Vec<(u64, usize)>,
+    /// En el lector: «tool» (algo que hizo), «question», «plan» o vacío para lo que se dice.
+    kind: &'static str,
+    /// Lo que se le pasó a la herramienta y lo que devolvió; en una pregunta, la respuesta.
+    detail: String,
+}
+
+impl Message {
+    fn new(mine: bool, at: &str, kind: &'static str, text: String) -> Self {
+        Message { mine, at: at.into(), snippet: String::new(), text, images: vec![], kind, detail: String::new() }
+    }
 }
 
 /// Más que esto no se lee de un tirón en la ventana.
@@ -99,7 +109,7 @@ fn messages(lines: impl Iterator<Item = String>, words: &[String], who: &str, mo
         .filter_map(|(mine, at, text)| {
             let start = || text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(110).collect();
             let snippet = if words.is_empty() { start() } else { snippet(&text, words)? };
-            Some(Message { mine, at, snippet, text: text.chars().take(long).collect(), images: vec![] })
+            Some(Message { mine, at, snippet, text: text.chars().take(long).collect(), images: vec![], kind: "", detail: String::new() })
         })
         .collect();
     // Un prompt encolado puede quedar además como mensaje: el mismo, en el mismo minuto.
@@ -118,61 +128,129 @@ pub fn session_search(cache: State<Cache>, id: String, query: String, who: Strin
     Ok(messages(BufReader::new(file).lines().map_while(Result::ok), &words, &who, FOUND, LONG))
 }
 
-/// La conversación en orden, cada imagen junto al mensaje que la trae o la pidió: las tuyas van
-/// contigo; las de las herramientas, con lo último que dijo Claude o, si aún no ha dicho nada en
-/// ese turno, con lo siguiente que diga.
+/// Lo que cabe de la entrada o la salida de una herramienta.
+const DETAIL: usize = 4_000;
+
+fn clip(s: &str) -> String {
+    match s.char_indices().nth(DETAIL) {
+        Some((end, _)) => format!("{}…", &s[..end]),
+        None => s.into(),
+    }
+}
+
+/// Una herramienta, una pregunta o un plan, tal como se enseña en el lector.
+fn action(block: &Value, at: &str) -> Message {
+    let name = block["name"].as_str().unwrap_or_default();
+    let input = &block["input"];
+    let field = |k: &str| input[k].as_str();
+    if name == "AskUserQuestion" {
+        let mut text = String::new();
+        for q in input["questions"].as_array().into_iter().flatten() {
+            text.push_str(&format!("**{}**\n", q["question"].as_str().unwrap_or_default()));
+            for (n, o) in q["options"].as_array().into_iter().flatten().enumerate() {
+                let about = o["description"].as_str().map(|d| format!(" — {d}")).unwrap_or_default();
+                text.push_str(&format!("{}. {}{about}\n", n + 1, o["label"].as_str().unwrap_or_default()));
+            }
+            text.push('\n');
+        }
+        return Message::new(false, at, "question", text.trim().into());
+    }
+    if let ("ExitPlanMode", Some(plan)) = (name, field("plan")) {
+        return Message::new(false, at, "plan", plan.into());
+    }
+    let about = ["description", "file_path", "command", "pattern", "query", "url", "skill", "prompt"].iter().find_map(|k| field(k)).unwrap_or_default();
+    let about: String = about.lines().next().unwrap_or_default().chars().take(120).collect();
+    let short = name.rsplit("__").next().unwrap_or(name);
+    let mut message = Message::new(false, at, "tool", if about.is_empty() { short.into() } else { format!("{short} · {about}") });
+    let given = match (field("command"), field("old_string"), field("new_string"), field("content")) {
+        (Some(command), ..) => command.to_string(),
+        (_, Some(old), Some(new), _) => {
+            let mark = |sign: &str, s: &str| s.lines().map(|l| format!("{sign} {l}\n")).collect::<String>();
+            format!("{}\n{}{}", field("file_path").unwrap_or_default(), mark("-", old), mark("+", new))
+        }
+        (.., Some(content)) => format!("{}\n{content}", field("file_path").unwrap_or_default()),
+        _ => serde_json::to_string_pretty(input).unwrap_or_default(),
+    };
+    message.detail = clip(&given);
+    message
+}
+
+/// El texto que devolvió una herramienta.
+fn returned(block: &Value) -> String {
+    match &block["content"] {
+        Value::String(s) => s.clone(),
+        Value::Array(a) => a.iter().filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("\n"),
+        _ => String::new(),
+    }
+}
+
+/// La conversación en orden, con lo que Claude hace y pregunta. Cada imagen va junto a lo que la
+/// trae: las tuyas contigo; las de una herramienta, con ella.
 fn conversation(lines: impl Iterator<Item = (u64, String)>) -> Vec<Message> {
     let mut all: Vec<Message> = Vec::new();
-    let mut waiting: Vec<(u64, usize)> = Vec::new();
-    let mut last = String::new();
+    // Dónde quedó cada herramienta, para ponerle lo que devuelva.
+    let mut tools: std::collections::HashMap<String, usize> = Default::default();
     for (offset, line) in lines {
-        let pictured = line.contains("\"image\"");
-        if line.len() > MAX_LINE && !pictured {
+        let acts = ["\"tool_use\"", "\"tool_result\"", "\"image\""].iter().any(|t| line.contains(t));
+        if line.len() > MAX_LINE && !acts {
             continue;
         }
-        let (mut images, mut own) = (Vec::new(), false);
-        if pictured {
-            if let Ok(v) = serde_json::from_str::<Value>(&line) {
-                if v["isSidechain"] != true {
-                    for (index, (_, tool)) in crate::detail::images_in(&v).into_iter().enumerate() {
-                        images.push((offset, index));
-                        own = tool.is_none() && v["type"] != "assistant";
-                    }
-                    last = v["timestamp"].as_str().unwrap_or_default().into();
+        let v: Value = match acts.then(|| serde_json::from_str(&line)) {
+            Some(Ok(v)) => v,
+            _ => Value::Null,
+        };
+        if v["isSidechain"] == true || v["isMeta"] == true {
+            continue;
+        }
+        let at = v["timestamp"].as_str().unwrap_or_default().to_string();
+        let blocks = v["message"]["content"].as_array().map(Vec::as_slice).unwrap_or_default();
+        // Lo de Claude, en el orden en que lo dijo e hizo.
+        if v["type"] == "assistant" && blocks.iter().any(|b| b["type"] == "tool_use") {
+            for b in blocks {
+                if b["type"] == "tool_use" {
+                    tools.insert(b["id"].as_str().unwrap_or_default().into(), all.len());
+                    all.push(action(b, &at));
+                } else if let Some(text) = b["text"].as_str().filter(|t| !t.trim().is_empty()) {
+                    all.push(Message::new(false, &at, "", text.into()));
                 }
             }
+            continue;
         }
-        if let Some((mine, at, texts)) = spoken(&line) {
+        for b in blocks.iter().filter(|b| b["type"] == "tool_result") {
+            let Some(m) = b["tool_use_id"].as_str().and_then(|id| tools.get(id)).and_then(|&i| all.get_mut(i)) else { continue };
+            let out = returned(b);
+            match m.kind {
+                "tool" if !out.is_empty() => m.detail = format!("{}\n\n→ {}", m.detail, clip(&out)),
+                "question" | "plan" => m.detail = clip(&out),
+                _ => {}
+            }
+        }
+        let spoke = spoken(&line);
+        let mine = spoke.as_ref().is_some_and(|s| s.0);
+        if let Some((mine, at, texts)) = spoke {
             for text in texts {
                 // Un prompt encolado puede quedar además como mensaje.
                 if all.last().is_some_and(|m| m.mine == mine && m.text == text && m.at.get(..16) == at.get(..16)) {
                     continue;
                 }
-                let mut with = Vec::new();
-                if !mine {
-                    with.append(&mut waiting);
-                }
-                all.push(Message { mine, at: at.clone(), snippet: String::new(), text, images: with });
-            }
-            if mine && own {
-                if let Some(m) = all.last_mut() {
-                    m.images.append(&mut images);
-                }
+                all.push(Message::new(mine, &at, "", text));
             }
         }
-        if images.is_empty() {
-            continue;
+        for (index, (_, tool)) in crate::detail::images_in(&v).into_iter().enumerate() {
+            let place = match tool {
+                Some(id) => tools.get(id).copied(),
+                None => mine.then(|| all.len().saturating_sub(1)),
+            };
+            match place.and_then(|i| all.get_mut(i)) {
+                Some(m) => m.images.push((offset, index)),
+                // Sin nada a lo que arrimarla, va sola.
+                None => {
+                    let mut alone = Message::new(tool.is_none(), &at, "", String::new());
+                    alone.images.push((offset, index));
+                    all.push(alone);
+                }
+            }
         }
-        if own {
-            all.push(Message { mine: true, at: last.clone(), snippet: String::new(), text: String::new(), images });
-        } else if let Some(m) = all.last_mut().filter(|m| !m.mine) {
-            m.images.append(&mut images);
-        } else {
-            waiting.append(&mut images);
-        }
-    }
-    if !waiting.is_empty() {
-        all.push(Message { mine: false, at: last, snippet: String::new(), text: String::new(), images: waiting });
     }
     all
 }
@@ -396,16 +474,18 @@ mod tests {
     }
 
     #[test]
-    fn puts_each_image_with_its_message() {
+    fn reads_questions_tools_and_images_in_order() {
         let image = r#"{"type":"image","source":{"data":"x"}}"#;
         let lines = [
             format!(r#"{{"type":"user","message":{{"content":[{{"type":"text","text":"Mira"}},{image}]}}}}"#),
-            format!(r#"{{"type":"user","message":{{"content":[{{"type":"tool_result","tool_use_id":"a","content":[{image}]}}]}}}}"#),
-            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Hecho"}]}}"#.to_string(),
-            format!(r#"{{"type":"user","message":{{"content":[{{"type":"tool_result","tool_use_id":"a","content":[{image}]}}]}}}}"#),
+            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Voy"},{"type":"tool_use","id":"a","name":"Bash","input":{"command":"ls"}}]}}"#.to_string(),
+            format!(r#"{{"type":"user","message":{{"content":[{{"type":"tool_result","tool_use_id":"a","content":[{{"type":"text","text":"ok"}},{image}]}}]}}}}"#),
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"b","name":"AskUserQuestion","input":{"questions":[{"question":"¿Cuál?","options":[{"label":"Esta"}]}]}}]}}"#.to_string(),
         ];
-        let got: Vec<_> = conversation((0u64..).zip(lines)).into_iter().map(|m| (m.text, m.images)).collect();
-        assert_eq!(got, [("Mira".to_string(), vec![(0, 0)]), ("Hecho".into(), vec![(1, 0), (3, 0)])]);
+        let got = conversation((0u64..).zip(lines));
+        let seen: Vec<_> = got.iter().map(|m| (m.kind, m.text.as_str(), m.images.len())).collect();
+        assert_eq!(seen, [("", "Mira", 1), ("", "Voy", 0), ("tool", "Bash · ls", 1), ("question", "**¿Cuál?**\n1. Esta", 0)]);
+        assert_eq!(got[2].detail, "ls\n\n→ ok");
     }
 
     #[test]

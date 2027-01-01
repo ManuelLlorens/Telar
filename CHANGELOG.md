@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.0
+
+- The reader also shows questions, plans and, compactly, what Claude is doing, and groups consecutive messages from the same side in one bubble.
+
 ## 1.12.0
 
 - The reader no longer has the column with your messages.
