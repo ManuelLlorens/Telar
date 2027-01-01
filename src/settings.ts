@@ -121,6 +121,7 @@ function apply() {
   const look = appTheme();
   for (const [k, v] of Object.entries(look.vars)) root.style.setProperty(`--${k}`, v);
   root.style.colorScheme = look.light ? "light" : "dark";
+  root.classList.toggle("light-look", look.light);
   root.style.setProperty("--term-bg", currentTheme().background!);
   root.classList.toggle("oled", look === APP_THEMES.oled);
   root.classList.toggle("light", look.light);

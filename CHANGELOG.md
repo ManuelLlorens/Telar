@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.1
+
+- The conversation reader uses the “Telar chat” bubbles: your messages on the right and Claude’s on the left.
+
 ## 1.11.0
 
 - Conversation reader: the “Reader” button shows each session as a smoothly scrolling page with search, your messages as an index and copy buttons. Links open, and inline code and file names are copied on click. The conversation map jumps within it too.
