@@ -120,9 +120,21 @@ export const activeGroups = () => new Set([
   ...sessions.filter((s) => live.some((l) => l.sessionId === s.id)).map((s) => groupKey(s.cwd)),
 ]);
 
+/** En el archivo los proyectos salen desplegados: se recuerdan los que se pliegan. */
+const archivedFolded = new Set<string>();
+
 export function unfoldOnly(keys: Iterable<string>) {
-  unfolded.clear();
-  for (const k of keys) unfolded.add(k);
+  const open = new Set(keys);
+  if (showArchived) {
+    archivedFolded.clear();
+    for (const s of sessions) {
+      const k = groupKey(s.cwd);
+      if (archived.has(s.id) && !open.has(k)) archivedFolded.add(k);
+    }
+  } else {
+    unfolded.clear();
+    for (const k of open) unfolded.add(k);
+  }
   render();
 }
 
@@ -250,7 +262,7 @@ export function groupRow(k: string, cwd: string, isOpen: boolean, empty: boolean
     if (!empty) {
       name.setAttribute("aria-expanded", String(isOpen));
       name.onclick = () => {
-        const set = above ? folded : unfolded;
+        const set = above ? folded : showArchived ? archivedFolded : unfolded;
         set.has(k) ? set.delete(k) : set.add(k);
         render();
       };
@@ -338,7 +350,7 @@ export function renderList() {
   const byRank = [...groups].filter(([k, g]) => g.items.length || (!showArchived && on("favorites") && favorites.has(k) && !above.has(k))).sort(([a], [b]) => byProject(a, b));
   if (open.length && byRank.length) text("h:rest", "heading", tr("Otras sesiones"));
   for (const [k, { cwd, items }] of byRank) {
-    const isOpen = !!q || showArchived || unfolded.has(k);
+    const isOpen = !!q || (showArchived ? !archivedFolded.has(k) : unfolded.has(k));
     rows.push(groupRow(k, cwd, isOpen, !items.length));
     if (!isOpen) continue;
     const all = !!q || showArchived || expanded.has(k);

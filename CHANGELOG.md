@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.2
+
+- Folding a project and the collapse/expand buttons work again in the archived sessions view.
+
 ## 1.10.1
 
 - With battery saver or reduced motion, the working indicator is now a full ring instead of a still “U”.

@@ -1,5 +1,9 @@
 # Novedades
 
+## 1.10.2
+
+- En las sesiones archivadas vuelven a funcionar el plegado de cada proyecto y los botones de plegar y desplegar.
+
 ## 1.10.1
 
 - Con el ahorro de batería o el movimiento reducido, el indicador de trabajo es un círculo cerrado y no una «u» quieta.
