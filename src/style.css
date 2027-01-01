@@ -801,8 +801,11 @@ body.full aside:not(#panel), body.full #grip { display: none; }
 .reader .part.question, .reader .part.plan { margin: 6px 0; padding: 4px 10px; border-left: 3px solid var(--wait); border-radius: 6px; background: var(--hover); }
 .reader .part .label { display: block; margin-top: 4px; color: var(--wait); font-size: 12px; }
 .reader .part .answer { color: var(--dim); font-size: 12px; }
-.reader .gallery { display: flex; flex-wrap: wrap; gap: 4px; }
+.reader .gallery { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px; }
 .reader .gallery img { display: block; max-width: min(320px, 100%); max-height: 320px; min-width: 48px; min-height: 48px; margin: 4px 0; border-radius: 6px; cursor: zoom-in; }
+/* Varias, en columnas: cada una con su proporción y sin huecos entre las de distinta altura. */
+.reader .gallery:has(img + img) { display: block; columns: 2 180px; column-gap: 4px; width: min(648px, 70cqw); }
+.reader .gallery img + img, .reader .gallery img:has(+ img) { width: 100%; height: auto; max-width: 100%; max-height: none; break-inside: avoid; }
 .reader .typing { margin: 0; padding: 2px 20px; color: var(--dim); font-style: italic; }
 .reader .typing:empty { display: none; }
 .reader footer { display: flex; align-items: flex-end; gap: 8px; padding: 8px 72px 8px 12px; background: var(--side); }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.1
+
+- The reader no longer distorts images with different aspect ratios: several together are laid out in columns.
+
 ## 1.13.0
 
 - The reader also shows questions, plans and, compactly, what Claude is doing, and groups consecutive messages from the same side in one bubble.
