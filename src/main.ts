@@ -186,7 +186,15 @@ export async function openTab(
   pane.addEventListener("focusin", () => { if (current !== tab) { current = tab; layout(); } });
   head.append(el("span", "t"), el("span", "model"), iconButton("X", tr("Quitar de la vista (sigue abierto)"), () => hide(tab)));
   tabs.push(tab);
-  tab.reader = attachReader(body, () => tab.id, () => term.focus());
+  tab.reader = attachReader(body, () => tab.id, () => term.focus(), s.cwd, (text) => {
+    // Con un permiso o un menú delante, el texto lo contestaría sin querer.
+    if (!tab.ready || (tab.state !== "idle" && tab.state !== "busy")) {
+      toast(tr("Abre la sesión y contesta lo que tenga pendiente antes de escribir en ella."));
+      return false;
+    }
+    command(tab, text);
+    return true;
+  });
   tab.rail = attachRail(
     body, term, () => tab.id, (data) => invoke("term_write", { key, data }),
     () => toast(tr("Ese punto ya no está en el historial del terminal.")),
@@ -520,6 +528,7 @@ export function render() {
     $("split").hidden = tabs.length < 2;
     $("split").lastChild!.textContent = shown.length > 1 ? tr("Ver solo este") : tr("Ver todos");
     for (const t of shown) {
+      t.reader?.status(t.state);
       t.head.children[0].textContent = t.title;
       const m = memory(t);
       t.head.children[1].textContent = [modelName(t.model), m && `${m.pct} %`, t.shell && t.progress != null && `${t.progress} %`].filter(Boolean).join(" · ");

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.12.0
+
+- The reader no longer has the column with your messages.
+- The conversation reader looks like a WhatsApp chat: filled bubbles with a tail, the time or date below, a field to keep chatting and images next to their message. Documents named in it open on click; right-click copies the path.
+
 ## 1.11.1
 
 - The conversation reader uses the “Telar chat” bubbles: your messages on the right and Claude’s on the left.

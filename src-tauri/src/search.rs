@@ -48,6 +48,8 @@ pub struct Message {
     at: String,
     snippet: String,
     text: String,
+    /// Dónde están sus imágenes: línea de la transcripción y orden dentro de ella.
+    images: Vec<(u64, usize)>,
 }
 
 /// Más que esto no se lee de un tirón en la ventana.
@@ -56,7 +58,15 @@ const LONG: usize = 20_000;
 
 /// Lo que dijo alguien en esta línea de la transcripción, sin avisos internos ni subagentes.
 fn said(line: &str) -> Option<(bool, String, Vec<String>)> {
-    if line.len() > MAX_LINE || !["\"type\":\"user\"", "\"type\":\"assistant\"", "\"queued_command\""].iter().any(|t| line.contains(t)) {
+    if line.len() > MAX_LINE {
+        return None;
+    }
+    spoken(line)
+}
+
+/// Como `said`, sea cual sea el tamaño: un mensaje con una captura pegada es muy largo.
+fn spoken(line: &str) -> Option<(bool, String, Vec<String>)> {
+    if !["\"type\":\"user\"", "\"type\":\"assistant\"", "\"queued_command\""].iter().any(|t| line.contains(t)) {
         return None;
     }
     let v: Value = serde_json::from_str(line).ok()?;
@@ -89,7 +99,7 @@ fn messages(lines: impl Iterator<Item = String>, words: &[String], who: &str, mo
         .filter_map(|(mine, at, text)| {
             let start = || text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(110).collect();
             let snippet = if words.is_empty() { start() } else { snippet(&text, words)? };
-            Some(Message { mine, at, snippet, text: text.chars().take(long).collect() })
+            Some(Message { mine, at, snippet, text: text.chars().take(long).collect(), images: vec![] })
         })
         .collect();
     // Un prompt encolado puede quedar además como mensaje: el mismo, en el mismo minuto.
@@ -108,13 +118,126 @@ pub fn session_search(cache: State<Cache>, id: String, query: String, who: Strin
     Ok(messages(BufReader::new(file).lines().map_while(Result::ok), &words, &who, FOUND, LONG))
 }
 
-/// La conversación entera, en orden, para el lector.
+/// La conversación en orden, cada imagen junto al mensaje que la trae o la pidió: las tuyas van
+/// contigo; las de las herramientas, con lo último que dijo Claude o, si aún no ha dicho nada en
+/// ese turno, con lo siguiente que diga.
+fn conversation(lines: impl Iterator<Item = (u64, String)>) -> Vec<Message> {
+    let mut all: Vec<Message> = Vec::new();
+    let mut waiting: Vec<(u64, usize)> = Vec::new();
+    let mut last = String::new();
+    for (offset, line) in lines {
+        let pictured = line.contains("\"image\"");
+        if line.len() > MAX_LINE && !pictured {
+            continue;
+        }
+        let (mut images, mut own) = (Vec::new(), false);
+        if pictured {
+            if let Ok(v) = serde_json::from_str::<Value>(&line) {
+                if v["isSidechain"] != true {
+                    for (index, (_, tool)) in crate::detail::images_in(&v).into_iter().enumerate() {
+                        images.push((offset, index));
+                        own = tool.is_none() && v["type"] != "assistant";
+                    }
+                    last = v["timestamp"].as_str().unwrap_or_default().into();
+                }
+            }
+        }
+        if let Some((mine, at, texts)) = spoken(&line) {
+            for text in texts {
+                // Un prompt encolado puede quedar además como mensaje.
+                if all.last().is_some_and(|m| m.mine == mine && m.text == text && m.at.get(..16) == at.get(..16)) {
+                    continue;
+                }
+                let mut with = Vec::new();
+                if !mine {
+                    with.append(&mut waiting);
+                }
+                all.push(Message { mine, at: at.clone(), snippet: String::new(), text, images: with });
+            }
+            if mine && own {
+                if let Some(m) = all.last_mut() {
+                    m.images.append(&mut images);
+                }
+            }
+        }
+        if images.is_empty() {
+            continue;
+        }
+        if own {
+            all.push(Message { mine: true, at: last.clone(), snippet: String::new(), text: String::new(), images });
+        } else if let Some(m) = all.last_mut().filter(|m| !m.mine) {
+            m.images.append(&mut images);
+        } else {
+            waiting.append(&mut images);
+        }
+    }
+    if !waiting.is_empty() {
+        all.push(Message { mine: false, at: last, snippet: String::new(), text: String::new(), images: waiting });
+    }
+    all
+}
+
 #[tauri::command(async)]
 pub fn session_read(cache: State<Cache>, id: String) -> Vec<Message> {
     let Some(file) = sessions::path_of(&cache, &id).and_then(|p| File::open(p).ok()) else { return vec![] };
-    let mut all = messages(BufReader::new(file).lines().map_while(Result::ok), &[], "all", usize::MAX, usize::MAX);
-    all.reverse();
-    all
+    let mut reader = BufReader::with_capacity(1 << 20, file);
+    let mut offset = 0;
+    conversation(std::iter::from_fn(move || {
+        let mut line = String::new();
+        let n = reader.read_line(&mut line).ok().filter(|n| *n > 0)?;
+        let at = offset;
+        offset += n as u64;
+        Some((at, line))
+    }))
+}
+
+/// La ruta de un archivo nombrado en la conversación. Claude suele dar solo el nombre o el final
+/// de la ruta: si no está tal cual, se busca por la carpeta de la sesión.
+#[tauri::command(async)]
+pub fn find_file(cwd: String, path: String) -> Result<String, String> {
+    let direct = Path::new(&cwd).join(&path);
+    let found = if direct.is_file() { Some(direct) } else { search_file(Path::new(&cwd), Path::new(&path)) };
+    found
+        .map(|p| p.components().collect::<std::path::PathBuf>().to_string_lossy().into_owned())
+        .ok_or_else(|| format!("{}: {path}", crate::i18n::tr("No se encuentra el archivo", "File not found")))
+}
+
+/// El menos hondo que termine así, sin entrar en dependencias ni compilados.
+fn search_file(root: &Path, end: &Path) -> Option<std::path::PathBuf> {
+    let mut folders = std::collections::VecDeque::from([root.to_path_buf()]);
+    let mut left = 20_000;
+    while let Some(folder) = folders.pop_front() {
+        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            left -= 1;
+            if left == 0 {
+                return None;
+            }
+            let (path, Ok(kind)) = (entry.path(), entry.file_type()) else { continue };
+            if kind.is_dir() {
+                if !["node_modules", "target", ".git"].iter().any(|n| entry.file_name() == *n) {
+                    folders.push_back(path);
+                }
+            } else if path.ends_with(end) {
+                return Some(path);
+            }
+        }
+    }
+    None
+}
+
+/// Una imagen que Claude nombra en su respuesta, relativa a la carpeta de la sesión.
+#[tauri::command(async)]
+pub fn file_image(cwd: String, path: String) -> Result<tauri::ipc::Response, String> {
+    picture(&Path::new(&cwd).join(path)).map(tauri::ipc::Response::new).ok_or_else(Default::default)
+}
+
+fn picture(full: &Path) -> Option<Vec<u8>> {
+    let ext = full.extension()?.to_str()?.to_lowercase();
+    // Solo imágenes y de un tamaño razonable: la ruta sale del texto de la conversación.
+    if !["png", "jpg", "jpeg", "gif", "webp", "svg"].contains(&ext.as_str()) || std::fs::metadata(full).ok()?.len() > 20 << 20 {
+        return None;
+    }
+    std::fs::read(full).ok()
 }
 
 #[derive(Serialize)]
@@ -270,6 +393,26 @@ mod tests {
         assert_eq!(got("all"), ["Otra lupa", "Lupa puesta", "Pon la lupa"]);
         assert_eq!(got("mine"), ["Otra lupa", "Pon la lupa"]);
         assert_eq!(got("claude"), ["Lupa puesta"]);
+    }
+
+    #[test]
+    fn puts_each_image_with_its_message() {
+        let image = r#"{"type":"image","source":{"data":"x"}}"#;
+        let lines = [
+            format!(r#"{{"type":"user","message":{{"content":[{{"type":"text","text":"Mira"}},{image}]}}}}"#),
+            format!(r#"{{"type":"user","message":{{"content":[{{"type":"tool_result","tool_use_id":"a","content":[{image}]}}]}}}}"#),
+            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Hecho"}]}}"#.to_string(),
+            format!(r#"{{"type":"user","message":{{"content":[{{"type":"tool_result","tool_use_id":"a","content":[{image}]}}]}}}}"#),
+        ];
+        let got: Vec<_> = conversation((0u64..).zip(lines)).into_iter().map(|m| (m.text, m.images)).collect();
+        assert_eq!(got, [("Mira".to_string(), vec![(0, 0)]), ("Hecho".into(), vec![(1, 0), (3, 0)])]);
+    }
+
+    #[test]
+    fn finds_a_file_by_the_end_of_its_path() {
+        let root = env!("CARGO_MANIFEST_DIR").to_string();
+        assert!(find_file(root.clone(), "search.rs".into()).unwrap().ends_with("search.rs"));
+        assert!(find_file(root, "no-existe.md".into()).is_err());
     }
 
     #[test]

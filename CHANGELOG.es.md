@@ -1,5 +1,10 @@
 # Novedades
 
+## 1.12.0
+
+- El lector ya no tiene la columna con tus mensajes.
+- Lector de la conversación como un chat de WhatsApp: bocadillos con fondo y flechita, la hora o la fecha debajo, un campo para seguir conversando y las imágenes junto a su mensaje. Los documentos nombrados se abren al pulsarlos; con el clic derecho se copia la ruta.
+
 ## 1.11.1
 
 - El lector de la conversación usa las burbujas del «Chat de Telar»: tus mensajes a la derecha y los de Claude a la izquierda.

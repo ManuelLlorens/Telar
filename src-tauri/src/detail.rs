@@ -226,7 +226,7 @@ fn is_image(b: &Value) -> bool {
 }
 
 /// Imágenes de un mensaje: las enviadas por el usuario y las devueltas por herramientas.
-fn images_in(v: &Value) -> Vec<(&Value, Option<&str>)> {
+pub(crate) fn images_in(v: &Value) -> Vec<(&Value, Option<&str>)> {
     let mut out = vec![];
     for b in v["message"]["content"].as_array().into_iter().flatten() {
         if is_image(b) {

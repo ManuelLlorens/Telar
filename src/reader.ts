@@ -1,16 +1,17 @@
-// La conversación de una sesión como página: desplazamiento al píxel, búsqueda, tus mensajes
-// como índice y copia de cualquier bloque. Va encima del terminal, que sigue trabajando.
+// La conversación de una sesión como página: desplazamiento al píxel, búsqueda y copia de cualquier bloque. Va encima del terminal, que sigue trabajando.
 import { invoke } from "@tauri-apps/api/core";
 import { LANG, tr } from "./i18n";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { el, iconButton, toast } from "./ui";
 
-interface Message { mine: boolean; at: string; text: string }
+interface Message { mine: boolean; at: string; text: string; images: [number, number][] }
 
 export interface Reader {
   open: boolean;
   /** Abre o cierra; `remember` lo guarda para la próxima vez que se abra la sesión. */
   show: (open: boolean, remember?: boolean) => void;
+  /** Cómo está la sesión: «escribiendo…» o si espera una respuesta en el terminal. */
+  status: (state: string) => void;
   /** Añade lo que falte de la transcripción. */
   load: () => Promise<void>;
   /** Va al mensaje de una marca del mapa; falso si el lector está cerrado. */
@@ -31,25 +32,52 @@ function copyButton(text: string) {
 /** Extensiones con las que una palabra se toma por un archivo, y no «p. ej.» o «1.10». */
 const EXT = "tsx?|jsx?|mjs|cjs|json[cl]?|rs|py|go|java|kt|cs|cpp|hpp|[ch]|rb|php|swift|md|txt|html?|s?css|toml|ya?ml|xml|sh|ps1|bat|cmd|sql|vue|svelte|lock|env|ini|cfg|conf|log|csv|svg|png|jpe?g|gif|webp|pdf|docx?|xlsx?|pptx?|zip|exe|msi|dll|deb|AppImage|sig|gradle|proto|typ|tex";
 
+/** Una ruta o un nombre de archivo, con su línea si la lleva. */
+const NAME = `(?:[A-Za-z]:[\\\\/]|~[\\\\/]|\\.{0,2}[\\\\/])?(?:[\\p{L}\\p{N}_@.-]+[\\\\/])*(?:[\\p{L}\\p{N}_@-]*\\.)+(?:${EXT})(?::\\d+(?:-\\d+)?)?`;
+const FILE = new RegExp(`^${NAME}$`, "u");
+
 /** Código, negritas, enlaces de Markdown, direcciones y nombres de archivo (con su línea). */
 const PARTS = new RegExp([
   "(`[^`\\n]+`)",
   "(\\*\\*[^*\\n]+\\*\\*)",
   "(\\[[^\\]\\n]+\\]\\([^)\\s]+\\))",
   "(https?://[^\\s<>\"'`]*[^\\s<>\"'`.,;:!?)\\]}*])",
-  `(?<![\\p{L}\\p{N}_@.\\\\/-])((?:[A-Za-z]:[\\\\/]|~[\\\\/]|\\.{0,2}[\\\\/])?(?:[\\p{L}\\p{N}_@.-]+[\\\\/])*(?:[\\p{L}\\p{N}_@-]*\\.)+(?:${EXT})(?::\\d+(?:-\\d+)?)?)(?![\\p{L}\\p{N}_\\\\/-])`,
+  `(?<![\\p{L}\\p{N}_@.\\\\/-])(${NAME})(?![\\p{L}\\p{N}_\\\\/-])`,
 ].join("|"), "u");
 
 const URL_ONLY = /^https?:\/\/\S+$/;
 
-/** Algo que se abre o se copia al pulsarlo. */
-function pick(tag: string, text: string, value = text, isUrl = URL_ONLY.test(value)) {
-  const node = el(tag, isUrl ? "link" : "pick", text);
-  node.dataset[isUrl ? "url" : "copy"] = value;
-  node.title = isUrl ? value : tr("Copiar");
+/** Algo que al pulsarlo se abre (una dirección o un archivo) o se copia. */
+function pick(tag: string, text: string, value = text) {
+  const kind = URL_ONLY.test(value) ? "url" : FILE.test(value) ? "file" : "copy";
+  const node = el(tag, kind === "copy" ? "pick" : "link", text);
+  node.dataset[kind] = value;
+  node.title = kind === "url" ? value : kind === "file" ? tr("Abrir {file} (clic derecho: copiar)", { file: value }) : tr("Copiar");
   node.tabIndex = 0;
-  node.setAttribute("role", isUrl ? "link" : "button");
+  node.setAttribute("role", kind === "copy" ? "button" : "link");
   return node;
+}
+
+const PICTURE = /\.(png|jpe?g|gif|webp|svg)(:\d+)?$/i;
+
+/** La hora si es de hoy; si no, la fecha entera. */
+function when(at: string) {
+  if (!at) return "";
+  const date = new Date(at);
+  const today = date.toDateString() === new Date().toDateString();
+  return date.toLocaleString(LANG, { ...(today ? {} : { day: "numeric", month: "long", year: "numeric" }), hour: "2-digit", minute: "2-digit" });
+}
+
+/** Una imagen a tamaño completo; se cierra al pulsar. */
+function zoom(src: string) {
+  const dialog = el("dialog", "zoom") as HTMLDialogElement;
+  const img = el("img") as HTMLImageElement;
+  img.src = src;
+  dialog.append(img);
+  dialog.onclick = () => dialog.close();
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 /** Nunca como HTML: cada trozo se añade como texto. */
@@ -100,10 +128,12 @@ function markdown(into: HTMLElement, text: string) {
   flush();
 }
 
-export function attachReader(host: HTMLElement, session: () => string, back: () => void): Reader {
+export function attachReader(
+  host: HTMLElement, session: () => string, back: () => void, cwd: string,
+  /** Envía lo escrito a la sesión; falso si ahora no se puede. */
+  send: (text: string) => boolean,
+): Reader {
   const box = el("div", "reader");
-  const index = el("nav");
-  index.setAttribute("aria-label", tr("Tus mensajes"));
   const page = el("div", "page");
   page.tabIndex = 0;
   const query = el("input") as HTMLInputElement;
@@ -112,25 +142,96 @@ export function attachReader(host: HTMLElement, session: () => string, back: () 
   const count = el("span", "count");
   const bar = el("header");
   const main = el("div", "column");
-  main.append(bar, page);
-  box.append(index, main);
+  const typing = el("p", "typing");
+  typing.setAttribute("role", "status");
+  const draft = el("textarea") as HTMLTextAreaElement;
+  draft.rows = 1;
+  draft.placeholder = tr("Escribe un mensaje");
+  draft.setAttribute("aria-label", tr("Escribe un mensaje"));
+  const composer = el("footer");
+  main.append(bar, page, typing, composer);
+  box.append(main);
   box.hidden = true;
   host.append(box);
 
-  /** Abre la dirección o copia lo pulsado, salvo que se esté seleccionando texto. */
+  const copy = (text: string) => void navigator.clipboard.writeText(text).then(() => toast(tr("Copiado")), toast);
+
+  /** Abre la dirección o el archivo, o copia lo pulsado, salvo que se esté seleccionando texto. */
   function use(target: EventTarget | null) {
-    const node = (target as HTMLElement).closest<HTMLElement>("[data-url], [data-copy]");
+    const node = (target as HTMLElement).closest<HTMLElement>("[data-url], [data-file], [data-copy]");
     if (!node || !getSelection()!.isCollapsed) return;
-    const { url, copy } = node.dataset;
+    const { url, file, copy: value } = node.dataset;
     if (url) void openUrl(url).catch(toast);
-    else void navigator.clipboard.writeText(copy!).then(() => toast(tr("Copiado")), toast);
+    else if (file) {
+      void invoke<string>("find_file", { cwd, path: file.replace(/:\d+(-\d+)?$/, "") })
+        .then((path) => invoke("open_file", { path, reveal: false }))
+        .catch(toast);
+    } else copy(value!);
   }
   page.onclick = (e) => use(e.target);
   page.onkeydown = (e) => { if (e.key === "Enter") use(e.target); };
+  page.oncontextmenu = (e) => {
+    const file = (e.target as HTMLElement).closest<HTMLElement>("[data-file]")?.dataset.file;
+    if (file) copy(file);
+  };
 
   let shownCount = 0;
   let loadedId = "";
-  let messages: { at: string; text: string; node: HTMLElement }[] = [];
+  let messages: { at: string; text: string; node: HTMLElement; gallery: HTMLElement; images: number }[] = [];
+  let urls: string[] = [];
+  /** Lo enviado desde aquí que aún no está en la transcripción. */
+  let pending: HTMLElement[] = [];
+
+  const toEnd = () => { page.scrollTop = page.scrollHeight; };
+  const nearEnd = () => page.scrollHeight - page.scrollTop - page.clientHeight < 60;
+
+  /** Las imágenes se piden al acercarse: una sesión larga puede tener cientos. */
+  const waiting = new Map<Element, () => Promise<ArrayBuffer>>();
+  const near = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      const get = e.isIntersecting && waiting.get(e.target);
+      if (!get) continue;
+      near.unobserve(e.target);
+      waiting.delete(e.target);
+      const img = e.target as HTMLImageElement;
+      get().then((bytes) => {
+        // Sin el tipo, un SVG no se dibuja.
+        const type = img.dataset.svg ? "image/svg+xml" : "";
+        urls.push((img.src = URL.createObjectURL(new Blob([bytes], { type }))));
+        const stay = nearEnd();
+        img.onload = () => { if (stay) toEnd(); };
+      }).catch(() => img.remove());
+    }
+  }, { root: page, rootMargin: "300px" });
+
+  function picture(gallery: HTMLElement, get: () => Promise<ArrayBuffer>, svg = false) {
+    const img = el("img") as HTMLImageElement;
+    img.alt = tr("Imagen");
+    if (svg) img.dataset.svg = "1";
+    img.onclick = () => { if (img.src) zoom(img.src); };
+    gallery.append(img);
+    waiting.set(img, get);
+    near.observe(img);
+  }
+
+  function addImages(m: { gallery: HTMLElement; images: number }, all: [number, number][], id: string) {
+    for (const [offset, i] of all.slice(m.images)) picture(m.gallery, () => invoke("session_image", { id, offset, index: i }));
+    m.images = all.length;
+  }
+
+  /** Un bocadillo con su hora debajo; la flechita, solo en el primero de cada tanda. */
+  function bubble(mine: boolean, text: string, time: string) {
+    const first = !page.lastElementChild?.classList.contains(mine ? "mine" : "theirs");
+    const node = el("article", `${mine ? "mine" : "theirs"}${first ? " first" : ""}`);
+    const balloon = el("div", "bubble");
+    if (text) markdown(balloon, text);
+    const gallery = el("div", "gallery");
+    balloon.append(gallery);
+    if (text) balloon.append(copyButton(text));
+    node.append(balloon, el("span", "when", time));
+    page.append(node);
+    return { node, gallery };
+  }
   let hits: Range[] = [];
   let hit = 0;
 
@@ -176,40 +277,56 @@ export function attachReader(host: HTMLElement, session: () => string, back: () 
     const id = session();
     const all = await invoke<Message[]>("session_read", { id });
     if (id !== session()) return;
-    const atEnd = page.scrollHeight - page.scrollTop - page.clientHeight < 40;
+    const atEnd = nearEnd();
     // La transcripción solo crece; si cambia de sesión o mengua, se rehace.
     if (id !== loadedId || all.length < shownCount) {
       page.replaceChildren();
-      index.replaceChildren();
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls = [];
       messages = [];
+      pending = [];
       shownCount = 0;
     }
     const fresh = !shownCount;
     loadedId = id;
-    if (!all.length) return page.replaceChildren(el("p", "none", tr("La sesión aún no tiene conversación.")));
+    if (!all.length) {
+      if (!pending.length) page.replaceChildren(el("p", "none", tr("La sesión aún no tiene conversación.")));
+      return;
+    }
     if (fresh) page.replaceChildren();
+    // Lo enviado ya está en la transcripción, o vuelve a ponerse al final.
+    pending.forEach((p) => p.remove());
+    if (all.slice(shownCount).some((m) => m.mine)) pending = [];
+    // Una imagen puede llegar después que su mensaje.
+    messages.forEach((m, i) => addImages(m, all[i].images, id));
     for (const m of all.slice(shownCount)) {
-      const node = el("article", m.mine ? "mine" : "");
-      const head = el("header");
-      const when = m.at ? new Date(m.at).toLocaleString(LANG, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
-      head.append(el("b", "", m.mine ? tr("Tú") : "Claude"), el("span", "when", when), copyButton(m.text));
-      node.append(head);
-      markdown(node, m.text);
-      page.append(node);
-      messages.push({ at: m.at, text: m.text, node });
-      if (m.mine) {
-        const item = el("button", "", m.text.replace(/\s+/g, " ").slice(0, 120));
-        item.onclick = () => reveal(node);
-        index.append(item);
+      const { node, gallery } = bubble(m.mine, m.text, when(m.at));
+      const shown = { at: m.at, text: m.text, node, gallery, images: 0 };
+      messages.push(shown);
+      addImages(shown, m.images, id);
+      if (!m.mine) {
+        const named = new Set([...node.querySelectorAll<HTMLElement>("[data-file]")].map((n) => n.dataset.file!).filter((v) => PICTURE.test(v)).map((v) => v.replace(/:\d+$/, "")));
+        for (const path of named) picture(gallery, () => invoke<ArrayBuffer>("file_image", { cwd, path }).then((b) => (b.byteLength ? b : Promise.reject())), /\.svg$/i.test(path));
       }
     }
     const added = all.length - shownCount;
     shownCount = all.length;
+    page.append(...pending);
     if (fresh || (added && atEnd)) {
-      page.scrollTop = page.scrollHeight;
-      index.scrollTop = index.scrollHeight;
+      toEnd();
     }
     if (added && query.value) search(false);
+  }
+
+  function submit() {
+    const text = draft.value.trim();
+    if (!text || !send(text)) return;
+    draft.value = "";
+    draft.style.height = "";
+    page.querySelector(".none")?.remove();
+    const { node } = bubble(true, text, "🕓");
+    pending.push(node);
+    toEnd();
   }
 
   const reader: Reader = {
@@ -223,8 +340,13 @@ export function attachReader(host: HTMLElement, session: () => string, back: () 
         localStorage.setItem("readers", JSON.stringify([...readers]));
       }
       if (!open) return back();
-      page.focus({ preventScroll: true });
+      draft.focus({ preventScroll: true });
       void load().catch(console.error);
+    },
+    status(state) {
+      const text = state === "busy" ? tr("Claude está escribiendo…") : state === "wait" ? tr("Claude te espera: contesta en el terminal o en la pregunta de abajo.") : state === "ended" ? tr("La sesión está cerrada.") : "";
+      if (typing.textContent !== text) typing.textContent = text;
+      draft.disabled = state === "ended";
     },
     go(mark) {
       if (!reader.open) return false;
@@ -241,6 +363,16 @@ export function attachReader(host: HTMLElement, session: () => string, back: () 
     iconButton("ChevronDown", tr("Siguiente"), () => step(hit + 1)),
     iconButton("X", tr("Volver al terminal (Esc)"), () => { reader.show(false, true); document.getElementById("reader")!.setAttribute("aria-pressed", "false"); }),
   );
+  composer.append(draft, iconButton("Send", tr("Enviar (Intro)"), submit, "ib send"));
+  draft.oninput = () => {
+    draft.style.height = "";
+    draft.style.height = `${draft.scrollHeight}px`;
+  };
+  draft.onkeydown = (e) => {
+    if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    submit();
+  };
   query.oninput = () => search();
   query.onkeydown = (e) => { if (e.key === "Enter") step(hit + (e.shiftKey ? 1 : -1)); };
   box.onkeydown = (e) => {
