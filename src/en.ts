@@ -44,6 +44,8 @@ export const EN: Record<string, string> = {
   "## {title} (rama {branch})": "## {title} (branch {branch})",
   "Aviso: tiene {n} archivos sin commit.": "Warning: it has {n} uncommitted files.",
   "Coordinadora del proyecto": "Project coordinator",
+  "Crear como coordinadora": "Create as coordinator",
+  "Recibe e integra lo que hagan las sesiones en worktrees que abras después. Sustituye a la coordinadora que tenga el proyecto.": "Receives and integrates the work of worktree sessions you open afterwards. Replaces the project’s current coordinator.",
   "Entregada a la coordinadora": "Handed to the coordinator",
   "Informe en cola: se entregará cuando la coordinadora esté libre": "Report queued: it will be delivered when the coordinator is free",
   "Dejar de ser la coordinadora": "Stop being the coordinator",

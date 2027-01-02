@@ -277,6 +277,7 @@
         <label title="Claude Code dibuja como un editor: sin parpadeo y con la caja de escribir fija abajo. Sin marcar, lo que tengas en Claude Code.">Pantalla completa <input id="n-fullscreen" type="checkbox" /></label>
         <label title="Solo tu último mensaje, un resumen de lo que hace y la respuesta. Necesita pantalla completa.">Vista focus <input id="n-focus" type="checkbox" /></label>
         <label id="n-repo" title="Copia aparte del proyecto, en su propia rama: varias sesiones no se pisan los archivos.">Trabajar en un worktree <input id="n-worktree" type="checkbox" /></label>
+        <label id="n-lead-row" title="Recibe e integra lo que hagan las sesiones en worktrees que abras después. Sustituye a la coordinadora que tenga el proyecto.">Crear como coordinadora <input id="n-lead" type="checkbox" /></label>
         <label>Nombre del worktree <input id="n-name" placeholder="automático" pattern="[A-Za-z0-9_.\-]+" title="Letras sin acentos, números, guiones y puntos" spellcheck="false" /></label>
         <footer><button id="n-create" value="ok" class="primary">Crear</button><button value="cancel" formnovalidate>Cancelar</button></footer>
       </form>

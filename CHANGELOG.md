@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.17.0
+
+- The new session dialog has a checkbox to create the session as the project coordinator.
+
 ## 1.16.0
 
 - Coordinator session: mark a session of a project with the network icon; worktree sessions opened afterwards commit without merging and end with a report, which Telar hands to the coordinator, with the branch, when it is free.

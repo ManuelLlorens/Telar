@@ -34,7 +34,7 @@ import { claudeTheme, initSettings, lightTerminal, on, openSettings, saving, set
 import { $, folder, root, groupKey, modelName, toast, el, ICONS, icon, iconButton, WORKTREE } from "./ui";
 import { makeTerm } from "./terminal";
 import { isBusy, running, contextOf, EFFORTS, usingChrome, chips, gitChip, refreshGit, commandCount, refreshPlans, renderBoard } from "./board";
-import { collect, deliver, isWorker } from "./team";
+import { collect, deliver, isWorker, toggleCoordinator } from "./team";
 import { leaveArchive, leaveArchiveView, toggleArchived, openFolder, fillCleanMenu, purgeArchived, activeGroups, unfoldOnly, openGroups, renderList } from "./sidebar";
 
 export interface Session { id: string; cwd: string; title: string; model: string | null; modified: number; context: number | null; failed: boolean; recap: string | null; last: string | null; question: string | null; mode: string | null; effort: string | null; fast: boolean; chrome: boolean; limited: boolean }
@@ -213,6 +213,8 @@ export async function openTab(
       key, sessionId: s.id, resume, cwd: s.cwd,
       options: { plan: settings.plan, remote: on("remote") && settings.remoteControl, phonePush: on("remote") && settings.phonePush, mascot: on("mascot") ? settings.mascot : "", skins: on("look") && settings.skins, chat: on("look") && settings.chat, light: lightTerminal(), claudeTheme: claudeTheme(), ...view, ...chosen, worker: isWorker(s.cwd, s.id, chosen.worktree !== undefined) }, cols: term.cols, rows: term.rows, output,
     });
+    // Un id recién creado nunca es ya la coordinadora: alternar la nombra.
+    if (chosen.coordinator) { toggleCoordinator(s.cwd, s.id); render(); }
     // El tamaño pudo cambiar mientras arrancaba el proceso.
     void invoke("term_resize", { key, cols: term.cols, rows: term.rows });
   } catch (e) {

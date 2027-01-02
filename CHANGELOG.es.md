@@ -1,5 +1,9 @@
 # Novedades
 
+## 1.17.0
+
+- El diálogo de nueva sesión tiene una casilla para crearla como coordinadora del proyecto.
+
 ## 1.16.0
 
 - Sesión coordinadora: marca una sesión de un proyecto con el icono de red; las sesiones en worktrees que abras después hacen commit sin mergear y terminan con un informe, que Telar entrega a la coordinadora, con la rama, cuando está libre.
