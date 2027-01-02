@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.14.0
+
+- The conversation reader renders Markdown: lists, task lists, quotes, tables, rules, italics, strikethrough and `markdown` code blocks, which still copy their source.
+
 ## 1.13.2
 
 - The conversation reader uses the colors of the terminal theme.

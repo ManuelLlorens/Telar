@@ -36,10 +36,12 @@ const EXT = "tsx?|jsx?|mjs|cjs|json[cl]?|rs|py|go|java|kt|cs|cpp|hpp|[ch]|rb|php
 const NAME = `(?:[A-Za-z]:[\\\\/]|~[\\\\/]|\\.{0,2}[\\\\/])?(?:[\\p{L}\\p{N}_@.-]+[\\\\/])*(?:[\\p{L}\\p{N}_@-]*\\.)+(?:${EXT})(?::\\d+(?:-\\d+)?)?`;
 const FILE = new RegExp(`^${NAME}$`, "u");
 
-/** Código, negritas, enlaces de Markdown, direcciones y nombres de archivo (con su línea). */
+/** Código, negritas, cursivas, tachados, enlaces de Markdown, direcciones y nombres de archivo (con su línea). */
 const PARTS = new RegExp([
   "(`[^`\\n]+`)",
   "(\\*\\*[^*\\n]+\\*\\*)",
+  "(~~[^~\\n]+~~)",
+  "(?<![\\p{L}\\p{N}*\\\\/.])(\\*(?![\\s*./\\\\])[^*\\n]*(?<![\\s\\\\/])\\*)(?![\\p{L}\\p{N}*])",
   "(\\[[^\\]\\n]+\\]\\([^)\\s]+\\))",
   "(https?://[^\\s<>\"'`]*[^\\s<>\"'`.,;:!?)\\]}*])",
   `(?<![\\p{L}\\p{N}_@.\\\\/-])(${NAME})(?![\\p{L}\\p{N}_\\\\/-])`,
@@ -82,50 +84,153 @@ function zoom(src: string) {
 
 /** Nunca como HTML: cada trozo se añade como texto. */
 function inline(into: HTMLElement, text: string) {
-  // Con un grupo por clase, `split` da el texto suelto y, tras él, los cinco grupos.
+  // Con un grupo por clase, `split` da el texto suelto y, tras él, los siete grupos.
   text.split(PARTS).forEach((part, i) => {
     if (!part) return;
-    const kind = i % 6;
+    const kind = i % 8;
     if (kind === 1) into.append(pick("code", part.slice(1, -1)));
     else if (kind === 2) into.append(inline(el("strong"), part.slice(2, -2)));
-    else if (kind === 3) {
+    else if (kind === 3) into.append(inline(el("del"), part.slice(2, -2)));
+    else if (kind === 4) into.append(inline(el("em"), part.slice(1, -1)));
+    else if (kind === 5) {
       const [, label, target] = /^\[(.+)\]\((.+)\)$/.exec(part)!;
       into.append(pick("span", label.replace(/`/g, ""), target));
-    } else if (kind === 4 || kind === 5) into.append(pick("span", part));
+    } else if (kind === 6 || kind === 7) into.append(pick("span", part));
     else into.append(part);
   });
   return into;
 }
 
-/** Lo justo de Markdown: bloques de código, tablas, títulos y párrafos con sus saltos. */
+const FENCE = /^(\s*)(```+|~~~+)\s*([^\s`]*)/;
+const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
+const RULE = /^ {0,3}([-*_])(\s*\1){2,}\s*$/;
+/** La fila de guiones bajo la cabecera de una tabla. */
+const DIVIDER = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+
+/** Las celdas de una fila; un `|` escapado o entre comillas de código no separa. */
+function cells(row: string) {
+  const all = row.trim().replace(/^\|/, "").match(/(`[^`]*`|\\\||[^|])*(\||$)/g)!;
+  if (all[all.length - 1] === "") all.pop();
+  return all.map((c) => c.replace(/\|$/, "").replace(/\\\|/g, "|").trim());
+}
+
+function table(rows: string[]) {
+  const align = cells(rows[1]).map((c) => (c.endsWith(":") ? (c.startsWith(":") ? "center" : "right") : ""));
+  const node = el("table");
+  [rows[0], ...rows.slice(2)].forEach((row, r) => {
+    const tr = el("tr");
+    cells(row).forEach((text, c) => {
+      const cell = inline(el(r ? "td" : "th"), text);
+      cell.style.textAlign = align[c] ?? "";
+      tr.append(cell);
+    });
+    node.append(tr);
+  });
+  const scroll = el("div", "table");
+  scroll.append(node);
+  return scroll;
+}
+
+/**
+ * Markdown sin HTML: bloques de código, tablas, títulos, listas, citas, reglas y párrafos con sus
+ * saltos. Un bloque de código en Markdown se enseña ya compuesto, y se copia tal como venía.
+ */
 function markdown(into: HTMLElement, text: string) {
   const lines = text.split(/\r?\n/);
   let para: string[] = [];
+  /** Las listas abiertas, de fuera adentro. */
+  let lists: { indent: number; list: HTMLElement }[] = [];
+  /** El texto del último elemento, que puede seguir en otra línea. */
+  let item: HTMLElement | null = null;
+  let itemText: string[] = [];
   const flush = () => {
     if (para.length) into.append(inline(el("p"), para.join("\n")));
     para = [];
+    if (item) inline(item, itemText.join("\n"));
+    item = null;
   };
+  const end = () => { flush(); lists = []; };
   for (let i = 0; i < lines.length; i++) {
-    const fence = /^\s*(```+|~~~+)/.exec(lines[i])?.[1];
+    const line = lines[i];
+    const [, indent, fence, lang] = FENCE.exec(line) ?? [];
+    const entry = RULE.test(line) ? null : ITEM.exec(line);
     if (fence) {
-      flush();
+      end();
+      const rendered = /^(markdown|md)$/i.test(lang);
       const code: string[] = [];
-      while (++i < lines.length && !lines[i].trim().startsWith(fence)) code.push(lines[i]);
-      const box = el("div", "code");
-      box.append(el("pre", "", code.join("\n")), copyButton(code.join("\n")));
+      /** Dentro de un bloque en Markdown, sus propios bloques de código no lo cierran. */
+      let inner = "";
+      while (++i < lines.length) {
+        const [, , mark, info] = FENCE.exec(lines[i]) ?? [];
+        const bare = mark && !info && lines[i].trim() === mark;
+        if (inner) {
+          if (bare && mark.startsWith(inner)) inner = "";
+        } else if (bare && mark.startsWith(fence)) break;
+        else if (rendered && mark && (info || !mark.startsWith(fence))) inner = mark;
+        // La sangría del bloque no es parte del código.
+        code.push(lines[i].replace(new RegExp(`^\\s{0,${indent.length}}`), ""));
+      }
+      const source = code.join("\n");
+      const box = el("div", rendered ? "code rendered" : "code");
+      if (rendered) markdown(box, source);
+      else box.append(el("pre", "", source));
+      box.append(copyButton(source));
       into.append(box);
-    } else if (lines[i].startsWith("|")) {
+    } else if (line.includes("|") && lines[i + 1]?.includes("|") && DIVIDER.test(lines[i + 1])) {
+      end();
+      const rows = [line, lines[++i]];
+      while (lines[i + 1]?.includes("|")) rows.push(lines[++i]);
+      into.append(table(rows));
+    } else if (/^#{1,6} /.test(line)) {
+      end();
+      into.append(inline(el("h4"), line.replace(/^#+ /, "")));
+    } else if (/^ {0,3}>/.test(line)) {
+      end();
+      const quoted = [line];
+      while (/^ {0,3}>/.test(lines[i + 1] ?? "")) quoted.push(lines[++i]);
+      const quote = el("blockquote");
+      markdown(quote, quoted.map((q) => q.replace(/^ {0,3}> ?/, "")).join("\n"));
+      into.append(quote);
+    } else if (entry) {
       flush();
-      const rows = [lines[i]];
-      while (lines[i + 1]?.startsWith("|")) rows.push(lines[++i]);
-      into.append(inline(el("pre", "table"), rows.join("\n")));
-    } else if (/^#{1,6} /.test(lines[i])) {
+      const [, space, mark, rest] = entry;
+      const depth = space.length;
+      const tag = /\d/.test(mark) ? "ol" : "ul";
+      while (lists.length && depth < lists[lists.length - 1].indent) lists.pop();
+      let top = lists[lists.length - 1];
+      if (!top || depth > top.indent || top.list.localName !== tag) {
+        if (top && depth <= top.indent) lists.pop();
+        const list = el(tag);
+        if (tag === "ol") (list as HTMLOListElement).start = parseInt(mark, 10);
+        (lists[lists.length - 1]?.list.lastElementChild ?? into).append(list);
+        lists.push((top = { indent: depth, list }));
+      }
+      const li = el("li");
+      const task = /^\[([ xX])\]\s+/.exec(rest);
+      if (task) li.className = task[1] === " " ? "task" : "task done";
+      item = el("span");
+      itemText = [task ? rest.slice(task[0].length) : rest];
+      li.append(item);
+      top.list.append(li);
+    } else if (RULE.test(line)) {
+      end();
+      into.append(el("hr"));
+    } else if (!line.trim()) {
       flush();
-      into.append(inline(el("h4"), lines[i].replace(/^#+ /, "")));
-    } else if (!lines[i].trim()) flush();
-    else para.push(lines[i]);
+      // Una lista sigue tras una línea en blanco si viene otro elemento o texto sangrado.
+      const next = lines[i + 1] ?? "";
+      if (!ITEM.test(next) && !/^\s/.test(next)) lists = [];
+    } else if (item) itemText.push(line.trim());
+    else if (lists.length && /^\s/.test(line)) {
+      item = el("p");
+      itemText = [line.trim()];
+      lists[lists.length - 1].list.lastElementChild!.append(item);
+    } else {
+      lists = [];
+      para.push(line);
+    }
   }
-  flush();
+  end();
 }
 
 export function attachReader(

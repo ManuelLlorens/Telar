@@ -1,5 +1,9 @@
 # Novedades
 
+## 1.14.0
+
+- El lector de la conversación compone el Markdown: listas, casillas, citas, tablas, líneas, cursivas, tachados y los bloques de código `markdown`, que al copiarlos dan el original.
+
 ## 1.13.2
 
 - El lector de la conversación usa los colores del tema del terminal.

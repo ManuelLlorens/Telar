@@ -820,6 +820,20 @@ dialog.zoom img { display: block; max-width: 94vw; max-height: 94vh; }
 .reader code, .reader pre { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; }
 .reader pre { margin: 6px 0; padding: 8px 10px; overflow-x: auto; border-radius: 6px; background: var(--hover); }
 .reader .code { position: relative; }
+.reader .code.rendered { margin: 6px 0; padding: 1px 10px; border: 1px solid var(--line); border-radius: 6px; }
+.reader ul, .reader ol { margin: 6px 0; padding-left: 22px; line-height: 1.7; overflow-wrap: anywhere; }
+.reader li > span, .reader li > p { white-space: pre-wrap; }
+.reader li > p, .reader li > ul, .reader li > ol { margin: 2px 0; }
+.reader li.task { list-style: none; }
+.reader li.task::before { content: "☐"; display: inline-block; width: 18px; margin-left: -18px; }
+.reader li.task.done::before { content: "☑"; }
+.reader blockquote { margin: 6px 0; padding: 0 10px; border-left: 3px solid var(--line); color: var(--dim); }
+.reader blockquote p { margin: 4px 0; }
+.reader hr { margin: 10px 0; border: 0; border-top: 1px solid var(--line); }
+.reader div.table { margin: 6px 0; overflow-x: auto; }
+.reader table { border-collapse: collapse; line-height: 1.5; }
+.reader th, .reader td { padding: 4px 8px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+.reader th { background: var(--hover); }
 .reader .code .copy { position: absolute; top: 4px; right: 4px; }
 .reader .copy.done { color: var(--ready); }
 ::highlight(reader) { background-color: color-mix(in srgb, var(--wait) 35%, transparent); }
