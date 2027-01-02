@@ -449,6 +449,9 @@ main { container-type: inline-size; }
 .chip.is-bypassPermissions, .chip.conflict { border-color: var(--bad); color: var(--bad) !important; }
 
 .chip.git { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 4px; min-width: 0; overflow: hidden; white-space: nowrap; }
+button.chip.git { background: none; font-family: inherit; line-height: inherit; cursor: pointer; }
+button.chip.git:hover, .item .tree:hover { color: var(--claude); }
+.item .tree { cursor: copy; }
 .chip.git svg { flex: none; width: 12px; height: 12px; }
 
 #info { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 4px 16px; border-top: 1px solid var(--line); color: var(--dim); font-size: 13px; white-space: nowrap; }

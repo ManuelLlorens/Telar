@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.0
+
+- Clicking the branch (in the status bar, the plan cards or a session’s worktree icon) copies its name.
+
 ## 1.14.0
 
 - The conversation reader renders Markdown: lists, task lists, quotes, tables, rules, italics, strikethrough and `markdown` code blocks, which still copy their source.

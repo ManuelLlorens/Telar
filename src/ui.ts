@@ -40,6 +40,9 @@ export function toast(msg: unknown, undo?: () => void) {
   toastTimer = window.setTimeout(() => ($("toast").hidden = true), 7000);
 }
 
+export const copyBranch = (branch: string) =>
+  void navigator.clipboard.writeText(branch).then(() => toast(tr("Rama {branch} copiada", { branch })), toast);
+
 export function el(tag: string, cls = "", text = "") {
   const e = document.createElement(tag);
   if (cls) e.className = cls;

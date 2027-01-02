@@ -1,6 +1,6 @@
 // La vista de planes y lo que dice en qué está cada sesión.
 import { State, sessions, live, tabs, current, board, plans, memory, toState, openTab, select, layout, leaveBoard, render, pending, serverButtons, answers } from "./main";
-import { $, folder, root, ago, modelName, el, icon } from "./ui";
+import { $, folder, root, ago, modelName, el, icon, copyBranch } from "./ui";
 import { invoke } from "@tauri-apps/api/core";
 import { tr } from "./i18n";
 import { contextParts, loadDetail, planSection, progress } from "./panel";
@@ -58,12 +58,16 @@ export function gitChip(cwd: string) {
     g.ahead && `↑${g.ahead}`,
     g.behind && `↓${g.behind}`,
   ].filter(Boolean);
-  const chip = el("span", `chip git${g.conflicts ? " conflict" : ""}`);
+  const chip = el("button", `chip git${g.conflicts ? " conflict" : ""}`) as HTMLButtonElement;
+  chip.type = "button";
+  // En la tarjeta, sin abrir la sesión.
+  chip.onclick = (e) => { e.stopPropagation(); copyBranch(g.branch); };
   chip.append(icon("GitBranch"), [g.branch, ...parts].join(" · "));
   chip.title = [
     tr("Rama {branch}", { branch: g.branch }),
     g.changed ? tr("{n} archivos con cambios sin commit", { n: g.changed }) : tr("Sin cambios pendientes"),
     g.ahead === null ? tr("No sigue a ninguna rama remota") : tr("{ahead} commits por subir y {behind} por bajar (según la última consulta al remoto)", { ahead: g.ahead, behind: g.behind }),
+    tr("Clic: copiar el nombre de la rama"),
   ].join("\n");
   return chip;
 }

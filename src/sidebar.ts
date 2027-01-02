@@ -1,6 +1,6 @@
 // La barra lateral: proyectos, sesiones, favoritos y archivo.
 import { Session, Live, Tab, sessions, live, loaded, tabs, current, shown, expanded, unfolded, plans, groupRank, hits, searching, toState, LABEL, openTab, openShell, runMenu, select, hide, closeTab, newSession, fork, rename, render, refresh } from "./main";
-import { $, norm, folder, WORKTREE, root, groupKey, ago, modelName, toast, el, icon, iconButton } from "./ui";
+import { $, norm, folder, WORKTREE, root, groupKey, ago, modelName, toast, el, icon, iconButton, copyBranch } from "./ui";
 import { isBusy, running, contextOf, modes, commandCount, sessionCount, asking } from "./board";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
@@ -188,7 +188,12 @@ export function itemRow(s: Session | Tab, tab?: Tab): Row {
     if (tree) {
       const tag = el("span", "tree");
       tag.append(icon("GitBranch"));
-      tag.title = `Worktree ${tree}`;
+      tag.title = `Worktree ${tree}\n${tr("Clic: copiar el nombre de la rama")}`;
+      tag.onclick = (e) => {
+        e.stopPropagation();
+        void invoke<{ branch: string } | null>("git_status", { path: s.cwd })
+          .then((g) => (g ? copyBranch(g.branch) : toast(tr("No se encuentra la rama de este worktree."))), toast);
+      };
       b.append(tag);
     }
     if (behind) {

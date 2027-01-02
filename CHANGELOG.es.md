@@ -1,5 +1,9 @@
 # Novedades
 
+## 1.15.0
+
+- Al pulsar la rama (en la barra de estado, las tarjetas de planes o el icono de worktree de una sesión) se copia su nombre.
+
 ## 1.14.0
 
 - El lector de la conversación compone el Markdown: listas, casillas, citas, tablas, líneas, cursivas, tachados y los bloques de código `markdown`, que al copiarlos dan el original.
