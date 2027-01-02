@@ -1,5 +1,9 @@
 # Novedades
 
+## 1.16.0
+
+- Sesión coordinadora: marca una sesión de un proyecto con el icono de red; las sesiones en worktrees que abras después hacen commit sin mergear y terminan con un informe, que Telar entrega a la coordinadora, con la rama, cuando está libre.
+
 ## 1.15.0
 
 - Al pulsar la rama (en la barra de estado, las tarjetas de planes o el icono de worktree de una sesión) se copia su nombre.

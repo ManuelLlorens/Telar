@@ -309,6 +309,8 @@ main { container-type: inline-size; }
 
 .item.found { flex-wrap: wrap; }
 .item .snippet { width: 100%; margin: -4px 0 0; padding: 0 8px 6px 36px; overflow: hidden; color: var(--dim); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.item .team { display: flex; flex: none; color: var(--claude); }
+.item .team svg { width: 13px; height: 13px; }
 .item .tree { display: flex; flex: none; color: var(--dim); }
 .item .tree svg { width: 13px; height: 13px; }
 .sheet, #diff-dialog { padding: 20px 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--side); color: var(--text); }

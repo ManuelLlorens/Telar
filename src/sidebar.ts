@@ -8,6 +8,7 @@ import { tr } from "./i18n";
 import { runnable, stacksOf } from "./project";
 import { progress } from "./panel";
 import { openClaude } from "./claude";
+import { delivery, isCoordinator, toggleCoordinator } from "./team";
 import { openTimeline } from "./timeline";
 import { on, settings } from "./settings";
 
@@ -180,6 +181,8 @@ export function itemRow(s: Session | Tab, tab?: Tab): Row {
   const known = !tab?.shell && sessions.some((x) => x.id === s.id);
   const tree = WORKTREE.exec(s.cwd)?.[1];
   const found = hits.get(s.id);
+  const leads = !tab?.shell && isCoordinator(s.cwd, s.id);
+  const handed = delivery(s.id);
   const make = () => {
     const row = el("div", "item in");
     const b = el("button", "main");
@@ -195,6 +198,12 @@ export function itemRow(s: Session | Tab, tab?: Tab): Row {
           .then((g) => (g ? copyBranch(g.branch) : toast(tr("No se encuentra la rama de este worktree."))), toast);
       };
       b.append(tag);
+    }
+    if (leads || handed) {
+      const mark = el("span", "team");
+      mark.append(icon(leads ? "Network" : handed === "sent" ? "Check" : "Send"));
+      mark.title = leads ? tr("Coordinadora del proyecto") : handed === "sent" ? tr("Entregada a la coordinadora") : tr("Informe en cola: se entregará cuando la coordinadora esté libre");
+      b.append(mark);
     }
     if (behind) {
       const mark = el("span", "behind");
@@ -224,6 +233,10 @@ export function itemRow(s: Session | Tab, tab?: Tab): Row {
       actions.append(iconButton("Pencil", tr("Renombrar (F2)"), () => void rename(s.id, s.title)));
       b.onkeydown = (e) => { if (e.key === "F2") void rename(s.id, s.title); };
     }
+    if (!shell && !tree) {
+      const text = leads ? tr("Dejar de ser la coordinadora") : tr("Coordinadora: recibe e integra lo que hagan las sesiones en worktrees");
+      actions.append(iconButton("Network", text, () => { toggleCoordinator(s.cwd, s.id); render(); }));
+    }
     if (known) actions.append(iconButton("GitFork", tr("Bifurcar: seguir en una copia, sin tocar esta conversación"), () => void fork(s), "ib f-fork"));
     if (tab) {
       actions.append(iconButton("X", tr("Cerrar terminal"), () => void closeTab(tab)));
@@ -241,7 +254,7 @@ export function itemRow(s: Session | Tab, tab?: Tab): Row {
     }
     return row;
   };
-  return { k, sig: JSON.stringify([s.title, s.cwd, found, model, tasks, percentage, settings.showModel, behind, state, label, !!tab?.unread, isCurrent, isShown, !!current, isArchived, known, asks]), make };
+  return { k, sig: JSON.stringify([s.title, s.cwd, found, model, tasks, percentage, settings.showModel, behind, state, label, !!tab?.unread, isCurrent, isShown, !!current, isArchived, known, asks, leads, handed]), make };
 }
 
 /** Proyectos favoritos: clave de grupo → carpeta, para mostrarlos aunque no quede ninguna sesión. */

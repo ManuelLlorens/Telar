@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.16.0
+
+- Coordinator session: mark a session of a project with the network icon; worktree sessions opened afterwards commit without merging and end with a report, which Telar hands to the coordinator, with the branch, when it is free.
+
 ## 1.15.0
 
 - Clicking the branch (in the status bar, the plan cards or a session’s worktree icon) copies its name.

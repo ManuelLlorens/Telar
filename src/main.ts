@@ -31,9 +31,10 @@ import { initSpend } from "./spend";
 import { initTimeline } from "./timeline";
 import { cancelShutdown, initShutdown } from "./shutdown";
 import { claudeTheme, initSettings, lightTerminal, on, openSettings, saving, setOnBattery, settings, termOptions, update } from "./settings";
-import { $, folder, root, groupKey, modelName, toast, el, ICONS, icon, iconButton } from "./ui";
+import { $, folder, root, groupKey, modelName, toast, el, ICONS, icon, iconButton, WORKTREE } from "./ui";
 import { makeTerm } from "./terminal";
 import { isBusy, running, contextOf, EFFORTS, usingChrome, chips, gitChip, refreshGit, commandCount, refreshPlans, renderBoard } from "./board";
+import { collect, deliver, isWorker } from "./team";
 import { leaveArchive, leaveArchiveView, toggleArchived, openFolder, fillCleanMenu, purgeArchived, activeGroups, unfoldOnly, openGroups, renderList } from "./sidebar";
 
 export interface Session { id: string; cwd: string; title: string; model: string | null; modified: number; context: number | null; failed: boolean; recap: string | null; last: string | null; question: string | null; mode: string | null; effort: string | null; fast: boolean; chrome: boolean; limited: boolean }
@@ -210,7 +211,7 @@ export async function openTab(
   try {
     tab.pid = await invoke<number>("term_open", {
       key, sessionId: s.id, resume, cwd: s.cwd,
-      options: { plan: settings.plan, remote: on("remote") && settings.remoteControl, phonePush: on("remote") && settings.phonePush, mascot: on("mascot") ? settings.mascot : "", skins: on("look") && settings.skins, chat: on("look") && settings.chat, light: lightTerminal(), claudeTheme: claudeTheme(), ...view, ...chosen }, cols: term.cols, rows: term.rows, output,
+      options: { plan: settings.plan, remote: on("remote") && settings.remoteControl, phonePush: on("remote") && settings.phonePush, mascot: on("mascot") ? settings.mascot : "", skins: on("look") && settings.skins, chat: on("look") && settings.chat, light: lightTerminal(), claudeTheme: claudeTheme(), ...view, ...chosen, worker: isWorker(s.cwd, s.id, chosen.worktree !== undefined) }, cols: term.cols, rows: term.rows, output,
     });
     // El tamaño pudo cambiar mientras arrancaba el proceso.
     void invoke("term_resize", { key, cols: term.cols, rows: term.rows });
@@ -575,6 +576,29 @@ export async function refresh() {
   render();
 }
 
+/** Si ha terminado con un informe, lo deja para la coordinadora de su proyecto. */
+async function handOver(t: Tab) {
+  if (t.shell) return;
+  // La carpeta de su transcripción: la de una sesión nueva en un worktree aún es la del proyecto.
+  const known = sessions.find((s) => s.id === t.id);
+  const cwd = [known?.cwd, live.find((l) => l.pid === t.pid)?.cwd].find((c) => c && WORKTREE.test(c)) ?? t.cwd;
+  if (!(await collect(t.id, cwd, names[t.id] ?? known?.title ?? t.title).catch((e) => (console.error(e), false)))) return;
+  deliverReports();
+  render();
+}
+
+/** Una entrega en curso aún no ha pulsado Intro: otra encima la borraría. */
+let deliveredAt = 0;
+
+function deliverReports() {
+  if (Date.now() - deliveredAt < 5000) return;
+  const sent = deliver((id) => {
+    const t = tabs.find((t) => t.id === id);
+    return t?.ready && t.state === "idle" ? (text) => { deliveredAt = Date.now(); command(t, text); } : undefined;
+  });
+  if (sent) render();
+}
+
 export async function refreshLive() {
   live = await invoke<Live[]>("list_live");
   for (const t of tabs) {
@@ -586,6 +610,8 @@ export async function refreshLive() {
     // El primer estado es el arranque, no el final de un trabajo.
     const waits = next === "wait" && t.state !== "wait";
     const ends = t.ready && t.state === "busy" && next === "idle";
+    // También al reabrirla: pudo terminar con Telar cerrado.
+    if (ends || (!t.ready && next === "idle")) setTimeout(() => void handOver(t), 1500);
     t.ready = true;
     t.state = next;
     if (waits || ends) notify(t);
@@ -595,6 +621,7 @@ export async function refreshLive() {
     }
   }
   setupMods();
+  deliverReports();
   if (current && !current.shell && current.state === "busy") {
     const at = await invoke<string | null>("queued_since", { id: current.id });
     current.queued = at ? Date.parse(at) : undefined;

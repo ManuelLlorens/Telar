@@ -57,6 +57,16 @@ create a task list with the task tools and keep it up to date: mark each task in
 completed as soon as you finish it, before starting the next one, without leaving the marks for the end; and add the \
 ones that come up. Questions answered without acting don't need it.";
 
+const WORKER_PROMPT_EN: &str = "Another session, the coordinator, integrates your work. Once the task is finished and \
+tested, commit on your branch, without merging, pushing, changing version numbers or publishing, and end your answer with \
+a fenced code block tagged telar-informe saying: what changes, how it was tested, assumptions and open questions. Do not \
+write that block before you are done. Take reversible decisions yourself and note them there.";
+
+const WORKER_PROMPT: &str = "Otra sesión, la coordinadora, integra tu trabajo. Cuando la tarea esté terminada y probada, \
+haz commit en tu rama, sin mergear, sin push, sin cambiar números de versión ni publicar, y termina tu respuesta con un \
+bloque de código marcado como telar-informe que diga: qué cambia, cómo se ha probado, suposiciones y dudas. No escribas \
+ese bloque antes de haber terminado. Las decisiones reversibles tómalas tú y anótalas en él.";
+
 const PLAN_PROMPT: &str = "Antes de empezar un trabajo que requiera modificar archivos, ejecutar órdenes \
 o dar varios pasos, crea una lista de tareas con las herramientas de tareas y mantenla al día: marca cada \
 tarea como en curso (in_progress) antes de ponerte con ella y como hecha (completed) en cuanto la termines, \
@@ -109,6 +119,9 @@ struct Options {
     fullscreen: bool,
     #[serde(default)]
     focus: bool,
+    /// Entrega su trabajo a una sesión coordinadora.
+    #[serde(default)]
+    worker: bool,
 }
 
 /// Qué conversación abre el terminal.
@@ -157,8 +170,16 @@ fn arguments(o: &Options) -> Res<Vec<String>> {
     if let Some(mode) = chosen.or((o.plan == "approve").then_some("plan")) {
         add(&["--permission-mode", mode]);
     }
-    if o.plan != "free" {
-        add(&["--append-system-prompt", tr(PLAN_PROMPT, PLAN_PROMPT_EN)]);
+    // Juntas: de repetir la opción solo valdría la última.
+    let prompts: Vec<&str> = [
+        (o.plan != "free").then(|| tr(PLAN_PROMPT, PLAN_PROMPT_EN)),
+        o.worker.then(|| tr(WORKER_PROMPT, WORKER_PROMPT_EN)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if !prompts.is_empty() {
+        add(&["--append-system-prompt", &prompts.join(" ")]);
     }
     // Solo para las sesiones de Telar: no se cambia ~/.claude/settings.json.
     let mut settings = serde_json::Map::new();
@@ -555,7 +576,7 @@ mod tests {
         let mut o = Options {
             plan: "approve".into(), remote: true, phone_push: false, mascot: String::new(), skins: false, chat: false, light: false, claude_theme: String::new(),
             model: Some("opus".into()), permission: Some(String::new()), effort: None, worktree: Some(String::new()),
-            fullscreen: false, focus: true, fork: None, init: false,
+            fullscreen: false, focus: true, fork: None, init: false, worker: false,
         };
         let a = arguments(&o).unwrap();
         assert_eq!(a[..5], ["--worktree", "--model", "opus", "--permission-mode", "plan"]);
